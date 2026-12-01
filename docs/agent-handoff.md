@@ -4,17 +4,18 @@
 
 > 本文档只记录**现状与结论**。逐轮排查过程、请求形态试验与调试细节属开发期材料，不入公开仓库；需要时从 Git 历史查对应提交。
 
-## 一、现状快照（2026-11-21，2.6.0 发版后）
+## 一、现状快照（2026-12-01，安全审计整改已发布预览版）
 
 | 项 | 值 |
 | :-- | :-- |
 | 技术栈 | Java + 原生 Android View + Python 构建；无 Kotlin / Compose / Gradle |
 | 线上正式版 | **2.6.0 / versionCode 236**（tag `v2.6.0`）；GitHub Latest、国内下载站、Gitee `release` 三渠道均已上线并核对 200 |
-| 已提交 HEAD | `main` 与 `origin/main` 同步，工作区干净 |
-| 当前开发分支 | 无。`feat/diag-2.5.8.9` 与 `feat/analytics` 均已并入 `main` |
-| 最新包 | `delivery/科信小助手-2.6.0.apk`（236，5,486,527 B，`--field-water`，v2+v3 签名）；说明见 `delivery/release-2.6.0.md` |
-| 线上预览 | **2.6.0-beta.18 / 235**（GitHub 与 Gitee 的 `preview`）；国内 WorkBuddy 站点仍停在 beta.5 / 222 |
-| 核心断言 | 实测见本文第四节；UI 契约 388 锚点、诊断隐私 717 项、WebView 5 处 |
+| 已提交 HEAD | `main` 已提交并推送本轮安全整改（69 个文件） |
+| 当前开发分支 | 无。`feat/diag-2.5.8.9` 与 `feat/analytics` 均已并入 `main`；匿名统计已整体删除 |
+| 线上最新包 | 正式 `delivery/科信小助手-2.6.0.apk`（236，5,486,527 B）；预览 `2.6.1-beta.2`（238，6,203,327 B，`sha256 c51ee3aa…30ed7c1`，tag `v2.6.1-beta.2`） |
+| 本地待发布 | 无。等真机验收后再决定出 2.6.1 正式版 |
+| 线上预览 | **2.6.1-beta.2 / 238**（GitHub `v2.6.1-beta.2` + `preview` 清单入口、国内下载站）；Gitee `preview` 仍是 2.6.0-beta.18，本轮按发布者要求未处理 |
+| 核心断言 | 实测见本文第三节；UI 契约 385 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
@@ -62,7 +63,7 @@
 python scripts/test_core.py && python scripts/test_build_config.py \
   && python scripts/test_diag_privacy.py && python scripts/test_diag_files.py \
   && python scripts/test_webview_policy.py && python scripts/test_ui_contract.py \
-  && python scripts/test_analytics.py && python scripts/test_secrets.py
+  && python scripts/test_probe_boundary.py && python scripts/test_secrets.py
 ```
 
 5. 发版按 [`build-and-release.md`](build-and-release.md)；真机验收未完成不得发布。

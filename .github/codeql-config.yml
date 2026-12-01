@@ -1,0 +1,15 @@
+name: "CampusKit CodeQL configuration"
+
+# 安全扩展查询集：在默认查询之外加入路径遍历、硬编码凭据、HTTP 请求伪造等规则。
+# 项目是 Java + 原生 View、无 Gradle，使用 build-mode: none 直接分析源码。
+queries:
+  - uses: security-extended
+
+# client/build 下是 .gitignore 排除的反编译第三方源码（约 4000 个文件），
+# 不随 APK 编译，也不是本项目代码。扫它们只会制造噪音并拖慢分析。
+# analysis/ 是本地分析材料，tools/ 是 SDK 与二进制依赖，同样不属于第一方源码。
+paths-ignore:
+  - client/build
+  - analysis
+  - tools
+  - delivery

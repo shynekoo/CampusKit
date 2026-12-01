@@ -15,14 +15,13 @@
 | 更新 | `UpdateManifest`、`UpdateUrls`、`ReleaseVersion`、`UpdateChannel` | 更新清单必填字段校验、HTTPS 逐跳重定向策略、版本名规范（`X.Y.Z` / `X.Y.Z-beta.N` / 四段兼容）与双渠道挑选（按 `versionCode` 取大） |
 | 安全策略 | `TrustedUrlPolicy`、`SnapshotPolicy`、`DiagPolicy` | WebView 准入、敏感页快照、诊断默认关 |
 | 诊断 | `DiagRedact`、`DiagEvent`、`DiagCatalog` | 字段白名单与脱敏、行格式与解析、事件中文文案 |
-| 匿名统计 | `AnalyticsDay`、`AnalyticsRequest`、`AnalyticsReply` | 北京时间自然日（无 java.time）、两字段请求体与形状校验（UUID/版本号/上限）、应答四判定（记上/重复/拒绝/重试） |
 | 教务学业 | `EduAcademic` | 学生学业情况：GPA/统计/去重学分树解析（含 `appendTo` 层级还原与 `jdkcsx` 端点分流），课程明细 JSON 解析（`parseCourses`） |
 | 教务评价 | `EduEvaluation`、`EduEvaluationForm` | 列表与统计解析：教学班/课程/教师/学时类型、状态码 `-1/0/1` 归一（`stateOf`）、`withState` 分组、`counts`、分页（`pageCount`/`rowCount`/`of`）；问卷片段按学校 `xspj_display.js` 的选择器读成题目/选项（`parse`，切片按**兄弟边界**——线上片段 `<div>` 不闭合，按嵌套切会把 11 题读成 2 题），并把作答还原成学校那套 `modelList[i].xspjList[j].childXspjList[k]` 请求体（每行必带 `pjzbxm_id`/`pfdjdmb_id`/`zsmbmcb_id`，表级再带一个 `pjzbxm_id`，并按必填项是否全答写 `pjzt`）；成败先按学校回话严格分类（`outcome`），最终以回读的 `tjzt` 为准 |
 | 其他 | `DailyQuote`、`AlipayWaterLink`、`PickupCodeLinks` | 文案、跳转链接、协议辅助 |
 
-测试：`client/core/test/.../CoreTests.java` —— 当前工作区实跑 1554 项断言（含 `jdkcsx` 课程端点分流、诊断脱敏与统计的日期/请求体/应答判定），涵盖上述状态机、解析与策略。
+测试：`client/core/test/.../CoreTests.java` —— 当前工作区实跑 1509 项断言（含 `jdkcsx` 课程端点分流与诊断脱敏），涵盖上述状态机、解析与策略。
 
-## client/android — 原生界面与平台适配（83 个文件）
+## client/android — 原生界面与平台适配（81 个文件）
 
 | 组 | 代表文件 | 职责 |
 | :-- | :-- | :-- |
@@ -33,30 +32,30 @@
 | 教务 | `EduClient`、`EduLoginActivity`、`EduQueryActivity`、`EduResultActivity`、`EduPortalActivity`、`EduTimetableImportActivity`、`EduTables`、`EduTimetableReader`、`AcademicActivity`、`AcademicStatusActivity`、`EvaluationActivity`、`EvaluationFormActivity` | 教务会话、查询、导入、学业情况页（学分树 + 点击展开课程明细）、学业页与表单页（原生列表读状态；表单页把学校模块装进菜单壳宿主，评分与提交在学校页面上完成） |
 | 慧生活/水控 | `LifeLoginActivity`、`LifeDeviceActivity`、`LifeDeviceApi`、`LifeAuthApi`、`LifeDeviceProfile`、`DeviceDetails`、`DeviceLookup`、`ScanActivity`、`QrDecoder`、`WaterApi` | 登录、设备资料（只读）、扫码、订单状态 |
 | 趣智校园 | `SmsAccountApi`、`UseCodeApi`、`UseCodeActivity`、`QzxyAlipayActivity`、`AlipayLogin` | 使用码、支付宝授权登录；充值/收银不在应用内，只把设备交给支付宝 |
-| 匿名统计 | `AnalyticsPreferences`、`AnalyticsReporter` | 同意状态（默认关）、本机随机 UUID（只在同意后生成）、每自然日一次上报、进入前台触发、关闭时删除历史记录；不读设备标识、不进日志 |
 | 更新/隐私/其他 | `UpdateCheck`、`AppChangelog`、`ChangelogActivity`、`ApkProvider`、`PrivacyActivity`、`NoticeActivity`、`LegalText`、`LegalView`、`NoticeDialog`、`FeedbackActivity`、`MoreActivity`、`AppearanceActivity`、`SchoolSiteActivity`、`TimetableWebActivity`、`WebBack`、`HttpForm`、`ColorDialog` | 应用内更新（正式 + 预览两条清单，开关在「更多」页、状态存 `update-v1` 偏好）、更新日志（`AppChangelog` 内置数据 + `ChangelogActivity` 展开式卡片页，离线、无网络）、数据与隐私页、使用公告（页面 + 首次启动弹窗，共用 `LegalText` 文案与 `LegalView` 排版）、外观、网页容器、网络与弹窗 |
 
-## client/fieldtest — 用水控制（8 个文件，`--field-water` 时整组编入）
+## client/fieldtest — 用水控制（7 个文件，`--field-water` 时整组编入）
 
-`WaterActivity`、`WaterControl`、`LifeWaterActivity`、`LifeWaterProtocol`、`LifeDeviceHttp`、`LifeProbeEntry`、`LifeVersion`、`LifeDiagnostics`。**正式版按 `--field-water` 构建，因此这 8 个文件全部在正式包内**（扫码跳转支付宝依赖其中的 `WaterActivity` / `LifeWaterActivity`）；不带该开关的只读构建才不含整组。构建脚本对控制路由与两个 dex 类型描述符做出现/缺失双向断言。
+`WaterActivity`、`WaterControl`、`LifeWaterActivity`、`LifeWaterProtocol`、`LifeDeviceHttp`、`LifeVersion`、`LifeDiagnostics`。**正式版按 `--field-water` 构建，因此这 7 个文件全部在正式包内**（扫码跳转支付宝依赖其中的 `WaterActivity` / `LifeWaterActivity`）；不带该开关的只读构建才不含整组。构建脚本对控制路由与两个 dex 类型描述符做出现/缺失双向断言。
 
 设备请求的传输只走 `LifeDeviceHttp`（不跟随重定向、15s 超时、应答上限 1 MiB），正常开启 / 结束用水不依赖任何实验代码。
 
-## client/fieldtest/experimental — 实验性协议探测（默认不编译）
+## 已删除：实验性协议探测
 
-`LifeProtocolProbe` 与实验版 `LifeProbeEntry`（同 FQCN 替换正式占位）。会向设备发一次带控制效果的开启请求，**只在 `--experimental-probe` 的本地隔离构建里存在**；发布包由构建期断言保证不含探测类与 `dev/mode/start`。撤回记录见 [`known-issues.md`](known-issues.md)。
+探测实现、诊断菜单入口与 `client/fieldtest/experimental` 源集已删除，构建脚本也不再接受 `--experimental-probe`。
+用水页的诊断菜单只剩「复制诊断信息」与「读取设备状态（只读）」两项。`build_preview.py` 仍断言 dex 中
+`LifeProtocolProbe` 与 `dev/mode/start` 必须为 0，`scripts/test_probe_boundary.py` 守住源码与开关。经过见 [`known-issues.md`](known-issues.md)。
 
 ## 测试入口
 
 | 脚本 | 检查内容 |
 | :-- | :-- |
-| `scripts/test_core.py` | core 源码 JVM 编译 + `CoreTests`（当前工作区实跑 1554 项） |
+| `scripts/test_core.py` | core 源码 JVM 编译 + `CoreTests`（当前工作区实跑 1509 项） |
 | `scripts/test_build_config.py` | 7 项诊断开关检查（含 `DIAG_BASIC` 恒开） |
-| `scripts/test_diag_privacy.py` | 716 项诊断隐私守卫（调用点字段/文案、已移除入口、导出路径） |
+| `scripts/test_diag_privacy.py` | 692 项诊断隐私守卫（调用点字段/文案、已移除入口、导出路径） |
 | `scripts/test_diag_files.py` | 5 组 `DiagFiles` 实跑场景（轮转、1 MB 封顶、行序连续、超限裁剪、清空、7 天清理） |
 | `scripts/test_webview_policy.py` | 5 处 WebView 导航 HTTPS 守卫（学生评价改成原生后不再有第 6 处） |
-| `scripts/test_ui_contract.py` | 364 个 UI 结构锚点（当前工作区实跑；静态守卫，非真机测试；含 UI-1/UI-2 守卫、两个取课端点守卫、诊断页与匿名统计入口锚点） |
-| `scripts/test_analytics.py` | 77 项统计隐私守卫（请求体只有两字段、同意默认关、触发点唯一、服务端不存原始 UUID）+ 跑 `server/analytics-worker` 的 `node --test` |
+| `scripts/test_ui_contract.py` | UI 结构锚点（当前工作区实跑；静态守卫，非真机测试；含 UI-1/UI-2 守卫、两个取课端点守卫、诊断页锚点、统计功能已删除的反向断言） |
 
 ## 改动时的落点建议
 

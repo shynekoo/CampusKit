@@ -10,14 +10,14 @@
 <p>
 <a href="https://github.com/shynekoo/CampusKit/releases/latest"><img src="https://img.shields.io/github/v/release/shynekoo/CampusKit?label=release&style=flat-square" alt="Release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/shynekoo/CampusKit?style=flat-square" alt="License"></a>
-<img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android 7.0+">
+<img src="https://img.shields.io/badge/Android-9.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android 9.0+">
 <img src="https://img.shields.io/badge/Java-8-3b82f6?style=flat-square&logo=openjdk&logoColor=white" alt="Java">
 </p>
 </div>
 
 ## 下载与更新
 
-支持 Android 7.0（API 24）及以上。正式版与预览版使用同一个签名，可以互相覆盖安装。
+支持 Android 9.0（API 28）及以上。正式版与预览版使用同一个签名，可以互相覆盖安装。
 
 | 通道 | 说明 | 下载 |
 | :-- | :-- | :-- |
@@ -76,7 +76,7 @@
 | :-- | :-- |
 | 语言与 UI | Java（生成 Java 8 字节码）+ 原生 Android View |
 | 构建 | Python 脚本调用官方 `aapt2` / `d8` / `zipalign` / `apksigner`，不使用 Gradle |
-| 系统要求 | 最低 Android 7.0（API 24），targetSdk 36 |
+| 系统要求 | 最低 Android 9.0（API 28），targetSdk 36 |
 | 环境 | JDK 24、Python 3，目前仅在 Windows 上验证 |
 
 ```bash
@@ -111,7 +111,7 @@ delivery/        构建产物与历次发布说明
 - 部分功能依赖学校及第三方平台提供的在线服务，可能因系统维护、服务调整或接口变动而失效，可用性以实际使用为准。
 - 教务导入目前只适配河北工程大学的教务系统（网页表格与七列文字 PDF），其他学校需要修改解析规则；扫描版 PDF 不支持。
 - **涉及费用时以平台账单为准**：开启用水、结算等操作会在对应平台产生真实扣费，应用内不提供充值、下单或收银。
-- **旧版本的实验性「协议探测」入口请勿点击**：2.3.6 至 2.6.0 的用水页里，设备详情 → 诊断… 下有一个标注「会尝试开启一次」的入口，点它会真的向设备发送一次开启请求，可能产生实际用水与扣费。该入口已在 2.6.1 起移除，升级后不再出现。
+- **正常用水会按平台规则计费**：扫码、开启与结束用水都是在对应平台上真实发生的操作，费用以平台账单为准。2.3.6 至 2.6.0 的用水页还带一个实验性「协议探测」入口（设备详情 → 诊断…），点它会额外发一次开启请求，可能产生实际用水与扣费；该入口已在 2.6.1 起移除，这些旧安装包也已从公开渠道下架，请升级到最新版。
 - **学生评价提交后会写入学校系统**：应用不会代填、代选或批量代评，提交前请确认内容；能否修改或撤回取决于学校系统。
 - 涉及成绩、费用及其他重要信息时，请以学校及相关平台的官方记录为准。
 - 请通过本页列出的 Release 或下载站获取安装包，并妥善保管个人账号信息；从其他渠道下载的包无法确认来源。
@@ -120,7 +120,7 @@ delivery/        构建产物与历次发布说明
 
 登录凭据在本机加密保存（密钥由 Android Keystore 保护），登录时按平台要求把认证信息提交给对应平台；业务请求同样由应用与平台直接通信，不经过开发者自建的业务中转服务器。诊断日志默认关闭、不联网，导出的是脱敏内容。
 
-仓库里唯一的自建服务是一个**可选的匿名使用统计** Worker：需要你自己在「更多」里打开开关，开启后每天最多发送一次「本机随机标识 + 版本号」，不含学号、成绩、课表或任何业务数据；关掉即停，也可以请求删除已上传记录。当前发布版本没有配置统计服务地址，该功能不可用。完整的数据处理方式见 [`docs/analytics.md`](docs/analytics.md) 与 [`docs/security.md`](docs/security.md)。
+应用不含统计 SDK，也没有自建统计服务：匿名使用统计功能已删除，仓库里不再有对应的客户端代码或服务端代码。老版本遗留在本机的统计设置会在启动时清除。完整的数据处理方式见应用内「数据与隐私」与 [`docs/security.md`](docs/security.md)。
 
 应用内「更多 → 数据与隐私」有使用公告全文。已知残留风险与具体技术限制集中记录在 [`docs/security.md`](docs/security.md)，包括第三方客户端常量的合规风险、真机验收状态等，本页不重复。
 
@@ -140,7 +140,7 @@ delivery/        构建产物与历次发布说明
 
 第三方组件（ZXing、PDFBox-Android、Bouncy Castle、支付宝 SDK）各自适用原有许可证，清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。
 
-正式版对应同版本号的 `vX.Y.Z` tag，预览版对应 `preview` tag，任何一只安装包都能回到生成它的源码。
+正式版对应同版本号的 `vX.Y.Z` tag，预览版对应 `vX.Y.Z-beta.N` tag（tag 不复用、不改指向，所以任何一只安装包都能回到生成它的那份源码）。`preview` 只作为预览清单的固定入口，便于旧客户端继续收到更新。
 
 感谢这些项目与同学：
 

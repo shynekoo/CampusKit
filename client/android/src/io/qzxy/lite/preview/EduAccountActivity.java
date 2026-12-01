@@ -97,8 +97,7 @@ public final class EduAccountActivity extends Page {
         int type = secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
             : InputType.TYPE_CLASS_TEXT;
         input.setInputType(type);
-        if (android.os.Build.VERSION.SDK_INT >= 26)
-            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.leftMargin = dp(2);
         params.rightMargin = dp(2);

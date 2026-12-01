@@ -515,8 +515,8 @@ def main():
     require(motion_src, "TAB_EXIT_DURATION = 180", "MotionSpec", "180ms tab exit")
     require(motion_src, "TAB_OFFSET_DP = 8", "MotionSpec", "8dp tab offset")
     require(motion_src, "PathInterpolator(0.2f, 0f, 0f, 1f)", "MotionSpec", "indicator interpolator")
-    require(motion_src, "areAnimatorsEnabled()", "MotionSpec", "Android 8+ animation-off detection")
-    require(motion_src, "ANIMATOR_DURATION_SCALE", "MotionSpec", "pre-8 animation scale fallback")
+    require(motion_src, "areAnimatorsEnabled()", "MotionSpec", "minSdk 28 起只保留这一条判定")
+    forbid(motion_src, "ANIMATOR_DURATION_SCALE", "MotionSpec", "只服务 API 24-27 的倍率回退应已删除")
     # tokens must be actually used, not dead code
     require(activity, "UiTokens.CARD_RADIUS", "TimetableActivity", "whiteCard must use the shared token")
     require(nav_src, "UiTokens.NAV_RADIUS", "AnimatedNavBar", "nav bar must use the shared token")
@@ -718,30 +718,20 @@ def main():
             "使用公告页需要注册，否则入口点了会崩")
     require(manifest, 'android:name=".PrivacyActivity"', "AndroidManifest",
             "数据与隐私页仍在清单里")
-    # --- 匿名使用统计：开关在「更多」，删除在「数据与隐私」，触发在 App 的前台切换 ---------
-    more_src_path = PREVIEW / "MoreActivity.java"
-    more_src = more_src_path.read_text(encoding="utf-8")
-    analytics_prefs_path = PREVIEW / "AnalyticsPreferences.java"
-    analytics_prefs = analytics_prefs_path.read_text(encoding="utf-8") if analytics_prefs_path.exists() else ""
+    # --- 匿名使用统计已整体删除：客户端不得再有任何入口、上报代码或构建开关 -----------
+    more_src = (PREVIEW / "MoreActivity.java").read_text(encoding="utf-8")
     app_src = (PREVIEW / "App.java").read_text(encoding="utf-8")
-    require(more_src, "private void analyticsSetting(", "MoreActivity",
-            "匿名使用统计的能力保留，隐私页与日后恢复都还指得到它")
-    forbid(more_src, "analyticsSetting(card", "MoreActivity",
-           "读者要求隐藏统计入口：「更多」页不得摆出这个开关")
-    require(more_src, '"匿名使用统计"', "MoreActivity", "开关的标题是读者看得懂的那四个字")
-    require(more_src, "AnalyticsReporter.setConsent(this, true)", "MoreActivity",
-            "打开统计要经过统一的同意入口")
-    require(more_src, "AnalyticsReporter.setConsent(this, false)", "MoreActivity",
-            "关闭统计要停上报并请求删除")
-    require(analytics_prefs, "getBoolean(KEY_CONSENT, false)", "AnalyticsPreferences",
-            "统计默认关闭，升级安装不得自动开启")
-    require(app_src, "AnalyticsReporter.onForeground", "App",
-            "统计只在进程进入前台时检查一次")
-    require(privacy_src, '"匿名使用统计"', "PrivacyActivity", "隐私页要交代统计这件事")
-    require(privacy_src, "删除已上传的匿名记录", "PrivacyActivity",
-            "隐私页要能单独删除已上传的匿名记录")
-    require(legal, '"5. 匿名使用统计"', "LegalText", "隐私说明必须有一节讲统计")
-    require(legal, "90 天", "LegalText", "统计记录的保留期必须写明")
+    forbid(more_src, "analyticsSetting", "MoreActivity", "统计开关已删除，不再保留未调用的方法")
+    forbid(more_src, "匿名使用统计", "MoreActivity", "「更多」页不得再有统计入口")
+    forbid(app_src, "AnalyticsReporter", "App", "前台切换不再触发统计")
+    forbid(privacy_src, "AnalyticsReporter", "PrivacyActivity", "隐私页不再请求删除统计记录")
+    forbid(privacy_src, "匿名使用统计", "PrivacyActivity", "隐私页不得再描述已删除的统计功能")
+    forbid(legal, "匿名使用统计", "LegalText", "隐私说明已删除统计章节")
+    assert not (PREVIEW / "AnalyticsPreferences.java").exists(), "统计偏好类应已删除"
+    assert not (PREVIEW / "AnalyticsReporter.java").exists(), "统计上报类应已删除"
+    # 老版本留下的偏好文件仍要被「清除全部本机数据」覆盖，否则升级用户会带着旧标识。
+    require(privacy_src, '"analytics-v1"', "PrivacyActivity", "清除全部仍覆盖老版本统计偏好")
+    require(app_src, '"analytics-v1"', "App", "启动时清掉老版本遗留的统计偏好")
     # 离线可读：这两页不许引入 WebView 或任何请求。注释里提到这些词不算（说明文里会解释
     # 「不用 WebView」），只看真正的代码行。
     def code_lines(text):

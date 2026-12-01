@@ -401,7 +401,6 @@ final class Diag {
     }
 
     private static String webView() {
-        if (Build.VERSION.SDK_INT < 26) return "old";
         try {
             PackageInfo info = WebView.getCurrentWebViewPackage();
             return info == null ? "unknown" : info.versionName.replace(' ', '-');
@@ -425,7 +424,7 @@ final class Diag {
         if (context == null) return 0;
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            return info.getLongVersionCode();
         } catch (Throwable unknown) {
             return 0;
         }

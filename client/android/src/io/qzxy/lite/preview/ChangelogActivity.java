@@ -283,7 +283,7 @@ public final class ChangelogActivity extends Page {
     private int installedCode() {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return Build.VERSION.SDK_INT >= 28 ? (int) info.getLongVersionCode() : info.versionCode;
+            return (int) info.getLongVersionCode();
         } catch (Exception unknown) {
             return -1;
         }

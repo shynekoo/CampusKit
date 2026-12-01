@@ -69,7 +69,9 @@ public final class LifeWaterActivity extends Activity {
  private static final Set<String> SENSITIVE=new HashSet<>(Arrays.asList("token","uid","user","telephone","telphone","tel","phone","logincode","idcard","idcardno","pwd","password","opencode"));
  private void details(){
   AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("设备详情").setMessage(deviceDetails).setNegativeButton("关闭",null);
-  if(rawDetail!=null)b.setNeutralButton("诊断…",(d,w)->new AlertDialog.Builder(this).setItems(LifeProbeEntry.items(),(x,which)->{if(which==0)copyDiagnostics();else if(which==1)readState();else LifeProbeEntry.run(this,did,pays.isEmpty()?LifeWaterProtocol.DEFAULT_PAYMENT:pays.get(0),rawDetail);}).show());
+  // 诊断菜单只有本地只读项：复制诊断与读取设备状态。实验性入口已从代码里删除，
+  // 这里不再有任何会改变设备状态的入口。
+  if(rawDetail!=null)b.setNeutralButton("诊断…",(d,w)->new AlertDialog.Builder(this).setItems(new String[]{"复制诊断信息","读取设备状态（只读）"},(x,which)->{if(which==0)copyDiagnostics();else readState();}).show());
   b.show();
  }
  /**

@@ -5,9 +5,10 @@
 
 1. **已知禁用字面量**——2026-11-21 审计里删除的趣智校园请求签名盐。这里只存 SHA-256，
    不存原文：守卫脚本自己也不该成为新的泄露点。命中即失败。
-2. **我方凭据形态**——私钥块、云厂商 AccessKey、平台令牌、以及被删除盐值的形态特征。
-   命中即失败。第三方客户端的固定常量（慧生活授权串）不在此列，只告警，理由见
-   `docs/security.md`「已知残留风险 R1」。
+2. **我方凭据形态**——私钥块（PKCS#1/PKCS#8/EC/OpenSSH）、常见平台令牌（GitHub、GitLab、
+   npm、PyPI、SendGrid、Twilio、JWT、Bearer、云厂商 AccessKey 等）、通用敏感字段赋值
+   （`api_key = "…"` 这类），以及被删除盐值的形态特征。命中即失败。第三方客户端的固定常量
+   （慧生活授权串）不在此列，只告警，理由见 `docs/security.md`「已知残留风险 R1」。
 3. **被跟踪但命中 .gitignore 的文件**——忽略规则对已跟踪文件无效，这是历史上 APK 与
    分析文档被带进仓库的直接原因。非空即失败。
 4. **材料本身不该入库**——实验产物与签名材料（APK / dex / 抓包 / 日志 / 密钥库）、
@@ -21,6 +22,8 @@
     python scripts/test_secrets.py                 # 扫工作区（默认，全部跟踪文件）
     python scripts/test_secrets.py --staged        # 只扫暂存区（提交前用）
     python scripts/test_secrets.py --apk PATH ...  # 另外扫构建产物（dex / assets / native 库）
+    python scripts/test_secrets.py --untracked     # 额外扫未跟踪的非忽略文件（新增文件）
+    python scripts/test_secrets.py --all-files     # 扫整个工作区（含新增/忽略外文件，含文本与二进制）
 
 `scripts/build_preview.py` 在打包前调用本脚本，并在打包后用它复查产物——dex、assets、资源表与
 native 库都扫（不含 META-INF 签名块）。扫描不通过就不出包，且会删掉刚签好的 APK，所以 Beta
@@ -29,6 +32,7 @@ native 库都扫（不含 META-INF 签名块）。扫描不通过就不出包，
 
 import argparse
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -58,10 +62,32 @@ CREDENTIAL_PATTERNS = (
     (re.compile(r"\bgithub_pat_[0-9A-Za-z_]{20,}\b"), "GitHub 细粒度令牌"),
     (re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b"), "Slack 令牌"),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google API Key"),
+    # 常见平台令牌：前缀固定、命中即失败，误报概率极低。
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"), "JWT"),
+    (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{24,}\b"), "Bearer 令牌"),
+    (re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b"), "GitLab 个人令牌"),
+    (re.compile(r"\bnpm_[A-Za-z0-9]{36}\b"), "npm 令牌"),
+    (re.compile(r"\bpypi-[A-Za-z0-9_-]{40,}\b"), "PyPI 令牌"),
+    (re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b"), "SendGrid API Key"),
+    (re.compile(r"\bSK[0-9a-fA-F]{32}\b"), "Twilio API Key"),
+    (re.compile(r"\bAKID[A-Za-z0-9]{16,}\b"), "腾讯云 SecretId"),
+    (re.compile(r"\bsk_test_[0-9A-Za-z]{10,}\b"), "Stripe 测试密钥"),
+    (re.compile(r"hooks\.slack\.com/services/T[A-Za-z0-9]{8,}/B[A-Za-z0-9]{8,}/[A-Za-z0-9]{16,}"),
+     "Slack Webhook URL"),
     # 被删除盐值的形态：&key=<词>-<32 位十六进制 / sign-<词>=
     (re.compile(r"&key=[a-z0-9-]+-[0-9a-f]{32}\b"), "请求签名共享密钥形态"),
     (re.compile(r"\bsign-[a-z]{4,8}="), "请求签名盐形态"),
 )
+
+# 通用敏感字段赋值：`api_key = "…"` / `secret: "..."` 这类键名 + 长字面量。
+# 单独靠形态会误报协议常量与测试占位值，所以只匹配「明确的敏感键名 + 足够长的字面量」，
+# 再用 PLACEHOLDER_HINT 豁免明显的测试/示例值；键名刻意不含裸 sign/app_id 等协议字段。
+GENERIC_SECRET_PATTERN = re.compile(
+    r"(?i)\b(api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|"
+    r"private[_-]?key|secret|password|passwd|apikey|accesskey|secretkey)\b\s*[:=]\s*"
+    r"['\"]([A-Za-z0-9+/=_-]{16,})['\"]")
+PLACEHOLDER_HINT = re.compile(
+    r"(?i)(test|example|dummy|placeholder|your[_-]|changeme|sample|xxxx|0000|abcdef|123456)")
 
 # 第三方客户端固定常量：不阻断，只报告，提醒审阅者按 R1 的定性判断。
 KNOWN_THIRD_PARTY = (
@@ -106,7 +132,11 @@ ENDPOINT_PATTERN = re.compile(r"/api/v\d+/")
 MAX_TEXT_BYTES = 1024 * 1024
 
 # 允许清单：{ (相对路径或目录前缀, 规则标签): 原因 }。只在确实必须保留时添加。
-ALLOWLIST = {}
+# test_secrets_rules.py 是守卫自身的元测试，必须内嵌假凭据夹具来验证规则没有失灵；
+# 它不随 APK 分发，且夹具全部是 ASCII 占位串（元测试另有反例确保不误报真实协议常量）。
+ALLOWLIST = {
+    ("scripts/test_secrets_rules.py", "私钥块"): "守卫元测试的假私钥夹具，非真实凭据",
+}
 
 
 def _allowed(relative, label):
@@ -147,6 +177,17 @@ def staged_files():
                              capture_output=True).stdout.decode("utf-8")
     except (OSError, subprocess.CalledProcessError) as error:
         raise SystemExit("无法读取暂存区：%s" % error)
+    return [ROOT / name for name in out.split("\0") if name]
+
+
+def untracked_files():
+    """未跟踪且未被忽略的新增文件——CI 的 checkout 里没有，但本地开发时会漏掉。"""
+    try:
+        out = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "-z"],
+                             cwd=str(ROOT), check=True,
+                             capture_output=True).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit("无法读取未跟踪文件：%s" % error)
     return [ROOT / name for name in out.split("\0") if name]
 
 
@@ -194,7 +235,17 @@ def scan_text(path, relative):
     haystacks = (text, "".join(joined))
     for pattern, label in CREDENTIAL_PATTERNS:
         if any(pattern.search(hay) for hay in haystacks):
+            if _allowed(relative, label):
+                continue
             failures.append("%s：疑似%s" % (relative, label))
+
+    # 通用敏感字段：键名 + 长字面量。排除明显的测试/示例占位值，避免把 worker 单测里的
+    # `secret = 'test-secret-value-…'` 误判成真实泄漏。
+    for match in GENERIC_SECRET_PATTERN.finditer(text):
+        key, value = match.group(1), match.group(2)
+        if PLACEHOLDER_HINT.search(value) or _allowed(relative, "通用敏感字段赋值：" + key.lower()):
+            continue
+        failures.append("%s：疑似敏感字段赋值 %s=<长字面量，%d 字符>" % (relative, key, len(value)))
 
     for pattern, label in KNOWN_THIRD_PARTY:
         if any(pattern.search(hay) for hay in haystacks):
@@ -216,16 +267,41 @@ def scan_text(path, relative):
     return failures, warnings
 
 
-def scan_apk(path):
-    """扫构建产物：dex、assets、资源表与 native 库都不允许带回已删除的盐或我方凭据。
+def _blob_findings(label, raw, relative=None):
+    """对一段二进制内容跑形态规则 + 摘要规则。返回 (failures, warnings)。
 
-    dex 的字符串池是「长度前缀 + 原始字节」，所以按形态匹配（不依赖具体值）比按摘要匹配可靠：
-    摘要只能命中完整独立字符串，而池里的字符串常常与相邻常量黏在一起。
-
-    assets 与 `.so` 是同样的问题：把盐从 Java 挪进 assets、或塞进本地库，源码扫描看不见。
-    这里对每个条目按 latin-1 与 UTF-16LE 两种视图各跑一遍形态规则（native 代码里的宽字符常量
-    很常见），再对二进制里的可打印串做摘要比对——脚本本身仍然不持有原文。
+    dex 的字符串池是「长度前缀 + 原始字节」，按形态匹配（不依赖具体值）比按摘要匹配可靠：
+    摘要只能命中完整独立字符串，而池里的字符串常常与相邻常量黏在一起。native 代码里的宽字符
+    常量很常见，所以每个条目按 latin-1 与 UTF-16LE 两种视图各跑一遍。脚本本身仍然不持有原文。
     """
+    failures, warnings = [], []
+    for encoding, text in (("latin-1", raw.decode("latin-1")),
+                           ("utf-16le", raw.decode("utf-16-le", errors="ignore"))):
+        for pattern, name in CREDENTIAL_PATTERNS:
+            if pattern.search(text):
+                if relative and _allowed(relative, name):
+                    continue
+                failures.append("%s[%s]：疑似%s" % (label, encoding, name))
+        for match in GENERIC_SECRET_PATTERN.finditer(text):
+            key, value = match.group(1), match.group(2)
+            if PLACEHOLDER_HINT.search(value) or (relative and _allowed(relative, "通用敏感字段赋值：" + key.lower())):
+                continue
+            failures.append("%s[%s]：疑似敏感字段赋值 %s=<长字面量，%d 字符>"
+                            % (label, encoding, key, len(value)))
+        for pattern, name in KNOWN_THIRD_PARTY:
+            if pattern.search(text):
+                warnings.append("%s[%s]：含%s" % (label, encoding, name))
+    # 形态规则挡不住「盐值被拼进更长的常量」这种写法，摘要再兜一层。
+    seen = set()
+    for match in re.finditer(rb"[\x20-\x7e]{4,400}", raw):
+        if hashlib.sha256(match.group(0)).hexdigest() in BANNED_LITERALS and label not in seen:
+            failures.append("%s：出现已知禁用字面量（与应用内容一致）" % label)
+            seen.add(label)
+    return failures, warnings
+
+
+def scan_apk(path):
+    """扫构建产物：dex、assets、资源表与 native 库都不允许带回已删除的盐或我方凭据。"""
     failures = []
     if not path.exists():
         return ["产物不存在：%s" % path]
@@ -233,31 +309,46 @@ def scan_apk(path):
         for name in package.namelist():
             if name.endswith("/"):
                 continue
-            raw = package.read(name)
-            if name.endswith(".dex"):
-                text = raw.decode("latin-1")
-                for pattern, label in CREDENTIAL_PATTERNS:
-                    if pattern.search(text):
-                        failures.append("%s!%s：疑似%s" % (path.name, name, label))
-                # 形态规则挡不住「盐值被拼进更长的常量」这种写法，摘要再兜一层。
-                for match in re.finditer(rb"[\x20-\x7e]{4,400}", raw):
-                    if hashlib.sha256(match.group(0)).hexdigest() in BANNED_LITERALS:
-                        failures.append("%s!%s：出现已知禁用字面量（与应用内容一致）" % (path.name, name))
-                        break
-                continue
-            # 非 dex：签名块（META-INF 下的 .SF/.RSA）是 Base64 的证书与摘要，不含源码常量。
+            # 签名块（META-INF 下的 .SF/.RSA）是 Base64 的证书与摘要，不含源码常量。
             if name.startswith("META-INF/") and name.upper().endswith((".SF", ".RSA", ".DSA", ".EC")):
                 continue
-            views = (("latin-1", raw.decode("latin-1")),
-                     ("utf-16le", raw.decode("utf-16-le", errors="ignore")))
-            for encoding, text in views:
-                for pattern, label in CREDENTIAL_PATTERNS:
-                    if pattern.search(text):
-                        failures.append("%s!%s[%s]：疑似%s" % (path.name, name, encoding, label))
-            for match in re.finditer(rb"[\x20-\x7e]{4,400}", raw):
-                if hashlib.sha256(match.group(0)).hexdigest() in BANNED_LITERALS:
-                    failures.append("%s!%s：出现已知禁用字面量（与应用内容一致）" % (path.name, name))
-                    break
+            found, _ = _blob_findings("%s!%s" % (path.name, name), package.read(name))
+            failures += found
+    return failures
+
+
+def scan_directory(path):
+    """扫目录：覆盖构建中间产物（dex / jar / classes / 未签名 APK）。
+
+    `build_preview.py` 的中间目录被 .gitignore 排除，Git 索引扫描看不见它们；产物级扫描如果只看
+    最终 APK，就漏掉了「中间产物带盐但最后被覆盖」或「误把未签名中间包当成品」两种情况。
+    """
+    failures = []
+    if not path.exists():
+        return ["目录不存在：%s" % path]
+    if not path.is_dir():
+        return ["不是目录：%s" % path]
+    for entry in sorted(path.rglob("*")):
+        if not entry.is_file():
+            continue
+        try:
+            raw = entry.read_bytes()
+        except OSError as error:
+            failures.append("无法读取 %s：%s" % (entry.relative_to(path), error))
+            continue
+        if zipfile.is_zipfile(entry):
+            with zipfile.ZipFile(entry) as package:
+                for name in package.namelist():
+                    if name.endswith("/"):
+                        continue
+                    if name.startswith("META-INF/") and name.upper().endswith((".SF", ".RSA", ".DSA", ".EC")):
+                        continue
+                    found, _ = _blob_findings("%s!%s" % (entry.relative_to(path), name),
+                                              package.read(name))
+                    failures += found
+        else:
+            found, _ = _blob_findings(str(entry.relative_to(path)), raw)
+            failures += found
     return failures
 
 
@@ -284,29 +375,74 @@ def main(argv=None):
                         help="额外扫描的构建产物（可重复）")
     parser.add_argument("--staged", action="store_true",
                         help="只扫暂存区（提交前用）")
+    parser.add_argument("--untracked", action="store_true",
+                        help="额外扫未跟踪的非忽略文件（新增文件）")
+    parser.add_argument("--all-files", action="store_true",
+                        help="扫描路径参数（文本/二进制）而不是 Git 索引，供临时目录验证用")
+    parser.add_argument("--dir", action="append", default=[],
+                        help="额外扫整个目录（构建中间产物：dex / jar / 未签名 APK，可重复）")
+    parser.add_argument("--json", action="store_true", help="输出机器可读 JSON 结果")
     parser.add_argument("--quiet", action="store_true", help="只输出失败项")
+    parser.add_argument("paths", nargs="*", help="--all-files 时要扫的文件或目录")
     args = parser.parse_args(argv)
 
-    files = staged_files() if args.staged else tracked_files()
     failures, warnings, scanned = [], [], 0
-    for path in files:
-        if path.resolve() == SELF or not path.is_file():
-            continue
-        relative = path.relative_to(ROOT).as_posix()
-        failures += check_material(relative, path)
-        if path.suffix.lower() not in TEXT_SUFFIXES:
-            continue
-        scanned += 1
-        found, noted = scan_text(path, relative)
+    if args.all_files:
+        # 供失败注入验证：显式给定文件或目录，不依赖 Git 索引。
+        for name in list(args.paths) + list(args.apk):
+            target = Path(name)
+            if target.is_dir():
+                failures += scan_directory(target)
+            elif target.suffix.lower() in TEXT_SUFFIXES:
+                scanned += 1
+                found, noted = scan_text(target, target.as_posix())
+                failures += found
+                warnings += noted
+            else:
+                found, noted = _blob_findings(target.as_posix(), target.read_bytes(),
+                                              relative=target.as_posix())
+                failures += found
+                warnings += noted
+        ignored = []
+    else:
+        files = staged_files() if args.staged else tracked_files()
+        if args.untracked and not args.staged:
+            files = files + [p for p in untracked_files() if p not in files]
+        seen = set()
+        for path in files:
+            if path.resolve() == SELF or not path.is_file():
+                continue
+            key = path.resolve()
+            if key in seen:
+                continue
+            seen.add(key)
+            relative = path.relative_to(ROOT).as_posix()
+            if not args.staged:
+                failures += check_material(relative, path)
+            if path.suffix.lower() not in TEXT_SUFFIXES:
+                continue
+            scanned += 1
+            found, noted = scan_text(path, relative)
+            failures += found
+            warnings += noted
+
+        ignored = ignored_among(files) if args.staged else tracked_but_ignored()
+        for name in ignored:
+            failures.append("%s：被 Git 跟踪但同时命中 .gitignore（忽略规则对它无效）" % name)
+        for name in args.apk:
+            failures += scan_apk(Path(name))
+
+    for name in args.dir:
+        found, noted = scan_directory(Path(name)), []
         failures += found
         warnings += noted
 
-    ignored = ignored_among(files) if args.staged else tracked_but_ignored()
-    for name in ignored:
-        failures.append("%s：被 Git 跟踪但同时命中 .gitignore（忽略规则对它无效）" % name)
-
-    for name in args.apk:
-        failures += scan_apk(Path(name))
+    if args.json:
+        print(json.dumps({"status": "fail" if failures else "pass",
+                          "failures": failures, "warnings": warnings,
+                          "text_files": scanned, "artifacts": len(args.apk),
+                          "directories": len(args.dir)}, ensure_ascii=False))
+        return 1 if failures else 0
 
     if not args.quiet:
         for line in warnings:
@@ -314,13 +450,13 @@ def main(argv=None):
     if failures:
         for line in failures:
             print("FAIL: " + line)
-        print("%d 项敏感信息检查未通过（文本 %d 个文件、产物 %d 个）。"
-              % (len(failures), scanned, len(args.apk)))
+        print("%d 项敏感信息检查未通过（文本 %d 个文件、产物 %d 个、目录 %d 个）。"
+              % (len(failures), scanned, len(args.apk), len(args.dir)))
         return 1
 
-    print("PASS: 敏感信息守卫（%s；文本 %d 个文件 / 被跟踪但忽略 %d 个 / 产物 %d 个；已知第三方常量 %d 处）"
+    print("PASS: 敏感信息守卫（%s；文本 %d 个文件 / 被跟踪但忽略 %d 个 / 产物 %d 个 / 目录 %d 个；已知第三方常量 %d 处）"
           % ("暂存区" if args.staged else "工作区",
-             scanned, len(ignored), len(args.apk), len(warnings)))
+             scanned, len(ignored), len(args.apk), len(args.dir), len(warnings)))
     return 0
 
 

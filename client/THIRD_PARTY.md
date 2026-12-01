@@ -10,7 +10,7 @@
 | :-- | :-- | :-- | :-- |
 | ZXing Core | 3.5.3 | Apache-2.0 | 二维码解码 |
 | PDFBox-Android | 2.0.27.0 | Apache-2.0 | 教务 PDF 课表解析 |
-| Bouncy Castle（bcprov / bcpkix / bcutil） | 1.72 | MIT | PDFBox 的加密依赖 |
+| Bouncy Castle（bcprov / bcpkix / bcutil） | 1.87 | MIT | PDFBox 的加密依赖（当前源码无调用点） |
 | 支付宝 SDK | 15.8.42 | 官方 SDK 条款（AAR 内不含 LICENSE 文件） | 慧生活登录、充值、免密扣费 |
 
 > 支付宝 SDK 的授权条件来自支付宝开放平台的服务条款；本仓库没有取得其开源许可证文本，**既不认定为 MPL，也不按 Apache / MIT 处理**。分发含该 SDK 的 APK 前请自行核对平台的分发要求。
@@ -25,13 +25,17 @@
 
 SHA-256：8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82
 
-最低 Android API 24 与本项目一致。解码只在本机进行，不通过该库上传图片。
+最低 Android API 28（与本项目当前 minSdk 一致）。解码只在本机进行，不通过该库上传图片。
 
 ## PDFBox-Android 2.0.27.0（0.6.1 起）
 
 PDFBox-Android 2.0.27.0（Apache-2.0），项目 https://github.com/TomRoush/PdfBox-Android 。AAR 下载地址：https://repo.maven.apache.org/maven2/com/tom-roush/pdfbox-android/2.0.27.0/pdfbox-android-2.0.27.0.aar 。将其 classes.jar 解压至 tools/pdfbox/classes.jar；构建脚本将 AAR 内 assets 一并打包。
 
-其声明的 Bouncy Castle 依赖 bcprov、bcpkix、bcutil 均为 jdk15to18 1.72（MIT），来自 Maven Central 的 org/bouncycastle 目录，放入 tools/pdfbox。所有依赖 SHA-256 固定于 scripts/build_preview.py，构建时校验。许可证随 APK 存放于 res/raw/pdfbox_license.txt 和 res/raw/bouncycastle_license.txt。
+其声明的 Bouncy Castle 依赖为 bcprov、bcpkix、bcutil 的 jdk15to18 分支，本项目固定在 **1.87**（MIT，来自 Maven Central 的 org/bouncycastle 目录），放入 tools/pdfbox。所有依赖 SHA-256 固定于 scripts/build_preview.py，构建时校验。许可证随 APK 存放于 res/raw/pdfbox_license.txt 和 res/raw/bouncycastle_license.txt。
+
+漏洞与处置：1.72 受 CVE-2023-33202（`PEMParser` 解析构造的 ASN.1 造成 OOM，1.73 修复）与 CVE-2025-8916（`PKIXCertPathReviewer` 无上限分配，1.79 修复）影响。2026-12-01 已升级到 **1.87**，两个 CVE 均已修复。
+
+可达性：教务 PDF 导入路径在 2.1.1 已删除（`TimetablePdfReader` 一并移除），当前 `client/` 源码没有任何 `com.tom_roush` 或 `org.bouncycastle` 的直接引用，这两个 CVE 要求的 `PEMParser` / `PKIXCertPathReviewer` 也没有调用点，因此 **实际不可达**。依赖仍随包分发（约 8 MB 的死代码），清理它需要单独的构建范围变更，列入后续计划，不在本轮改动内。升级后已做静态核对：PDFBox `classes.jar` 引用的 34 个 BC 类型在 1.87 中全部存在。
 
 PDF 只在本机临时缓存并读取文字，读取结束删除临时文件；不上传 PDF，不存储教务密码。当前适配河北工程大学教务系统七列文字表格 PDF，图片扫描版和未支持的周次格式会提示失败。
 

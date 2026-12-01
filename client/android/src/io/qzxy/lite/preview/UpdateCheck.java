@@ -433,7 +433,7 @@ final class UpdateCheck {
         if (candidate == null) throw new IOException("安装包无法解析，已删除");
         if (!context.getPackageName().equals(candidate.packageName))
             throw new IOException("安装包包名不符，已删除");
-        long code = Build.VERSION.SDK_INT >= 28 ? candidate.getLongVersionCode() : candidate.versionCode;
+        long code = candidate.getLongVersionCode();
         if (code != manifest.versionCode) throw new IOException("安装包版本与说明不符，已删除");
         android.content.pm.SigningInfo ours = signing(context.getPackageName(), pm);
         android.content.pm.SigningInfo theirs = candidate.signingInfo;

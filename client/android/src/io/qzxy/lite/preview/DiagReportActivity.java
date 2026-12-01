@@ -258,7 +258,7 @@ public final class DiagReportActivity extends Page {
         try {
             android.content.pm.PackageInfo info = getPackageManager()
                 .getPackageInfo(getPackageName(), 0);
-            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            return info.getLongVersionCode();
         } catch (Exception unknown) {
             return 0;
         }

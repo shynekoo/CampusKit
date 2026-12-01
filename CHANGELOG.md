@@ -8,17 +8,123 @@
 | :-- | :-- |
 | 当前正式版 | **2.6.0**（versionCode `236`，2026-11-21） |
 | 上一版正式版 | 2.5.9（`210`，2026-11-20） |
-| 最新预览版 | 2.6.1-beta.1（`237`，2026-11-21，移除实验性协议探测） |
+| 最新预览版 | **2.6.1-beta.2**（`238`，2026-12-01，tag `v2.6.1-beta.2`；GitHub + 国内下载站） |
+| 下一次构建 | `versionCode` 从 `239` 起 |
 | 当前产物 | `delivery/科信小助手-2.6.0.apk` · 5,486,527 B · `sha256 8658a047…f589b7` |
-| 最新预览产物 | `delivery/科信小助手-2.6.1-beta.1.apk` · 5,482,431 B · `sha256 f83e4d74…7289e` |
+| 最新预览产物 | `delivery/科信小助手-2.6.1-beta.2.apk` · 6,203,327 B · `sha256 c51ee3aa…30ed7c1` |
 | 更新清单 | 正式 `update.json` / `update-github.json` / `update-gitee.json`；预览 `beta.json` / `beta-github.json` / `beta-gitee.json` |
-| 版本规则 | 正式 `X.Y.Z`、预览 `X.Y.Z-beta.N`；`versionCode` 全局递增且不复用（当前最高 `236`） |
+| 版本规则 | 正式 `X.Y.Z`、预览 `X.Y.Z-beta.N`；`versionCode` 全局递增且不复用（当前最高 `238`） |
 
 **历史口径**（查旧账按这里，不要从下面的历史段落反推）：
 
 - `2.5.8.1`（`209`）因四段版名使旧客户端解析失败、收不到更新，已由 2.5.9 取代；另有同名开发包（`199`，`6406500`），未发版。
 - `2.5.8.2`–`2.5.8.9`、`2.5.10`–`2.5.13-beta.2`、`2.6.0-beta.*` 均为开发或预览迭代，各自未建 tag；功能最终并入 2.5.8 与 2.6.0。
 - 更早版本的发布说明见 [`delivery/release-*.md`](delivery/)。
+
+---
+
+## [2.6.1-beta.2] - 2026-12-01（预览版）
+
+安全审计整改的第一版可分发产物。tag `v2.6.1-beta.2`，`versionCode 238`，
+`sha256 c51ee3aa6ced7e594cda75138126f26a3c47e195b1b2264a81b7fb2d630ed7c1`，6,203,327 B。
+已发布到 GitHub Releases 与国内下载站；Gitee 本轮按发布者要求不处理（清单记为延后，不是已发布）。
+正式版仍是 2.6.0，待真机验收通过后再决定。
+
+### 删除
+
+- **实验性协议探测**：`LifeProtocolProbe`、诊断菜单入口 `LifeProbeEntry`、`client/fieldtest/experimental` 源集与
+  `--experimental-probe` 构建开关全部删除。用水页「诊断…」菜单只剩「复制诊断信息」「读取设备状态（只读）」。
+  正常扫码、设备详情、开启/结束用水与订单查询走 `LifeDeviceHttp`，未改动。
+- **匿名使用统计**：客户端 `AnalyticsPreferences` / `AnalyticsReporter`、core 的 `AnalyticsDay` / `AnalyticsRequest` /
+  `AnalyticsReply`、构建参数 `--analytics-endpoint` 与 `BuildFlags.ANALYTICS_ENDPOINT`、`server/analytics-worker/`、
+  `scripts/test_analytics.py`、`docs/analytics.md` 与诊断目录里的 `ANALYTICS` 模块全部移除。
+  老版本遗留的 `analytics-v1` 偏好（同意开关、随机标识、待删除标记）在 `App.onCreate` 清空，
+  「清除全部本机数据」仍覆盖它；本地诊断日志保持不变。
+
+### 变更
+
+- **最低版本 Android 9（API 28）**：`AndroidManifest.xml` 的 `minSdkVersion` 24 → 28，D8 `--min-api` 与构建报告
+  `min_sdk` 同步。删除只服务 API 24–27 的分支：`getLongVersionCode()` 的旧接口回退、`WebView.getCurrentWebViewPackage`
+  的 `<26` 分支、`setImportantForAutofill` 与 `setTooltipText` 的 `>=26` 判断、`areAnimatorsEnabled` 的倍率回退。
+  应用内更新的签名校验（包名 / versionCode / 证书指纹比对）原样保留。
+- 守卫改为「删除后仍成立」：`scripts/test_probe_boundary.py` 检查探测类、入口、源集、开关都不存在，
+  同时保留 `build_preview.py` 对 dex 的 `LifeProtocolProbe` / `dev/mode/start` 必须为 0 的断言。
+- **Bouncy Castle 1.72 → 1.87**：`bcprov` / `bcpkix` / `bcutil` 换成 jdk15to18 1.87，SHA-256 重新固定。
+  1.72 受 CVE-2023-33202（1.73 修复）与 CVE-2025-8916（1.79 修复）影响；升级后两者都关闭。
+  可达性核查：教务 PDF 导入在 2.1.1 已删除，`client/` 没有任何 `com.tom_roush` / `org.bouncycastle`
+  引用，两个 CVE 涉及的类没有调用点；升级后静态核对 PDFBox 引用的 34 个 BC 类型在 1.87 中全部存在。
+  代价是 APK 增加约 720 KB（依赖目前是死代码，移除列入后续计划）。
+
+### 记录（部分实施）
+
+- 打包安全：单一依赖清单驱动编译与打包输入、逐个 SHA-256、目录多余 JAR 直接失败、签名口令走
+  `apksigner --ks-pass env:`、异常日志只记阶段与退出码。**方案，未实施。** 见 `docs/build-and-release.md`。
+- 发布流程：**每版本唯一 tag 已落地**（本次 `v2.6.1-beta.2`，`preview` 退为固定清单入口）；发布说明记录
+  源码提交 / versionCode / SHA-256；上传后从公开链接重新下载核对**已实现**（`check_release.py --remote`）。
+  `main` 的必过检查仍未配置。见 `docs/build-and-release.md`。
+- **发布闸门加固**：`check_release.py` 新增构建形态断言（`mode=campus_release`、`field_water_build=true`、
+  `experimental_probe_build=false`、`diagnostics_detail=false`、渠道标记一致），任一不符即阻断；新增
+  `--defer <清单> --defer-reason <原因>`：本轮确实发不了的渠道记 `DEFERRED`，既不算 PASS 也不算
+  UNVERIFIED，且不写原因直接参数报错。两个闸门元测试改为版本无关并覆盖上述用例（11 + 6 项）。
+
+### 核查
+
+- **在线安装包**：GitHub / Gitee / 下载站逐个下载核对，2.6.0（`8658a047…`）仍带探测，2.6.1-beta.1（`f83e4d74…`）
+  无探测但仍带统计代码（构建期地址为空，不发请求），Gitee 的 2.6.0-beta.18（`e6e674bb…`）两者都有。
+  四个包的敏感信息扫描均通过。见 [`docs/security.md`](docs/security.md) R6。
+- **Git 历史与 tag**：3141 个历史文本 blob 只命中同一组已删除的充值签名盐 / 共享密钥，无私钥、无平台令牌；
+  `v2.5.0`–`v2.6.0` 与 `preview` 的源码树含探测实现（按 MPL 保留）。按决定不重写历史。
+- **残留**：仓库内已无统计 / 探测引用；本地过期的生成目录（`client/build/licencecheck`、`client/build/probe*`）已清除；
+  文档死链 0 条。
+
+### 验证
+
+- `test_core` 1509、`test_build_config` 7、`test_probe_boundary` 20、`test_diag_privacy` 692、`test_diag_files` 6650、
+  `test_webview_policy` 5、`test_ui_contract` 385、`test_secrets_rules` 16、`test_release_check` 11、
+  `test_publish_gate` 6、`test_secrets`（源码 + beta.2 产物）全过。
+- 构建验证：`build_preview.py --field-water --beta --version-name 2.6.1-beta.2 --version-code 238` 编译、签名、
+  验签通过，预检全过（`gate.status=passed`）；签名证书与 2.6.0 相同（`13b96892…4209`），可覆盖安装；
+  产物 `minSdkVersion=28`、`versionCode=238`，dex 中
+  `LifeProtocolProbe` 0、`dev/mode/start` 0、`AnalyticsReporter` 0、`AnalyticsPreferences` 0，BC 版本串为 1.87。
+- 产物形态：`mode=campus_release`、`field_water_build=true`、`experimental_probe_build=false`、
+  `diagnostics_detail=false`；APK 清单无 `instrumentation` / `debuggable` / `testOnly`，包名 `io.qzxy.lite.preview`。
+- 发布闸门：`publish.py --channel beta --version 2.6.1-beta.2 --defer beta-gitee.json --defer-reason …` 通过
+  （构建闸门、APK 敏感信息复扫、一致性、构建形态全部 PASS，Gitee 记 `DEFERRED`）。
+- **未做 / 未验证**：真机安装与覆盖升级、真实扫码与出水/结束、Android 9 最低机型；线上统计资源未删除（缺凭据）；
+  Gitee 按发布者要求本轮不动。真机清单见 [`docs/real-device-acceptance.md`](docs/real-device-acceptance.md)。
+
+---
+
+## [未发布] 安全整改 P0（仓库与发布链，不改变任何应用行为）
+
+本段记录的是开发流程与自动化改造，**不影响已发布 APK、应用功能、协议或 UI**，不构成新版本。
+
+### 新增
+
+- `scripts/test_secrets.py`：保留已知禁用字面量摘要阻断，新增常见平台令牌与通用敏感字段形态检测；慧生活 R1 授权串仍只告警。新增 `--untracked`（未入库新文件）、`--dir`（dex/jar 中间产物）、`--all-files` 与 `--json`（供脚本读取）。测试占位值与元测试夹具用逐条说明的精确豁免。
+- `scripts/test_secrets_rules.py`：注入假凭据与协议常量，验证守卫不漏报也不误报（16 项）。
+- `.github/workflows/security.yml` + `.github/codeql-config.yml`：Gitleaks 增量阻断 + 全历史基线（SARIF 产物，历史盐不标为已修复）、CodeQL `build-mode: none` 分析 Java（security-extended；排除反编译源码）。push/PR/每周触发，Action 固定 commit SHA。
+- `scripts/check_release.py`：APK 包名 / versionCode / 签名证书 / 字节数 / SHA-256 与六份清单一致性、渠道版本隔离、旧包重发检测；三态 PASS/FAIL/UNVERIFIED，支持本地与线上。
+- `scripts/publish_gate.py`：上传前阻断；`.build.json` 的 `gate.status` 与 `skip_tests` 决定能否发布，复扫 APK 敏感信息并调用一致性校验。
+- `scripts/publish.py`：唯一发布入口，闸门未过不输出任何上传指令；闸门通过只打印计划（dry-run），不执行上传。
+- `scripts/test_release_check.py`、`scripts/test_publish_gate.py`：一致性与闸门的正常/异常注入测试。
+
+### 变更
+
+- `scripts/build_preview.py`：正常构建把全部适用测试（含 UI 契约与守卫元测试）记入 `.build.json.gate`；`--skip-tests` 产物标记 `gate.status=skipped`，仍可构建调试但被发布闸门阻断；产物扫描失败时连同旧 `.build.json` 一起删除。
+- `.github/workflows/docs-ci.yml`：4 个 Action 固定 commit SHA，新增守卫元测试步骤。
+
+### 验证
+
+- 12 个测试入口全部通过（原有 1554 core 断言 / 6650 诊断 / 717 隐私 / 388 UI 锚点等保持不变；新增 16 + 8 + 5 项）。
+- 失败注入：新增未跟踪文件与 dex 中间产物的假令牌被拦截；清单 SHA-256 改动、旧 APK 冒充新版、`--skip-tests` 产物、缺 gate 状态均触发阻断。
+- 实际构建：正常构建 `gate.status=passed`；`--skip-tests` 构建 `gate.status=skipped` 且发布闸门返回非零。测试产物已删除，未提交、未推送、未发布。
+
+### 限制（未解决）
+
+- GitHub Actions 无 Android SDK 与签名密钥，CI 只补充复核，不能替代上传前闸门。
+- 闸门只在发布者走 `scripts/publish.py` 时强制；直接调上传接口不受约束。
+- Gitleaks 全历史命中是已知 R2 风险，继续跟踪，不因建基线而标记修复。
 
 ---
 

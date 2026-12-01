@@ -1,13 +1,14 @@
 {
-  "version": "2.6.1-beta.1",
-  "versionCode": 237,
+  "version": "2.6.1-beta.2",
+  "versionCode": 238,
   "notes": [
-    "用水页的「协议探测」入口已移除：正式版与预览版都不再包含该实验代码，构建时自动检查，混入就不出包",
-    "正常扫码、设备详情、开启用水、结束用水与只读诊断保持原样；设备请求改用独立的传输层",
-    "旧版本（2.6.0 及更早）的该入口会真的向设备发一次开启请求，可能产生实际用水与扣费，请勿点击",
-    "本次为预览版：安装后请先确认扫码、开启与结束用水正常"
+    "实验性「协议探测」已从源码彻底删除（入口、实现、构建开关、测试），构建时检查 dex，出现即不出包",
+    "匿名使用统计全链路移除：客户端不再有统计代码，也不再有任何统计服务端代码",
+    "正常扫码、设备详情、开启用水、结束用水与订单查询保持原样，未做改动",
+    "最低系统版本提到 Android 9（API 28）；Bouncy Castle 升到 1.87，关闭两个已知漏洞",
+    "本次为预览版：安装后请先确认扫码、开启与结束用水正常，再决定是否升级正式版"
   ],
-  "bytes": 5482431,
-  "sha256": "f83e4d747ca2df19250ceea6e9b0f61f2b3b77969f03aae9d5be9f500507289e",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.6.1-beta.1.apk?sharecode=BZD63HRP4B"
+  "bytes": 6203327,
+  "sha256": "c51ee3aa6ced7e594cda75138126f26a3c47e195b1b2264a81b7fb2d630ed7c1",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.6.1-beta.2.apk?sharecode=BZD63HRP4B"
 }

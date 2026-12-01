@@ -6,8 +6,7 @@
 
 - **Java** + **原生 Android View**；**没有 Kotlin、没有 Compose、没有 Gradle**。
 - 构建是 Python 脚本 + 官方 SDK 工具（`aapt2` / `d8` / `zipalign` / `apksigner`），入口 `scripts/build_preview.py`。
-- 业务无后端、无 Gradle 插件；依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。
-- 仓库里唯一的服务端代码是 `server/analytics-worker/`（Cloudflare Workers + D1，可选的匿名活跃统计，默认关闭）。它只处理「随机安装标识 + 版本号」，不参与任何业务请求。
+- 无后端、无统计 SDK、无 Gradle 插件；依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。仓库里没有任何服务端代码（原 `server/analytics-worker/` 已随匿名统计功能删除）。
 - 不要引入上述不存在的技术栈，也不要假设有 `gradlew` / `build.gradle` / `*.kt`。
 
 ## 1. 每次开发任务的工作流（强制）
@@ -18,7 +17,7 @@
 4. 运行文档同步检查（见第 2 节），识别受影响文档。
 5. **增量更新**受影响文档：只改相关段落，禁止无理由重写整套文档。
 6. 更新 [`CHANGELOG.md`](CHANGELOG.md) 的「未发布」段。写「改了什么 / 结果如何 / 影响范围」，不写试错过程——不列请求形态试验、逐次失败与响应字节数；这些留在本地记录里。
-7. 执行可用测试：`python scripts/test_core.py`、`test_build_config.py`、`test_diag_privacy.py`、`test_diag_files.py`、`test_webview_policy.py`、`test_ui_contract.py`、`test_analytics.py`；出包才跑 `build_preview.py`。
+7. 执行可用测试：`python scripts/test_core.py`、`test_build_config.py`、`test_probe_boundary.py`、`test_diag_privacy.py`、`test_diag_files.py`、`test_webview_policy.py`、`test_ui_contract.py`、`test_secrets.py`；出包才跑 `build_preview.py`。
 8. 检查代码与文档一致性（命令、路径、版本、测试数量是否与实测一致）。
 9. 汇总：代码改动 / 文档改动 / 测试结果 / 未验证事项。
 
@@ -57,18 +56,24 @@ python scripts/check_doc_sync.py --base origin/main   # 检查一个提交范围
 ## 4. 测试与 CI
 
 ```bash
-python scripts/test_core.py            # core JVM 断言（当前 1554 项）
+python scripts/test_core.py            # core JVM 断言（当前 1509 项）
 python scripts/test_build_config.py    # 诊断构建开关 7 项
-python scripts/test_probe_boundary.py  # 实验性协议探测边界 22 项（源码 / 入口 / 构建断言）
-python scripts/test_diag_privacy.py    # 诊断隐私守卫 717 项
+python scripts/test_probe_boundary.py  # 探测删除守卫（源码 / 入口 / 构建断言）
+python scripts/test_diag_privacy.py    # 诊断隐私守卫 692 项
 python scripts/test_diag_files.py      # 日志轮转/上限/清空/过期清理实跑（需 Android SDK；CI 缺 SDK 时 SKIP）
 python scripts/test_webview_policy.py  # WebView 导航守卫 5 项
-python scripts/test_ui_contract.py     # UI 行为静态守卫 388 锚点
-python scripts/test_analytics.py       # 统计隐私守卫 77 项 + server/analytics-worker 的 node --test
-python scripts/test_secrets.py         # 公开仓库红线：禁用盐值 / 我方凭据 / 被跟踪但忽略的文件
+python scripts/test_ui_contract.py     # UI 行为静态守卫 385 锚点
+python scripts/test_secrets.py         # 公开仓库红线：禁用盐值 / 凭据形态 / 被跟踪但忽略的文件
+python scripts/test_secrets_rules.py   # 守卫元测试：假凭据必须被抓、协议常量不得误报
+python scripts/check_release.py --channel beta --local   # 发布一致性：APK / 清单 / 签名 / 摘要（三态）
+python scripts/test_release_check.py   # 一致性校验的正常与异常注入
+python scripts/test_publish_gate.py    # 上传前闸门的放行与阻断验证
 ```
 
-CI 在 `.github/workflows/docs-ci.yml`：推送 / PR 时自动跑以上九个入口（构建脚本内置的七个 + UI 守卫 + 敏感信息守卫），并检查关键文档存在。**CI 不构建、不签名、不发布、不推送任何内容。**
+CI 在 `.github/workflows/docs-ci.yml`：推送 / PR 时自动跑测试入口（构建脚本内置 + UI 守卫 + 敏感信息守卫与元测试），并检查关键文档存在。**CI 不构建、不签名、不发布、不推送任何内容。**
+`.github/workflows/security.yml`：push / PR / 每周跑 Gitleaks（新提交阻断 + 全历史基线）与 CodeQL（`build-mode: none`，无 Gradle）。Action 全部固定 commit SHA；Gitleaks 历史命中按已知未解决风险处理，不标记修复。
+
+**上传前闸门**：出包时 `.build.json.gate` 记录实际通过的检查；`--skip-tests` 产物 gate=skipped，只能调试。发布一律从 `scripts/publish.py` 进入，它先跑 `scripts/publish_gate.py`（读 gate + 复扫 APK + 一致性校验），未过不输出任何上传指令。闸门三态 PASS/FAIL/UNVERIFIED，非 PASS 一律阻断。`check_release.py --remote` 复核线上清单；网络不可用记 UNVERIFIED，不伪造 PASS。详见 `docs/build-and-release.md`。
 
 `scripts/test_secrets.py` 是**发布闸门**而不是回归测试：`build_preview.py` 在打包前无条件调用它（`--skip-tests` 也跳不过），打包后再用 `--apk` 复查产物（dex、assets、资源表、native 库）。不通过就不出包，因此 Beta 自动发布拿不到一个带已知盐值的包。
 

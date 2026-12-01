@@ -16,11 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "tools/android-sdk"
 BUILD = ROOT / "client/build/preview"
 FIELD = ROOT / "client/fieldtest/src"
-# 实验性协议探测的隔离 source root：默认不编译，只有显式 --experimental-probe 才加入。
-# 它发出的请求带控制效果（会真的开启一次用水），不属于发布功能。
-FIELD_EXPERIMENTAL = ROOT / "client/fieldtest/experimental/src"
-# 两个同 FQCN 的「诊断菜单」二选一：正式版只有两项，实验版多一条探测入口。
-FORMAL_PROBE_ENTRY = FIELD / "io/qzxy/lite/preview/LifeProbeEntry.java"
 
 # Every device-control endpoint. A read-only build must contain none of these strings; a field-test
 # build must contain all of them. The build fails otherwise, so "this APK cannot send a control
@@ -34,7 +29,8 @@ CONTROL_ROUTES = (
     "/api/v1/dev/start",
     "/api/v1/dev/end",
 )
-# 实验性探测的产物指纹：正式/预览包必须一个都没有，实验包必须都有（双向断言）。
+# 已删除的实验性协议探测留下的指纹：任何构建都不得再出现。探测入口、实现与构建开关都已移除，
+# 这里保留断言是为了拦住「旧代码被重新贴回来 / 用了旧源码目录」这类回退。
 # 用类型描述符而不是裸类名，避免 "LifeProtocolProbe" 出现在别的字符串里造成误判。
 PROBE_ONLY = ("Lio/qzxy/lite/preview/LifeProtocolProbe;", "/api/v1/dev/mode/start")
 FIELD_LABEL = "科信小助手"
@@ -64,7 +60,7 @@ def dex_literals(paths):
     return {item.decode("ascii") for item in found}
 
 
-def check_route_boundary(dex_dir, field_water, experimental_probe=False):
+def check_route_boundary(dex_dir, field_water):
     literals = dex_literals(sorted(dex_dir.glob("*.dex")))
     hits = {route: sum(route in item for item in literals) for route in CONTROL_ROUTES}
     hits.update({name: sum(name in item for item in literals) for name in FIELD_ONLY_CLASSES})
@@ -76,37 +72,15 @@ def check_route_boundary(dex_dir, field_water, experimental_probe=False):
         present = [key for key, count in hits.items() if count > 0]
         if present:
             raise RuntimeError("Read-only build leaked control routes or field-test classes: " + ", ".join(present))
-    # 实验性协议探测：正式与预览包必须没有，实验包必须有——两个方向都断言，避免
-    # 「开关传了却没编进去」和「忘了传却漏进去」两种沉默失败。
-    probe_hits = {key: sum(key in item for item in literals) for key in PROBE_ONLY}
-    if experimental_probe:
-        absent = [key for key, count in probe_hits.items() if count == 0]
-        if absent:
-            raise RuntimeError("--experimental-probe was given but the build lacks: " + ", ".join(absent))
-    else:
-        leaked = [key for key, count in probe_hits.items() if count > 0]
-        if leaked:
-            raise RuntimeError("Release build contains the experimental protocol probe: " + ", ".join(leaked))
-    hits.update(probe_hits)
+    # 已删除的实验性协议探测：任何构建都不许出现，包括用水版。这条曾经是「实验包必须有」的
+    # 反向断言，现在只剩一个方向——出现过就是旧代码回来了。
+    leaked = [key for key, count in {key: sum(key in item for item in literals) for key in PROBE_ONLY}.items() if count > 0]
+    if leaked:
+        raise RuntimeError("Build contains the removed experimental protocol probe: " + ", ".join(leaked))
     return hits
 
 
-def analytics_endpoint(argv=None):
-    """--analytics-endpoint：匿名统计服务地址。不给就是空——统计功能保持不可用状态。
-
-    只接受 https：请求体里那两样东西再少，也不该走明文。地址由构建期写死进包，运行期没有
-    任何地方能改它（没有偏好键、没有输入框），所以「上报去了哪个域名」是可以在 APK 里查到的
-    事实，而不是一句承诺。
-    """
-    value = (option("--analytics-endpoint", argv) or "").strip().rstrip("/")
-    if not value:
-        return ""
-    if not value.startswith("https://") or " " in value or '"' in value or "\\" in value:
-        raise RuntimeError("--analytics-endpoint 必须是 https:// 开头的地址，当前是 %r" % value)
-    return value
-
-
-def write_build_flags(field_water, device_tests, diagnostics, endpoint=""):
+def write_build_flags(field_water, device_tests, diagnostics):
     package = BUILD / "generated/io/qzxy/lite/preview"
     package.mkdir(parents=True, exist_ok=True)
     source = package / "BuildFlags.java"
@@ -124,11 +98,6 @@ def write_build_flags(field_water, device_tests, diagnostics, endpoint=""):
         "    static final boolean DIAG_BASIC = true;\n"
         "    /** 内部细节事件（手势、渲染、逐次请求）：只有显式 --diagnostics 才编入。 */\n"
         "    static final boolean DIAGNOSTICS = " + ("true" if diagnostics else "false") + ";\n"
-        "    /**\n"
-        "     * 匿名活跃统计服务地址（构建期 --analytics-endpoint 写入）。空串表示没有部署：\n"
-        "     * 设置页会如实写「尚未配置」，不会发出任何统计请求。\n"
-        "     */\n"
-        "    static final String ANALYTICS_ENDPOINT = \"" + endpoint.replace("\\", "\\\\").replace('"', '\\"') + "\";\n"
         "    private BuildFlags() { }\n"
         "}\n", encoding="utf-8")
     return source
@@ -205,10 +174,6 @@ def main():
     device_tests = "--device-tests" in sys.argv
     field_water = "--field-water" in sys.argv
     beta_build = "--beta" in sys.argv
-    # 实验性协议探测只在隔离环境构建：必须与用水控制一起出现，单独传没有意义。
-    experimental_probe = "--experimental-probe" in sys.argv
-    if experimental_probe and not field_water:
-        raise RuntimeError("--experimental-probe 只能与 --field-water 一起使用")
     explicit_name = option("--version-name")
     explicit_code = option("--version-code")
     allow_lower_code = "--allow-lower-version-code" in sys.argv
@@ -220,14 +185,16 @@ def main():
     # 出包必须真跑日志轮转那一项：缺 SDK 时 test_diag_files 默认只是 SKIP（CI 没有 SDK），
     # 这里把它升回硬失败，避免「跳过一次」的包被发出去。
     os.environ["QZXY_REQUIRE_SDK"] = "1"
-    if "--skip-tests" not in sys.argv:
-        run([sys.executable, ROOT / "scripts/test_core.py"])
-        run([sys.executable, ROOT / "scripts/test_build_config.py"])
-        run([sys.executable, ROOT / "scripts/test_probe_boundary.py"])
-        run([sys.executable, ROOT / "scripts/test_diag_privacy.py"])
-        run([sys.executable, ROOT / "scripts/test_diag_files.py"])
-        run([sys.executable, ROOT / "scripts/test_webview_policy.py"])
-        run([sys.executable, ROOT / "scripts/test_analytics.py"])
+    # 闸门状态写入 .build.json，供发布脚本独立读取。--skip-tests 的产物即使签名成功也
+    # 只能内部调试：gate.status=skipped，发布闸门会据此阻断，不靠「发布者记得」。
+    skip_tests = "--skip-tests" in sys.argv
+    gate_checks = ["test_secrets:source", "test_secrets:apk"]
+    if not skip_tests:
+        for name in ("test_core", "test_build_config", "test_probe_boundary",
+                     "test_diag_privacy", "test_diag_files", "test_webview_policy",
+                     "test_ui_contract", "test_secrets_rules"):
+            run([sys.executable, ROOT / ("scripts/" + name + ".py")])
+            gate_checks.append(name)
     properties = subprocess.run(["java", "-XshowSettings:properties", "-version"], capture_output=True, text=True, errors="replace", check=True)
     found = re.search(r"java.home\s*=\s*(.+)", properties.stderr)
     if found is None:
@@ -244,7 +211,9 @@ def main():
     alipay_aar = ROOT / "tools/alipay/alipaysdk-android-15.8.42.aar"
     if not alipay_aar.exists() or hashlib.sha256(alipay_aar.read_bytes()).hexdigest() != "a6c301708b59a3a7cda843cf02e7b3b0b44afd96819f0a18890322e9868abf28":
         raise RuntimeError("Download the pinned Alipay SDK documented in client/THIRD_PARTY.md")
-    pdf_hashes = {'bcpkix-jdk15to18-1.72.jar': 'd9b97477b72499bcee02f5a906510810257ff36a94bf69fbca0b1e65e7ffdb6e', 'bcprov-jdk15to18-1.72.jar': 'ea66ea8a450810b2193e8bf9a7ad3e46307c9896224c0f407d1b7d96ba1221cc', 'bcutil-jdk15to18-1.72.jar': 'd92184bdeb3105a11ad9e36acbd66b5f8eed091b08b9c8f3e2549e42b7f131f1', 'classes.jar': '35f592ed840ec0903546b086e6181589796edcf0a142e2a5d5f3a3cf1e74739c', 'pdfbox-android-2.0.27.0.aar': '30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7'}
+    # Bouncy Castle 1.87：1.72 受 CVE-2023-33202（1.73 修）与 CVE-2025-8916（1.79 修）影响。
+    # 许可证仍是 Bouncy Castle 的 MIT 式条款，正文见 client/THIRD_PARTY.md。
+    pdf_hashes = {'bcpkix-jdk15to18-1.87.jar': 'c7dd4f507217399a0c7bb9737e4521077ce80a445f2752d83988ae08ece9a91d', 'bcprov-jdk15to18-1.87.jar': '0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d', 'bcutil-jdk15to18-1.87.jar': '103a4bd0665d328ead3e52488f52e21a3ab01f0c0937c3c4ffdf8eefb8c93df3', 'classes.jar': '35f592ed840ec0903546b086e6181589796edcf0a142e2a5d5f3a3cf1e74739c', 'pdfbox-android-2.0.27.0.aar': '30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7'}
     pdf_dir = ROOT / "tools/pdfbox"
     for name, digest in pdf_hashes.items():
         if hashlib.sha256((pdf_dir / name).read_bytes()).hexdigest() != digest:
@@ -317,7 +286,7 @@ def main():
         manifest = BUILD / ("field-manifest.xml" if field_water else "versioned-manifest.xml")
         tree.write(manifest, encoding="utf-8", xml_declaration=True)
         manifest_root = root
-    write_build_flags(field_water, device_tests, diagnostics, analytics_endpoint(sys.argv))
+    write_build_flags(field_water, device_tests, diagnostics)
     run([tools / "aapt2.exe", "compile", "--dir", app / "res", "-o", BUILD / "resources.zip"])
     run([tools / "aapt2.exe", "link", "-I", android, "--manifest", manifest,
          "--java", BUILD / "generated", "--custom-package", "io.qzxy.lite.preview",
@@ -328,10 +297,6 @@ def main():
         sources += sorted((ROOT / "client/androidTest/src").rglob("*.java"))
     if field_water:
         field_sources = sorted(FIELD.rglob("*.java"))
-        if experimental_probe:
-            # 同 FQCN 的两个实现不能同时编译：实验构建排除正式占位，改编 experimental 源集。
-            field_sources = [path for path in field_sources if path != FORMAL_PROBE_ENTRY]
-            field_sources += sorted(FIELD_EXPERIMENTAL.rglob("*.java"))
         sources += field_sources
         if device_tests:
             sources += sorted((ROOT / "client/fieldtestTest/src").rglob("*.java"))
@@ -342,8 +307,8 @@ def main():
         for path in (BUILD / "classes").rglob("*.class"):
             jar.write(path, path.relative_to(BUILD / "classes").as_posix())
     run([jdk / "bin/java.exe", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", android,
-         "--min-api", "24", "--output", BUILD / "dex", classes, zxing, alipay_jar] + pdf_jars)
-    route_hits = check_route_boundary(BUILD / "dex", field_water, experimental_probe)
+         "--min-api", "28", "--output", BUILD / "dex", classes, zxing, alipay_jar] + pdf_jars)
+    route_hits = check_route_boundary(BUILD / "dex", field_water)
     unsigned = BUILD / "unsigned.apk"
     shutil.copyfile(BUILD / "resources.apk", unsigned)
     with zipfile.ZipFile(unsigned, "a", zipfile.ZIP_DEFLATED) as apk:
@@ -383,7 +348,11 @@ def main():
         run([sys.executable, ROOT / "scripts/test_secrets.py", "--apk", result, "--quiet"])
     except subprocess.CalledProcessError:
         result.unlink(missing_ok=True)
-        print("产物未通过敏感信息扫描，已删除：%s" % result.name, flush=True)
+        # 上一次成功构建可能留下同名 .build.json；不删掉它，发布脚本按文件名捡件时会拿到
+        # 「有 gate=passed 报告但 APK 是新的带盐包」的坏组合。
+        stale = delivery / ("科信小助手-" + version + ".build.json")
+        stale.unlink(missing_ok=True)
+        print("产物未通过敏感信息扫描，已删除 APK 与同名 .build.json：%s" % result.name, flush=True)
         raise
     if device_tests:
         print("Device-only test artifact: " + str(result), flush=True)
@@ -393,12 +362,12 @@ def main():
     report = {"artifact": result.name, "sha256": digest, "bytes": result.stat().st_size,
               "package": manifest_root.get("package"), "version": version,
               "channel": "beta" if beta_build else "release",
-              "version_code": int(manifest_root.get(android_ns + "versionCode")), "min_sdk": 24,
+              "version_code": int(manifest_root.get(android_ns + "versionCode")), "min_sdk": 28,
               "target_sdk": 36, "requested_permissions": [p.get(android_ns + "name") for p in manifest_root.findall("uses-permission")],
               "mode": "campus_release" if field_water else "scan_device_profile_and_order_query_readonly",
               "account_login_implemented": True, "device_profile_implemented": True, "order_query_implemented": True,
               "recovery_store_implemented": True, "water_control_implemented": field_water,
-              "field_water_build": field_water, "experimental_probe_build": experimental_probe,
+              "field_water_build": field_water, "experimental_probe_build": False,
               "control_route_occurrences_in_dex": route_hits,
               # 基础诊断在所有构建里都有；detail 才是 --diagnostics 的有无。两个都写进产物报告，
               # 免得把 "diagnostics_implemented: false" 误读成「正式包没有诊断页」。
@@ -406,6 +375,12 @@ def main():
               "diagnostics_detail": diagnostics,
               "live_verification": "See analysis/account-balance-integration.md; this build performs no live requests",
               "live_water_supported": False,
+              # 发布闸门的可机读状态。publish_gate.py 只读这里，不重新跑构建，避免「构建时过了、
+              # 发布时换包」的时间差；同时它还会独立复查 APK 签名 / 摘要 / 清单。
+              "gate": {"status": "skipped" if skip_tests else "passed",
+                       "skip_tests": skip_tests,
+                       "checks": gate_checks,
+                       "allow_lower_version_code": allow_lower_code},
               "source_sha256": input_hashes}
     (delivery / ("科信小助手-" + version + ".build.json")).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
