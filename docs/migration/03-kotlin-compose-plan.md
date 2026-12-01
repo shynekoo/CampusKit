@@ -43,5 +43,7 @@
 
 - Gradle 固定 Kotlin 和 Compose Compiler 2.3.10、Compose BOM 2025.10.01（Compose 1.9.4、Material 3 1.4.0）。Compose 宿主沿用原有入口和返回行为，使用现有主题色、明暗模式、布局尺寸、动画开关及离线日志数据。
 - Windows 四种构建变体已通过编译及 APK 检查。Beta 未签名 APK 约 13.6 MB。新增的本地绘图 JNI 与协程服务仅允许固定条目。已检查 Beta APK 和绘图库的 16 KiB 对齐。合并后的 Manifest 排除了无关启动项和附加权限。
-- Android 34 模拟器已打开更新日志。按维护者要求停止后续模拟器交互检查，展开、主题切换、旋转恢复、返回手势及读屏留给手机验收。GitHub CodeQL 的 Kotlin 抽取以实际远端运行结果为准。
-- 依赖锁文件曾写入 Gradle 无法解析的 `kotlin-stdlib-common:2.3.10` 条目，干净检出会以「Dependency lock state out of date」失败。该条目已移除；四种形态重新构建通过（JVM 1509 项、诊断文件 6650 项、诊断隐私 692 项、UI 385 锚点、敏感信息守卫通过），`build_gradle.py --offline --channel beta` 输出 2.6.1-beta.4 / 1903，APK 体积与修正前一致。发行签名构建仍须在干净检出上进行，Beta.4 尚未签名、未发布。
+- Android 34 模拟器已打开更新日志。按维护者要求停止后续模拟器交互检查，展开、主题切换、旋转恢复、返回手势及读屏留给手机验收。GitHub CodeQL 的 Kotlin 抽取已在分支推送后实际运行成功（`Security Scan` 作业的 CodeQL Java 与 Kotlin 任务通过）。
+- 依赖锁文件曾写入 Gradle 无法解析的 `kotlin-stdlib-common:2.3.10` 条目，干净检出会以「Dependency lock state out of date」失败。该条目已移除；四种形态重新构建通过（JVM 1509 项、诊断文件 6650 项、诊断隐私 692 项、UI 385 锚点、敏感信息守卫通过），`build_gradle.py --offline --channel beta` 输出 2.6.1-beta.4 / 1903，APK 体积与修正前一致。
+- CI 首次实跑暴露两处环境差异，均已修复：Ubuntu 24.04 不再把 `sdkmanager` 放入 PATH，改由 `scripts/bootstrap_android.py` 按主机平台从固定校验和清单下载 SDK；runner 预置的 `ANDROID_SDK_ROOT` 与工作流设置的 `ANDROID_HOME` 指向不同 SDK 会让 Gradle 直接失败，两个变量现统一指向 `tools/android-sdk`。另补齐 `kotlinx-coroutines` 1.8.0 的依赖校验和条目（与 Maven Central 原始文件逐字节核对后写入）。
+- Beta.4 已在干净检出上用发行密钥签名（13,643,508 B，`gate=passed`），上传闸门无上传演练放行，国内下载站预览清单已上线；GitHub 与 Gitee 的 Release 尚未创建。
