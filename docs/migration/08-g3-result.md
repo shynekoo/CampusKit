@@ -15,7 +15,7 @@ G3 在 `refactor/gradle-g1` 实施，基线提交为 `d5f968dccb2d5e810da96788e0
 | 项目 | 状态 | 证据 |
 | --- | --- | --- |
 | Gradle 四种 APK | PASS | `:core:check` 和四个 `:app:assemble…` 退出 0。Release/Beta 保留正常用水，只读包排除用水实现，内部包使用原有隔离包名和设备测试入口。APK 核对组件、权限、DEX、资源表、PDFBox assets 和 JNI 边界。 |
-| Beta.4 无上传构建 | PASS | `publish_beta.py --preflight` 通过，`build_gradle.py --offline --channel beta --output <隔离目录>` 输出 2.6.1-beta.4 / 1903 的未签名候选。 |
+| Beta.4 无上传构建 | PASS | `publish_beta.py --preflight` 通过，`build_gradle.py --offline --channel beta --output <隔离目录>` 输出 2.6.1-beta.4 / 1903 的未签名候选。锁状态修正后重新通过，体积不变。 |
 | 正式版无上传构建 | PASS | `build_gradle.py --offline --channel release --output <隔离目录>` 输出 2.6.1 / 1904 的未签名候选，正式变体的产物检查通过。 |
 | Python 回退出包 | PASS | 在临时检出使用 G3 配置执行原测试、编译、打包和对齐。在读取签名材料前停止，未签 Beta.4 产物的包名、1903 版本码和敏感信息扫描通过。 |
 | JVM / Python / 隐私与静态守卫 | PASS | JVM 原断言 1509 项，诊断文件 6650 项，诊断隐私 692 项，构建形态 7 项，实验探测删除守卫 20 项，WebView 5 项，UI 385 锚点，敏感信息规则元测试 16 项。 |
