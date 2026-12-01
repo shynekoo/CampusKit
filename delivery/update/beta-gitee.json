@@ -1,13 +1,11 @@
 {
-  "version": "2.6.1-beta.1",
-  "versionCode": 237,
+  "version": "2.6.1-beta.3",
+  "versionCode": 1902,
   "notes": [
-    "用水页的「协议探测」入口已移除：正式版与预览版都不再包含该实验代码，构建时自动检查，混入就不出包",
-    "正常扫码、设备详情、开启用水、结束用水与只读诊断保持原样；设备请求改用独立的传输层",
-    "旧版本（2.6.0 及更早）的该入口会真的向设备发一次开启请求，可能产生实际用水与扣费，请勿点击",
-    "本次为预览版：安装后请先确认扫码、开启与结束用水正常"
+    "本预览版通过 Gradle 构建，用于验证从 Beta.2 覆盖安装及数据保留。",
+    "保留日常课表、教务、扫码和正常用水，欢迎反馈安装和使用情况。"
   ],
-  "bytes": 5482431,
-  "sha256": "f83e4d747ca2df19250ceea6e9b0f61f2b3b77969f03aae9d5be9f500507289e",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/preview/campuskit-2.6.1-beta.1.apk"
+  "bytes": 6031286,
+  "sha256": "b7ef26129e05dc849c05e47fb556b587407b663678a1d2aecbd3a70c3a80ecd3",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.3/campuskit-2.6.1-beta.3.apk"
 }

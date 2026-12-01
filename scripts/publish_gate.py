@@ -68,6 +68,8 @@ def main(argv=None):
     parser.add_argument("--channel", choices=["release", "beta"], required=True)
     parser.add_argument("--version", required=True, help="与 APK / .build.json 文件名一致的版本")
     parser.add_argument("--remote", action="store_true", help="同时复核线上清单与资产")
+    parser.add_argument("--delivery-dir", type=Path)
+    parser.add_argument("--manifests", type=Path, default=UPDATE)
     parser.add_argument("--json", action="store_true", help="输出机器可读 JSON")
     parser.add_argument("--defer", default="",
                         help="本轮明确不发布的清单名，逗号分隔；透传给 check_release 记 DEFERRED")
@@ -75,6 +77,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     apk, build_json = build_paths(args.version)
+    if args.delivery_dir is not None:
+        apk, build_json = (args.delivery_dir.resolve() / path.name for path in (apk, build_json))
     checks = []
     deferred = []
     if args.defer and not args.defer_reason.strip():
@@ -118,7 +122,7 @@ def main(argv=None):
     # 3. 发布一致性：包名 / 版本 / 签名 / 摘要 / 六份清单 / 版本隔离。
     # 显式传 --manifests，保证 mock/dry-run 用的是本次闸门看到的清单，而不是代码默认目录。
     status, data = run_json("check_release", "--channel", args.channel, "--local",
-                            "--manifests", str(UPDATE), "--apk", str(apk),
+                            "--manifests", str(args.manifests.resolve()), "--apk", str(apk),
                             "--build-json", str(build_json), *defer_args(args))
     deferred = data.get("deferred", [])
     record("release-consistency", status,
@@ -127,6 +131,7 @@ def main(argv=None):
            if status != PASS else "全部一致")
     if args.remote:
         status, data = run_json("check_release", "--channel", args.channel, "--remote",
+                                "--manifests", str(args.manifests.resolve()),
                                 *defer_args(args))
         record("remote-consistency", status,
                "; ".join("%s:%s" % (c["check"], c["status"])

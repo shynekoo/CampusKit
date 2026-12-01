@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Stage the legacy APK inputs and validate unsigned Gradle candidates."""
+"""Stage the legacy APK inputs and validate Gradle APK candidates."""
 
 import argparse
 import hashlib
@@ -25,6 +25,16 @@ WATER = ("WaterActivity", "LifeWaterActivity")
 DEVICE_TESTS = (ROOT / "client/androidTest/src", ROOT / "client/fieldtestTest/src")
 ALIPAY = ROOT / "tools/alipay/alipaysdk-android-15.8.42.aar"
 PDFBOX = ROOT / "tools/pdfbox/pdfbox-android-2.0.27.0.aar"
+COMPOSE_JNI = {f"lib/{abi}/libandroidx.graphics.path.so"
+               for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")}
+COMPOSE_SERVICES = {
+    "META-INF/services/kotlinx.coroutines.CoroutineExceptionHandler":
+        b"kotlinx.coroutines.android.AndroidExceptionPreHandler",
+    "META-INF/services/kotlinx.coroutines.internal.MainDispatcherFactory":
+        b"kotlinx.coroutines.android.AndroidDispatcherFactory",
+}
+COMPOSE_PROFILES = {"assets/dexopt/baseline.prof": b"pro\0",
+                    "assets/dexopt/baseline.profm": b"prm\0"}
 
 
 def digest(path):
@@ -93,6 +103,16 @@ def prepare(output):
     ET.register_namespace("tools", TOOLS[1:-1])
     output.mkdir(parents=True, exist_ok=True)
     base = manifest_shape(False, False)
+    base.find("application").set(TOOLS + "remove", "android:appComponentFactory")
+    # The offline screen needs neither background initialization nor a profile broadcast entry.
+    for tag, name in (("provider", "androidx.startup.InitializationProvider"),
+                      ("receiver", "androidx.profileinstaller.ProfileInstallReceiver")):
+        ET.SubElement(base.find("application"), tag,
+                      {ANDROID + "name": name, TOOLS + "node": "remove"})
+    # The Compose screen does not register receivers through ContextCompat.
+    for tag in ("permission", "uses-permission"):
+        ET.SubElement(base, tag, {ANDROID + "name": "${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                                 TOOLS + "node": "remove"})
     write_manifest(base, output / "main.xml")
     campus = ET.Element("manifest")
     app = ET.SubElement(campus, "application")
@@ -156,7 +176,7 @@ def component_names(xml_dump):
 
 def check_candidate(folder, sdk, variant, version, code):
     check_version_name(version, variant == "campusBeta")
-    check_version_code(code, allowed_lower=False)
+    check_version_code(code, allowed_lower=False, existing_version=version)
     water = variant.startswith("campus")
     internal = variant == "campusInternal"
     application_id = TEST_APP if internal else APP
@@ -171,11 +191,12 @@ def check_candidate(folder, sdk, variant, version, code):
         raise RuntimeError(f"{variant}: unexpected APK identity")
     xml = subprocess.check_output([aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", apk],
                                   encoding="utf-8")
-    for field, level in (("minSdkVersion", "28"), ("targetSdkVersion", "36")):
-        if not re.search(rf"{field}\(0x[0-9a-f]+\)={level}\b", xml):
+    for field, level in (("minSdkVersion", 28), ("targetSdkVersion", 36)):
+        if not re.search(rf"{field}\(0x[0-9a-f]+\)=(?:{level}|0x0*{level:x})\b", xml):
             raise RuntimeError(f"{variant}: unexpected {field}")
-    if "application-debuggable" in badging:
-        raise RuntimeError(f"{variant}: unexpected debuggable APK")
+    if "application-debuggable" in badging or re.search(
+            r"(?:debuggable|testOnly)\(0x[0-9a-f]+\)=(?:true|0xffffffff)\b", xml):
+        raise RuntimeError(f"{variant}: unexpected debuggable or test-only APK")
     names = component_names(xml)
     expected = manifest_shape(water, internal)
     for tag in ("activity", "provider", "receiver", "service", "instrumentation", "uses-permission"):
@@ -184,10 +205,19 @@ def check_candidate(folder, sdk, variant, version, code):
             raise RuntimeError(f"{variant}: unexpected manifest {tag} declarations")
 
     with tempfile.TemporaryDirectory(prefix="campuskit-g1-dex-") as temp, ZipFile(apk) as archive:
-        if any(name.startswith("META-INF/services/") for name in archive.namelist()):
-            raise RuntimeError(f"{variant}: unexpected Java service metadata")
+        names = set(archive.namelist())
+        if "resources.arsc" not in names:
+            raise RuntimeError(f"{variant}: no compiled resource table")
+        with ZipFile(PDFBOX) as dependency:
+            expected_assets = {item.filename for item in dependency.infolist()
+                               if item.filename.startswith("assets/") and not item.is_dir()}
+            actual_assets = {item.filename for item in archive.infolist()
+                             if item.filename.startswith("assets/") and not item.is_dir()}
+            if any(asset not in actual_assets or archive.read(asset) != dependency.read(asset)
+                   for asset in expected_assets):
+                raise RuntimeError(f"{variant}: PDFBox assets differ from the pinned dependency")
         dex_dir = Path(temp)
-        for name in archive.namelist():
+        for name in names:
             if re.fullmatch(r"classes\d*\.dex", name):
                 (dex_dir / name).write_bytes(archive.read(name))
         dex_files = list(dex_dir.glob("*.dex"))
@@ -195,14 +225,29 @@ def check_candidate(folder, sdk, variant, version, code):
             raise RuntimeError(f"{variant}: no DEX files")
         check_route_boundary(dex_dir, water)
         dex_bytes = b"".join(item.read_bytes() for item in dex_files)
+        compose = b"Lio/qzxy/lite/preview/ComposeChangelog;" in dex_bytes
+        profiles = COMPOSE_PROFILES if compose else {}
+        if actual_assets - expected_assets != profiles.keys() or any(
+                not archive.read(name).startswith(magic) for name, magic in profiles.items()):
+            raise RuntimeError(f"{variant}: unexpected baseline profile assets")
+        native = {name for name in names if name.startswith("lib/") and not name.endswith("/")}
+        if native != (COMPOSE_JNI if compose else set()):
+            raise RuntimeError(f"{variant}: unexpected JNI libraries")
+        services = {name: archive.read(name).strip() for name in names
+                    if name.startswith("META-INF/services/") and not name.endswith("/")}
+        if services != (COMPOSE_SERVICES if compose else {}):
+            raise RuntimeError(f"{variant}: unexpected Java service metadata")
         checks = [(f"L{APP.replace('.', '/')}/{name};".encode(), water) for name in WATER]
         checks += [(f"L{APP.replace('.', '/')}/{source.stem};".encode(), internal)
                    for directory in DEVICE_TESTS for source in directory.rglob("*.java")]
         if any((marker in dex_bytes) != required for marker, required in checks):
             raise RuntimeError(f"{variant}: unexpected water or device test entry")
 
+    if compose:
+        zipalign = aapt.with_name("zipalign.exe" if os.name == "nt" else "zipalign")
+        subprocess.run([zipalign, "-c", "-P", "16", "4", apk], check=True)
     subprocess.run([sys.executable, ROOT / "scripts/test_secrets.py", "--apk", apk, "--quiet"], check=True)
-    print(f"PASS: {variant}: identity, manifest, DEX boundary and APK scan")
+    print(f"PASS: {variant}: identity, manifest, DEX, assets, JNI and APK scan")
 
 
 def main():

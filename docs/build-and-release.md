@@ -2,24 +2,25 @@
 
 ## 工具链（实际）
 
-- **Python 发布构建**使用 JDK 24（产出 Java 8 字节码）和 Android SDK 平台 36 / Build-Tools 36.0.0。
-- `scripts/bootstrap_android.py`：从 Google 官方仓库下载并校验平台与 Build-Tools 到 `tools/android-sdk`。
-- `scripts/build_preview.py`：编译 core + android（+ 可选 fieldtest）→ `aapt2` → `d8` → `zipalign` → `apksigner`，并写 `.build.json`（体积、SHA-256、逐文件源码哈希、权限清单）。
+- 默认使用 Gradle Wrapper 8.13、AGP 8.13.2、JDK 17 和 Android SDK 36 / Build-Tools 36.0.0。Java 和 Kotlin 的 JVM 字节码目标为 8。更新日志使用 Kotlin/Compose Compiler 2.3.10 和 Compose BOM 2025.10.01。Gradle 可用 `-PlegacyChangelog=true` 切回旧 View；Python 回退始终使用旧 View。
+- 旧 Windows Python 编译链使用 JDK 24 和同一 Android SDK。需要回退时用 `scripts/bootstrap_android.py` 恢复工具，再运行 `scripts/build_preview.py --field-water`；Beta 追加 `--beta`。回退产物须通过同一上传闸门，且仍需发布批准。
 - 第三方依赖按 SHA-256 固定在 `tools/`：ZXing 3.5.3、PDFBox-Android 2.0.27.0、Bouncy Castle 1.87、支付宝 SDK 15.8.42（手工合并 AAR）。见 [`../client/THIRD_PARTY.md`](../client/THIRD_PARTY.md)。
 
-## Gradle 并行验证构建
+## 默认 Gradle 构建
 
-使用 JDK 17、Gradle Wrapper 8.13、AGP 8.13.2 和 Python 3。预装 Android SDK 36、Build Tools 36.0.0 与 Platform-Tools，在 `local.properties` 或 `ANDROID_HOME` 指向本机 SDK。Gradle 读取旧构建已校验的 `tools/` 应用依赖。首次执行 Wrapper 前可将 JAR 的 SHA-256 与官方发布校验值比对。 [Gradle 发布校验值](https://gradle.org/release-checksums/)
+在 `ANDROID_HOME` 指定 SDK 路径，并安装 API 36 和 Build-Tools 36.0.0。本地直接调用 Wrapper 也可用 `local.properties`。首次构建用 Python 3.11 运行 `scripts/test_secrets.py --untracked` 和 `scripts/fetch_gradle_inputs.py`。恢复脚本只从固定 Maven 路径取文件，按 `gradle/legacy-dependencies.sha256` 验证摘要。Wrapper 分发包与外部 Gradle 依赖也执行摘要校验。 [Gradle 发布校验值](https://gradle.org/release-checksums/)
 
 ```powershell
 .\gradlew.bat :core:check :app:assembleCampusRelease :app:assembleCampusBeta :app:assembleReadonlyDebug :app:assembleCampusInternal
 ```
 
-Linux 可用 `bash ./gradlew` 加同一组任务。APK 输出在 `build/app/outputs/apk/`，用于本地对照。Gradle 会跑原 JVM 断言及 Python 安全与行为守卫，然后检查 APK 的组件清单、用水/测试代码边界并扫描敏感信息。G1 的命令、产物和实测范围见 [迁移记录](migration/05-g1-gradle-result.md)。发行包仍从 Python 构建与现有发布闸门进入。
+Linux 可用 `bash ./gradlew` 加同一组任务。直接执行 Wrapper 默认构建 `campusRelease`，未签名 APK 输出在 `build/app/outputs/apk/`。Gradle 先跑 JVM 断言与 Python 守卫，再验证每个 APK 的身份、Manifest、DEX、资源、assets 和 JNI 边界，并复扫敏感信息。
 
 G2.1 的 Beta.3 单独验证 Gradle 发行候选。使用 `campusBeta` 生成未签名 APK，按原发行证书 v2/v3 签名后复查，再以同一 APK、构建报告及拟发布清单运行原发布闸门。局部渠道发布时，闸门使用首个未延期渠道的清单核对 APK。全部渠道延期、活跃清单缺失或 APK 与报告不符仍会阻断。该预览的待验项目见 [Beta.3 验收记录](migration/07-beta3-acceptance.md)。
 
 ## 常用命令
+
+日常开发按 [测试与 CI](../AGENTS.md#4-测试与-ci) 选择相关测试。涉及构建系统或发布流程的改动，按该节完成基础套件与适用的专项验证。实际出包和发布执行本页规定的完整检查。
 
 ```bash
 python scripts/bootstrap_android.py            # 首次准备 SDK
@@ -33,7 +34,8 @@ python scripts/test_secrets.py                 # 公开仓库红线：禁用盐�
 python scripts/test_secrets_rules.py           # 守卫元测试：假凭据必须被抓，协议常量不得误报
 python scripts/test_release_check.py           # 发布一致性：清单 / APK / 签名 / 摘要 + 失败注入
 python scripts/test_publish_gate.py            # 上传前闸门：调试包与篡改产物必须阻断
-python scripts/build_preview.py --field-water   # 出包（正式与预览都要带，含用水控制）
+python scripts/test_gradle_release.py          # Gradle 发行入口失败路径
+python scripts/build_gradle.py --channel beta --output build/dist/beta-unsigned
 python scripts/publish.py --channel beta --version 2.6.1-beta.2 --dry-run \
     --defer beta-gitee.json --defer-reason "Gitee 本轮不发布"   # 上传前闸门（不上传）
 python scripts/check_release.py --channel beta --local    # 单独校验产物与六份清单
@@ -41,13 +43,11 @@ python scripts/check_release.py --channel beta --local    # 单独校验产物�
 
 `build_preview.py` 默认调用 `test_core` / `test_build_config` / `test_probe_boundary` / `test_diag_privacy` / `test_diag_files` / `test_webview_policy` / `test_ui_contract` / `test_secrets_rules`（全部记入 `.build.json.gate`）。加 `--skip-tests` 会跳过内置测试，仅用于排障——但 `test_secrets.py` 在打包前**无条件**运行，`--skip-tests` 跳不过；打包后还会用 `--apk` 复查产物（dex、assets、资源表、native 库）。复查不通过时脚本会删掉刚签好的 APK 再退出，避免发布步骤按文件名捡到一个带盐值的包。这是 Beta 自动发布前的最后一道闸门。
 
-`test_diag_files.py` 要用 `android.jar` 编译 `DiagFiles`，所以缺少 Android SDK 时它默认只打一行
-`SKIP` 并返回 0——CI 不构建、不带 SDK，这样才不会让后面的 WebView / UI / 文档检查全被连坐跳过。
-出包时 `build_preview.py` 会设 `QZXY_REQUIRE_SDK=1`，把它升回硬失败，保证发布前的包一定实跑过这一项。
+`test_diag_files.py` 要用 `android.jar` 编译 `DiagFiles`。单独运行且缺 SDK 时会报告 SKIP；CI 安装 SDK 后由 Gradle 带 `QZXY_REQUIRE_SDK=1` 重跑，缺失即失败。Python 回退出包也执行此硬检查。
 
 ### 上传前闸门（必须在任何上传动作之前）
 
-`build_preview.py` 把本次出包实际跑过的检查写进 `.build.json` 的 `gate` 字段：`status=passed` 表示
+`build_gradle.py` 与回退脚本把实际跑过的检查写进 `.build.json` 的 `gate` 字段：`status=passed` 表示
 全部适用测试通过，`status=skipped` 表示用了 `--skip-tests`（只能内部调试）。产物敏感信息复查不通过时
 APK 与同名 `.build.json` 一起删除，避免「新 APK + 旧 gate 报告」被按文件名捡走。
 
@@ -61,7 +61,7 @@ APK 与同名 `.build.json` 一起删除，避免「新 APK + 旧 gate 报告」
 
 `check_release.py` 与 `publish_gate.py` 的结果分三态：**PASS / FAIL / UNVERIFIED**。网络不通、工具缺失、
 清单缺字段等一律不是 PASS；`UNVERIFIED` 退出码为 2，调用方按非零阻断。`--remote` 打开线上复核，
-线上与本地清单不一致即 FAIL。
+线上与本地清单不一致即 FAIL。线上复核使用客户端的正式及预览入口，对每个参与发布的渠道分别核对同名本地清单和 APK 摘要。显式延期的渠道记为 DEFERRED。
 
 闸门还会核对**构建形态**（`.build.json` 可机读，不靠发布者记得命令行）：`mode` 必须是 `campus_release`、
 `field_water_build` 必须是 `true`、`experimental_probe_build` 必须是 `false`、`diagnostics_detail`
@@ -85,8 +85,8 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 | （无参数） | `DIAG_BASIC = true`：诊断页存在，运行期默认关，用户主动开启 |
 | `--no-diagnostics` | 显式关闭（兼容旧参数） |
 | `--device-tests` | 测试 manifest 与 instrumentation |
-| `--version-name X.Y.Z[-beta.N]` | 覆盖 versionName；不传则用 manifest 的值 |
-| `--version-code N` | 覆盖 versionCode；用水版不传时取 manifest+1 |
+| `--version-name X.Y.Z[-beta.N]` | 供历史验证显式覆盖；不传则读 `release-versions.json` |
+| `--version-code N` | 供历史验证显式覆盖；不传则读 `release-versions.json` |
 | `--beta` | 声明本次是预览版构建：名字必须是 `X.Y.Z-beta.N`，产物报告写 `"channel": "beta"` |
 | `--allow-lower-version-code` | 允许 versionCode 不高于已发布清单（只用于内部构建，会打印 WARNING） |
 
@@ -100,20 +100,18 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 | 预览版 | `X.Y.Z-beta.N`，N 从 1 开始，不带前导零 | `2.5.13-beta.1` |
 | 历史版（只读兼容） | `X.Y.Z.W` | `2.5.8.1`、`2.5.6.11` |
 
-- 版本真源仍是 `client/android/AndroidManifest.xml` 的 `versionCode` / `versionName`。`build_preview.py` 的 `check_version_name()` 是唯一校验点：四段名、`beta.0`、`1.2.3-BETA.1`、`1.2.3.1-beta.1` 一律构建失败。
+- 版本真源为根目录 `release-versions.json`，其中正式和 Beta 各有版名、编号及独立说明。Manifest 由构建注入版本。`check_version_name()` 拒绝四段名、`beta.0` 和大写后缀。
 - **不按名字比新旧**：`2.10.0` 按文本排在 `2.9.0` 前面，`2.5.13-beta.2` 与 `2.5.13` 之间没有「自然顺序」。谁更新只由 `versionCode` 决定（`core/UpdateChannel`）。
 - **版本名与版本代码各自独立编号**：`beta.N` 里的 N 只是同一版本内第几次预览，**不等于** versionCode；代码由发布者逐次加一。
 - **分配规则**：每个发布包（正式或预览）占用一个唯一且比所有已发布包更大的整数；同一版本的全部 Beta 先占号，正式版取一个比这些 Beta 都大的号，因此**正式版总能覆盖安装此前的 Beta**。
-- `check_version_code()` 在构建期读 `delivery/update/update.json` 与 `beta.json`，新包小于等于其中任一最大值直接失败——「装不上」的问题在出包时报，而不是在用户手机上报。
-- 已核查的现状（2026-12-01）：线上正式版 `2.6.0` = 236；预览版 `2.6.1-beta.2` = 238
-  （tag `v2.6.1-beta.2`，GitHub 与国内下载站已发布；Gitee 仍停在 `2.6.0-beta.18` = 235，本轮按发布者要求不处理）。
-  下一次构建 `versionCode` 从 `239` 起。
-- 本轮产物：`delivery/科信小助手-2.6.1-beta.2.apk`（6,203,327 B，SHA-256
+- `check_version_code()` 读取仓库六份渠道清单。发行号必须高于已发布编号，Gradle 签名前还检查 GitHub 正式和预览线上清单。未签名构建可以重现仓库清单已登记的同名同号版本。
+- 分渠道的已发布版本以线上清单与对应 Release 为准。G2.1 后 GitHub 与 Gitee 的预览基线为 `2.6.1-beta.3` / 1902。国内站保留既有清单。
+- 历史 Beta.2 产物为 `delivery/科信小助手-2.6.1-beta.2.apk`（6,203,327 B，SHA-256
   `c51ee3aa6ced7e594cda75138126f26a3c47e195b1b2264a81b7fb2d630ed7c1`），`--field-water --beta`
   正常发布构建，不是设备测试或现场测试包；`minSdk 28`，dex 中探测指纹与统计代码均为 0，
   清单里没有 `instrumentation` / `debuggable` / `testOnly`。
   APK 比 beta.1 大约 720 KB，来自 Bouncy Castle 1.72 → 1.87 的升级（依赖目前无调用点，移除见文末「后续构建优化」）。
-- `test_ui_contract.py` 的版本守卫按「发版后这棵树正好停在 manifest == `update.json`」设计：低于线上失败，**等于线上时要求版名相同**（防只改号不改名）；预览清单只有在其版名高于正式版时才要求 `versionCode` 也更高，正式版追上来之后预览停在旧号不报错。
+- `test_ui_contract.py` 从版本配置校验正式版本。编号等于正式渠道清单时，版名也必须相同。正式版追上后，历史 Beta 清单可保留较旧的编号。
 - 包名 `io.qzxy.lite.preview` 与签名身份保持不变，覆盖安装不丢本地数据。签名材料只写约束，见本文末节。
 
 ## 双通道 × 三渠道更新清单
@@ -136,10 +134,19 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 - 已安装旧版 App 不会自动识别 GitHub / Gitee 渠道（旧包只有 WorkBuddy 地址）。若 WorkBuddy 站点不可发布，用户需手动安装一次带「更新渠道」设置的新版本。
 
 
-## 发布清单（用户明确要求，每次发版必须全做）
+## GitHub Beta 自动发布
 
-1. 构建 APK，跑核心断言；写 `delivery/update/update.json`（`version` / `versionCode` / `notes` / `url` / `bytes` / `sha256`）。
-2. GitHub 同步：`git push`、`tag vX.Y.Z`、建 Release 上传 APK、更新 README（版本表 / 下载链接 / SHA-256 / 更新日志）。
+- 普通分支推送和 PR 只运行无签名 CI。手动运行 `Gradle Beta Release` 只做版本预检与 Ubuntu 构建演练。真实发布由主仓库推送符合 `vX.Y.Z-beta.N` 的版本 tag 触发。tag 必须与版本文件相同，指向 `main` 上已有成功 Security Scan 的提交，且本次 Ubuntu 构建及测试通过。
+- 首次启用前先完成无上传演练并取得用户批准。已配置有审批保护且只接受 Beta tag 的 `campuskit-beta` 环境，并保护 Beta tag 的更新及删除。签名 runner 必须限制到受信任的发布工作流，公用 Runner 和 PR 作业不得访问该主机。当前公开个人仓库缺少这项隔离能力，保持开关关闭，签名主机隔离方案见 [G3 记录](migration/08-g3-result.md)。
+- 发布主机使用专用 Windows runner 标签 `campuskit-release`。配置 JDK 17、Python、SDK 36、GitHub CLI；`CAMPUSKIT_KEYSTORE` 指向仓库外的发行密钥库，`QZXY_KS_PASS` 来自受控主机的秘密存储。密钥库和口令均留在受控主机。完成演练并获批准后才在仓库设置 `CAMPUSKIT_BETA_PUBLISH_ENABLED=true`。
+- 可在干净的受控检出上完成签名演练。先运行 `python scripts/build_gradle.py --channel beta --sign --output build/dist/beta-signed`，再运行 `python scripts/publish_beta.py --delivery-dir build/dist/beta-signed --output build/dist/beta-rehearsal`。第二条只检查报告、签名、APK 与拟发布清单，输出 `state.json`，不执行任何上传。真实发布只在受保护作业调用 `--execute`。
+- 作业从同一签名 APK 生成 GitHub 清单。版本 Release 先以草稿接收 APK、`build.json` 和 `beta.json`，下载复核后转为预发布，并验证匿名 APK 下载，随后更新固定 `preview/beta.json` 和复核线上入口。Gitee 与国内站记为 `DEFERRED`，正式清单不参与写入。
+- 上传中断时查看 `state.json` 的 GitHub 阶段。如果版本 Release 或草稿已经存在，保留现有版本资产。复核同一批次的构建报告、摘要、tag 和源提交后，才通过原闸门完成剩余步骤。下载、指针更新或远端复核失败时，不能报告 GitHub PASS。若需停止自动发布，先关闭开关并取消在途任务，再用经过批准的 Gradle 手动流程或 Python 回退入口。
+
+## 正式版发布清单
+
+1. 在版本真源填写正式版及独立更新日志，在干净的受控检出执行 `python scripts/build_gradle.py --channel release --sign --output build/dist/stable`。用同批 APK 和报告生成三份正式清单的草稿，并保留三份 Beta 清单。将六份文件放在独立目录，运行 `python scripts/publish.py --channel release --version <版本> --delivery-dir build/dist/stable --manifests <清单目录> --dry-run`。
+2. 真机验收和完整闸门 PASS 后，取得正式发版批准，再同步源码、建立与报告提交一致的 `vX.Y.Z` 和正式 Release。上传 APK、构建报告、正式更新清单并同步版本文档。正式版没有自动发布工作流。
    - **Release 说明必须写明该版本的源码**：`源码：https://github.com/shynekoo/CampusKit/tree/vX.Y.Z`。这是 MPL-2.0 第 3.2 节对分发可执行形式的要求，也是 README「每个版本都能拿到对应源码」这句的依据；App 内「更多 → 开源许可」弹窗会显示同样的地址与本机版本号。**不再写 `…/tree/preview`**——`preview` 的源码归档是最后一次上传时的提交，会与分发的 APK 脱节。
 3. 下载站同步：新 APK 复制到 `delivery/update/`，`update.json` 更新为新版本，重新发布 sites 站点（目录 `delivery/update`；每次重发布需用户当次明确同意）。
 4. 发布后核对线上页面与 APK 直链均返回 200。若本机网络到 `release-assets.githubusercontent.com` 不通（TLS 超时），
@@ -147,10 +154,7 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
    拿 API 摘要代替直链实测可以，但不能说成「直链已核对」。
 5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与 `update.json` 不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
 6. 同步更新 `CHANGELOG.md` 与 [`agent-handoff.md`](agent-handoff.md)；核对版本号与对应 Git Commit；检查无敏感信息写入文档。
-7. **预览版另走一条**：`python scripts/build_preview.py --beta --field-water --version-name X.Y.Z-beta.N --version-code <新号>` → 把 APK 放进 `delivery/update/` → 写清单 → 建该版本的**独立 tag**（`vX.Y.Z-beta.N`）并在其上建预发布 Release 上传 APK 与 `beta.json`，再覆盖 `preview` tag 的 `beta.json` → 上传后再一次核对线上两个直链。`update.json` 与下载站首页的正式版信息此时**不动**。
-   - **只认签名产物**：唯一可分发的是 `delivery/科信小助手-<version>.apk`（脚本内 `result`，已用 `tools/keys/preview.p12` 签 v2+v3 并自校验）。`client/build/preview/` 下的 `unsigned-aligned.apk` / `unsigned.apk` / `resources.apk` 都是中间文件，**未签名**，装上会报「解析软件包时出现问题」。上传前先跑一次 `apksigner verify -v <文件>` 看到 `Verifies` 再传；`bytes` / `sha256` 必须取自这一个文件。
-   - **预览版必须带 `--field-water`**：预览包历史上都含用水控制（`WaterActivity` / `LifeWaterActivity`），漏掉这个开关会静默产出一个缺用水功能的包。构建后可用 `aapt2 dump xmltree --file AndroidManifest.xml <apk>` 确认两个 Activity 在列。
-   - **不带 `--device-tests` 与 `--diagnostics`**：前者会改写包名、注入 instrumentation 并产出 `account-tests.apk`，后者把内部细节事件编进包。发布闸门读 `.build.json` 的 `mode` / `experimental_probe_build` / `diagnostics_detail` 三项，任一项不对就阻断（见上文「上传前闸门」）。
+7. GitHub Beta 走独立工作流。其余 Beta 渠道获准后可用同一批签名产物补发，通过闸门后再按以下惯例上传。
    - **一份 `beta.json` 服务不了三个渠道**：清单里的 `url` 必须指向该渠道自己的下载地址，所以按渠道各写一份——`delivery/update/beta.json`（WorkBuddy，带 `sharecode`）、`beta-github.json`（`github.com/shynekoo/CampusKit/releases/download/v<version>/campuskit-<version>.apk`，固定版本 tag）、`beta-gitee.json`（`gitee.com/sun-heyue/CampusKit/releases/download/preview/<ASCII 名>.apk`）。三者除 `url` 外字段完全相同，`bytes` / `sha256` 取自同一次构建的 `.build.json`。本轮确实发不了的渠道用 `--defer` 声明，不改成新版本假装已上传。
    - 上传时文件必须**叫 `beta.json`**（GitHub / Gitee 的固定资产名）：版本 tag 的 Release 里放「APK + `beta.json`」作为该版本的完整归档，再把同一份 `beta.json` 覆盖到 `preview` Release（`gh release upload preview beta.json --clobber`）。Gitee 先 `DELETE …/releases/{release_id}/attach_files/{attach_file_id}` 删旧附件（`204` 才算删掉，不要用不带 `release_id` 的路径，那会 404），再 `POST …/releases/{release_id}/attach_files` 传 APK 和 `beta.json`。
    - 只传 APK 不传清单 = 用户端永远看不到更新：客户端读的是清单里的 `versionCode`，线上清单停在旧版就等于「已是最新」。
@@ -215,7 +219,7 @@ tag、Release 记录、源码归档与发布说明保留。清单不得指向已
 
 ## CI
 
-`.github/workflows/docs-ci.yml`：push / PR 时跑 Python 测试入口（含敏感信息守卫与元测试、core、构建开关、探测删除守卫、诊断、WebView、UI）+ 关键文档存在性检查 + `check_doc_sync.py` 提示（不阻断）。`.github/workflows/security.yml` 另跑 Gitleaks 与 CodeQL。CI 不构建 APK、不签名、不发布、不推送，也没有配置为 `main` 的必过检查（见下节方案）。
+`.github/workflows/docs-ci.yml` 在分支推送和 PR 上构建四种未签名 APK，并运行 JVM 与 Python 守卫。`.github/workflows/security.yml` 继续运行 Gitleaks，CodeQL 通过 Gradle 编译抽取 Java 和 Kotlin。普通 CI 使用只读仓库权限，无发行签名材料。
 
 ## 后续构建优化（本轮不做，已立项）
 

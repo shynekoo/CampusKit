@@ -4,27 +4,19 @@
 
 ## 0. 技术事实（禁止套用其他栈）
 
-- **Java** + **原生 Android View**。应用源码使用 Java。
-- 发布构建入口为 `scripts/build_preview.py`，调用官方 SDK 工具。Gradle Wrapper 提供 G1 并行验证构建，产出本地未签名 APK。
+- 业务和既有页面使用 **Java + 原生 Android View**。更新日志使用 **Kotlin + Jetpack Compose + Material 3**，沿用原有 `Page` 入口和主题设置。
+- Gradle Wrapper 是默认 APK 编译入口，发行由 `scripts/build_gradle.py` 调用相应 Gradle 任务。两条构建链共用 `release-versions.json` 的版本配置。旧 `scripts/build_preview.py` 保留供受控回退。
 - 无后端、无统计 SDK。应用依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。Gradle 工具链与依赖校验见 [构建与发布](docs/build-and-release.md)。
 
-## 1. 每次开发任务的工作流（强制）
+## 1. 开发工作流
 
-1. **先读文档**：`docs/architecture.md`、`docs/modules.md` 及相关专题文档。
-2. 分析代码，实施最小化修改；不碰无关业务（签名 / 支付 / 用水控制 / 版本升级）。
-3. `git diff` 检查实际改动。
-4. 运行文档同步检查（见第 2 节），识别受影响文档。
-5. **增量更新**受影响文档：只改相关段落，禁止无理由重写整套文档。
-6. 更新 [`CHANGELOG.md`](CHANGELOG.md) 的「未发布」段。写「改了什么 / 结果如何 / 影响范围」，不写试错过程——不列请求形态试验、逐次失败与响应字节数；这些留在本地记录里。
-7. 执行可用测试：`python scripts/test_core.py`、`test_build_config.py`、`test_probe_boundary.py`、`test_diag_privacy.py`、`test_diag_files.py`、`test_webview_policy.py`、`test_ui_contract.py`、`test_secrets.py`；出包才跑 `build_preview.py`。
-8. 检查代码与文档一致性（命令、路径、版本、测试数量是否与实测一致）。
-9. 汇总：代码改动 / 文档改动 / 测试结果 / 未验证事项。
-
-**严禁把未执行的测试写成「已通过」。** 真机、支付、用水、升级等未实测项必须明确标注为未验证。
+1. **开始**。需求明确就直接执行。任务开始时查看一次 `git status`，识别并保留已有改动。只读与任务有关的代码和文档，沿用已掌握且仍适用的上下文。涉及架构、模块或专题约束时，再查对应章节。
+2. **实施**。在授权范围内连续完成最小必要修改。只更新受影响的文档段落，值得记录的变更写入 [`CHANGELOG.md`](CHANGELOG.md) 的「未发布」段，说明结果与影响范围，试错过程留在本地。省略例行计划、分析和进度说明；遇到实际阻塞或需要授权时再沟通。需求已明确就继续执行；尚未授权的提交、推送、建 tag、建 Release、发布、真实交易及其他不可逆操作，按现有权限约定先确认。
+3. **收尾**。改动完成后集中检查 `git status` 和实际 diff，按第 2 节检查文档同步，按第 4 节运行适用测试，核对本次涉及的命令、路径、版本和测试结果。发现问题直接修复并重验受影响项。最终只汇报完成内容、实测结果和仍未解决或未验证的相关事项。跳过、未运行或受环境阻塞的检查均不得写成通过；涉及真机、支付、用水或升级而未实测时，明确标为未验证。
 
 ## 2. 基于 Git Diff 的文档同步提示
 
-改动代码后运行：
+代码改动集中在任务收尾时运行一次。纯文档改动直接核对受影响段落、链接及引用的命令；若同一任务也改了代码，仍运行脚本。
 
 ```bash
 python scripts/check_doc_sync.py                 # 检查工作区（含未跟踪文件）
@@ -54,6 +46,10 @@ python scripts/check_doc_sync.py --base origin/main   # 检查一个提交范围
 
 ## 4. 测试与 CI
 
+- **普通开发**按行为和影响面选择相关回归与守卫。core 规则、UI 结构、WebView 的改动遵循 [架构约定](docs/architecture.md) 补充相应测试。纯文档改动按第 2 节核对。
+- **构建系统、安全敏感代码及发布流程**须完整执行适用验证。运行下列基础套件（从 `test_core.py` 到 `test_secrets_rules.py`），并按改动补齐构建形态、产物边界、签名、更新兼容及发布一致性和闸门验证。涉及发布校验或闸门时，运行下列发布专项测试，覆盖放行与失败路径。影响产物的改动使用对应构建入口验证；实际出包和发布仍按 [构建与发布](docs/build-and-release.md) 执行全套检查。涉及凭据、会话、支付或用水控制时，同时遵循 [安全约束](docs/security.md)。
+- 专题文档中的必跑检查、CI、提交前扫描、真机验收和发布闸门继续执行。兼容性以现有契约为准，包括覆盖安装身份、版本号递增及历史版本的只读兼容。G0–G3、K1–K6 的范围和验收标准沿用原计划。
+
 ```bash
 python scripts/test_core.py            # core JVM 断言（当前 1509 项）
 python scripts/test_build_config.py    # 诊断构建开关 7 项
@@ -67,10 +63,11 @@ python scripts/test_secrets_rules.py   # 守卫元测试：假凭据必须被抓
 python scripts/check_release.py --channel beta --local   # 发布一致性：APK / 清单 / 签名 / 摘要（三态）
 python scripts/test_release_check.py   # 一致性校验的正常与异常注入
 python scripts/test_publish_gate.py    # 上传前闸门的放行与阻断验证
+python scripts/test_gradle_release.py  # Gradle Beta 入口与阻断验证
 ```
 
-CI 在 `.github/workflows/docs-ci.yml`：推送 / PR 时自动跑测试入口（构建脚本内置 + UI 守卫 + 敏感信息守卫与元测试），并检查关键文档存在。**CI 不构建、不签名、不发布、不推送任何内容。**
-`.github/workflows/security.yml`：push / PR / 每周跑 Gitleaks（新提交阻断 + 全历史基线）与 CodeQL（`build-mode: none`，无 Gradle）。Action 全部固定 commit SHA；Gitleaks 历史命中按已知未解决风险处理，不标记修复。
+普通 CI 在 `.github/workflows/docs-ci.yml`，分支推送与 PR 在 Ubuntu 上执行回归、构建四种未签名形态并验证 APK。作业无发行密钥与发布权限。
+`.github/workflows/security.yml` 在分支推送 / PR / 每周运行 Gitleaks 与 CodeQL。Action 固定 commit SHA，历史命中仍按已知未解决风险处理。Beta 自动化由单独工作流管理，首次启用前须完成无上传演练并获得用户明确批准。
 
 **上传前闸门**：出包时 `.build.json.gate` 记录实际通过的检查；`--skip-tests` 产物 gate=skipped，只能调试。发布一律从 `scripts/publish.py` 进入，它先跑 `scripts/publish_gate.py`（读 gate + 复扫 APK + 一致性校验），未过不输出任何上传指令。闸门三态 PASS/FAIL/UNVERIFIED，非 PASS 一律阻断。`check_release.py --remote` 复核线上清单；网络不可用记 UNVERIFIED，不伪造 PASS。详见 `docs/build-and-release.md`。
 
@@ -79,8 +76,8 @@ CI 在 `.github/workflows/docs-ci.yml`：推送 / PR 时自动跑测试入口（
 ## 5. 发布与提交
 
 - 发版按项目发版清单执行（构建 → `delivery/update/update.json` → GitHub 同步 → 下载站 → 线上核对）；详见 [`docs/build-and-release.md`](docs/build-and-release.md)。
-- **可分发文件只有一个**：`delivery/科信小助手-<version>.apk`（`build_preview.py` 内的签名产物，v2+v3）。`client/build/preview/` 下的 `unsigned*.apk` / `resources.apk` 是中间文件，未签名，传出去用户装不上（报「解析软件包时出现问题」）。上传前必须 `apksigner verify -v` 看到 `Verifies`。
-- **预览包必须带 `--field-water`**，否则会静默缺少用水控制（`WaterActivity` / `LifeWaterActivity`）。
+- 只分发通过 release gate 的同批 v2/v3 签名 APK。Gradle 发行脚本在新交付目录生成 APK、报告和更新日志。普通 Wrapper 产物用于本地或 CI 验证。
+- 正式和 Beta 分别使用 `campusRelease`、`campusBeta`，两者都含正常用水控制。Python 回退时两者均须带 `--field-water`。
 - **所有 Git 提交与推送必须由用户明确确认**；Agent 不自行 `git commit` / `git push` / 建 tag / 建 Release。
 - **提交前跑一次 `python scripts/test_secrets.py --staged`**：它按「材料该不该入库」判断，而不是只查敏感词——实验产物、签名材料、本机绝对路径、凭据文件与工具调用特征都在提交前拦下；工作区全量由出包流程与 CI 跑。
 - 真机验收清单 [`docs/real-device-acceptance.md`](docs/real-device-acceptance.md) 未全部勾选前不得发布。
@@ -89,9 +86,9 @@ CI 在 `.github/workflows/docs-ci.yml`：推送 / PR 时自动跑测试入口（
 
 项目自有代码统一采用 **MPL-2.0**；例外与归属说明见 [`docs/licensing.md`](docs/licensing.md)，第三方组件见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。
 
-- 新增自有源码文件首行加 SPDX 标识：Java / JavaScript 用 `// SPDX-License-Identifier: MPL-2.0`，Python 用 `# SPDX-License-Identifier: MPL-2.0`（放在 shebang 与编码声明之后）。
+- 新增自有源码文件首行加 SPDX 标识：Java / Kotlin / JavaScript 用 `// SPDX-License-Identifier: MPL-2.0`，Python 用 `# SPDX-License-Identifier: MPL-2.0`（放在 shebang 与编码声明之后）。
 - **不得**给第三方源码、二进制依赖、随包许可证文本添加 MPL 标识，也不得改写 `client/android/res/raw/*_license.txt` 的原文。
 - 修改根目录 `LICENSE` 时同步三处：`client/android/res/raw/mpl_license.txt`（App 内全文）、`docs/licensing.md`、README 的「开源协议」章节。
 - 引入新的第三方组件必须在 `client/THIRD_PARTY.md` 登记版本、许可证与分发形式；许可证不明的组件单独记录，不擅自认定。
-- **每次发布都要提供该版本的源码**（MPL 3.2 的义务）：正式版打与版本号一致的 `vX.Y.Z` tag、预览版用 `preview` tag，Release 说明与下载站发布项写明源码地址；App 内「更多 → 开源许可」弹窗已显示本机版本号与源码地址，改这段文案时不得删掉。
+- **每次发布都要提供该版本的源码**（MPL 3.2 的义务）：正式版用 `vX.Y.Z`，预览版用 `vX.Y.Z-beta.N`。Release 说明和下载站发布项写明版本源码地址。`preview` 是预览更新清单入口，App 内开源许可继续显示对应源码。
 - 历史 MIT 存档固定放在 `docs/legacy/LICENSE-MIT.txt`，**不要**移到仓库根目录或改名成 `LICENSE`，否则会被 GitHub 误判为当前主许可证。

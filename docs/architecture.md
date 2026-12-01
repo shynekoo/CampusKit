@@ -1,10 +1,10 @@
 # 架构总览
 
-> 应用由 Java 与原生 Android View 实现。Python 构建链负责发布，Gradle 的 `:core` 与 `:app` 复用现有源码目录并产出 G1 未签名对照包。见 [构建与发布](build-and-release.md)。
+> 业务和大部分界面使用 Java 与原生 Android View。更新日志在原有 Activity 内使用 Kotlin 与 Compose。默认用 Gradle 的 `:core` 与 `:app` 编译。Python 保留发布辅助、验证和旧构建回退入口。见 [构建与发布](build-and-release.md)。
 
 ## 一句话
 
-单 APK、**无后端**：界面层直接用原生 View 组装，平台无关的规则抽到 `core`，数据从手机直连学校与平台官方接口；Python 脚本调用官方 SDK 工具完成编译、签名与校验。仓库里没有任何服务端代码，也没有统计 SDK。
+单 APK、**无后端**。平台无关规则由 `core` 实现，数据从手机直连学校与平台官方接口。Gradle 编译四种构建形态，签名脚本只处理正式和 Beta 发行候选，继续使用官方 SDK 工具和原发行证书。仓库没有服务端代码或统计 SDK。
 
 ## 分层
 
@@ -31,6 +31,7 @@
 
 - `client/core` 不 import Android 类，可单独在 JVM 上编译测试（`scripts/test_core.py`）。
 - `client/android` 持有 Activity、View、平台 API；需要把规则下沉时加入 `core` 并补断言，不在 Activity 里堆业务状态。
+- 更新日志的 Compose 内容位于 `client/android/src-kotlin`。原 `ChangelogActivity` 继续接收入口和返回事件，页面独立持有 Compose 的生命周期与保存状态，读取原 `AppChangelog`、`Theme` 和 `UiTokens`。
 - 诊断日志另分三层：`core/DiagRedact`（字段白名单与脱敏）、`core/DiagEvent` / `DiagCatalog`（行格式与文案）、
   `android/Diag`（开关、崩溃兜底、写盘）与 `android/DiagFiles`（轮转）。规则在 core 里由 JVM 断言锁住，
   存储与页面在 android 里。详见 [`diagnostics.md`](diagnostics.md)。

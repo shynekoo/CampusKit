@@ -1,0 +1,12 @@
+{
+  "beta": {
+    "version": "2.6.1-beta.4",
+    "versionCode": 1903,
+    "notes": ["「更多 → 更新日志」采用新版页面，保留离线历史记录、展开操作和现有主题设置。"]
+  },
+  "release": {
+    "version": "2.6.1",
+    "versionCode": 1904,
+    "notes": ["切换至 Gradle 发行构建，保留原有安装身份和功能。"]
+  }
+}

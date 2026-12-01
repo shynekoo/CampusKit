@@ -17,11 +17,16 @@ Run with: python scripts/test_release_check.py
 """
 
 import json
+import hashlib
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
+
+import check_release
+from release_test_fixture import beta_report, prepare_apk
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "scripts/check_release.py"
@@ -57,17 +62,45 @@ def setup(temp):
     for name in ("beta.json", "beta-github.json", "beta-gitee.json",
                  "update.json", "update-github.json", "update-gitee.json"):
         shutil.copyfile(UPDATE / name, temp / "update" / name)
-    shutil.copyfile(DELIVERY / APK_NAME, temp / APK_NAME)
-    build = json.loads((DELIVERY / BUILD_NAME).read_text(encoding="utf-8"))
-    # 注入一个「闸门通过」的记录，让基准用例能走到 PASS；这是测试夹具，不是真实产物状态。
-    build["gate"] = {"status": "passed", "skip_tests": False,
-                     "checks": ["test_secrets", "test_core", "test_secrets:apk"]}
+    github = dict(BETA, url=f"https://github.com/shynekoo/CampusKit/releases/download/v{VERSION}/campuskit-{VERSION}.apk")
+    (temp / "update/beta-github.json").write_text(json.dumps(github), encoding="utf-8")
+    prepare_apk(BETA, temp / APK_NAME)
+    build = beta_report(BETA)
     (temp / BUILD_NAME).write_text(json.dumps(build, ensure_ascii=False), encoding="utf-8")
     return build
 
 
 def write_build(temp, build):
     (temp / BUILD_NAME).write_text(json.dumps(build, ensure_ascii=False), encoding="utf-8")
+
+
+def check_remote_channels(temp):
+    apk = b"sample APK for digest comparison"
+    manifests = {
+        f"beta-{host}.json": dict(BETA, url=f"https://{host}.example/campuskit.apk",
+                                 bytes=len(apk), sha256=hashlib.sha256(apk).hexdigest())
+        for host in ("github", "gitee")
+    }
+
+    def download(url, path, timeout=20):
+        if url in (m["url"] for m in manifests.values()):
+            path.write_bytes(apk if "github" in url else b"mismatched Gitee APK")
+            return ""
+        host = "github" if url.startswith("https://github.com/") else "gitee"
+        assert url.startswith(f"https://{host}.com/") and url.endswith("/preview/beta.json")
+        path.write_text(json.dumps(manifests[f"beta-{host}.json"]), encoding="utf-8")
+        return ""
+
+    report = check_release.Report("beta")
+    with patch.object(check_release, "download", side_effect=download) as calls:
+        check_release.verify_remote(report, "beta", manifests, temp)
+    assert calls.call_count == 4
+    assertions = {item["check"]: item["status"] for item in report.checks}
+    assert assertions == {"remote:beta-github.json:manifest": "PASS",
+                          "remote:beta-github.json:apk": "PASS",
+                          "remote:beta-gitee.json:manifest": "PASS",
+                          "remote:beta-gitee.json:apk": "FAIL"}, assertions
+    assert report.status == "FAIL"
 
 
 def main():
@@ -106,12 +139,12 @@ def main():
         path.write_text(json.dumps(original, ensure_ascii=False), encoding="utf-8")
 
         # 4. 旧 APK 当新版本：用当前预览清单指向线上正式包 → FAIL(1)。
-        old = sorted(DELIVERY.glob("科信小助手-" + RELEASE["version"] + ".apk"))
-        if old:
-            code, data = run(temp, "--apk", str(old[0]), "--build-json", build_json)
-            assert code == 1 and any(c["check"] == "apk:version" for c in data["checks"]), \
-                "旧 APK 当新版本应 FAIL：%s" % data
-            checked += 1
+        old = temp / "old.apk"
+        prepare_apk(RELEASE, old)
+        code, data = run(temp, "--apk", str(old), "--build-json", build_json)
+        assert code == 1 and any(c["check"] == "apk:version" for c in data["checks"]), \
+            "旧 APK 当新版本应 FAIL：%s" % data
+        checked += 1
 
         # 5. build.gate 缺失 → UNVERIFIED(2)，不是 PASS。
         no_gate = dict(build)
@@ -201,6 +234,9 @@ def main():
         code, data = run(temp, "--apk", apk, "--build-json", build_json)
         assert code != 0 and data["status"] in ("FAIL", "UNVERIFIED"), \
             "清单缺失不能 PASS：%s" % data
+        checked += 1
+
+        check_remote_channels(temp)
         checked += 1
 
     print("PASS: test_release_check（%d 项）" % checked)

@@ -1,26 +1,27 @@
-name: Docs & Tests
+name: Build & Tests
 
-# Advisory CI: runs the existing Python test entry points and checks that key docs exist.
-# It does NOT build, sign, publish, deploy, push, tag, or create a Release.
+# Unsigned CI runs without signing credentials or permissions to publish.
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -31,10 +32,10 @@ jobs:
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '21'  # tests compile core with --release 8; no APK build here
+          java-version: '17.0.12+7'
 
       - name: Run sensitive-information guards
-        run: python scripts/test_secrets.py
+        run: python scripts/test_secrets.py --untracked
 
       - name: Verify sensitive-information rules actually catch leaks
         run: python scripts/test_secrets_rules.py
@@ -51,14 +52,31 @@ jobs:
       - name: Run diagnostics privacy guards
         run: python scripts/test_diag_privacy.py
 
+      - name: Install Android SDK and restore SHA-256-pinned inputs
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0'
+          python scripts/fetch_gradle_inputs.py
+
       - name: Run diagnostics retention tests
-        run: python scripts/test_diag_files.py
+        run: QZXY_REQUIRE_SDK=1 QZXY_ANDROID_SDK="$ANDROID_HOME" python scripts/test_diag_files.py
 
       - name: Run WebView policy guards
         run: python scripts/test_webview_policy.py
 
       - name: Run UI behaviour contract guards
         run: python scripts/test_ui_contract.py
+
+      - name: Compile, run JVM tests and verify all four unsigned APKs
+        run: >
+          bash ./gradlew --no-daemon --dependency-verification strict
+          :core:check :app:assembleCampusRelease :app:assembleCampusBeta
+          :app:assembleReadonlyDebug :app:assembleCampusInternal
+
+      - name: Run release automation guards
+        run: |
+          python scripts/test_release_check.py
+          python scripts/test_publish_gate.py
+          python scripts/test_gradle_release.py
 
       - name: Check key documentation exists
         shell: bash

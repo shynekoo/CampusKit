@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | :-- | :-- |
-| 技术栈 | Java + 原生 Android View + Python 构建；无 Kotlin / Compose / Gradle |
+| 技术栈 | Java + 原生 Android View + Gradle。更新日志使用 Kotlin 与 Compose，保留 Python 校验和旧 View 回退出包 |
 | 线上正式版 | **2.6.0 / versionCode 236**（tag `v2.6.0`）；GitHub Latest、国内下载站、Gitee `release` 三渠道均已上线并核对 200 |
 | 已提交 HEAD | `main` 已提交并推送本轮安全整改（69 个文件） |
 | 当前开发分支 | 无。`feat/diag-2.5.8.9` 与 `feat/analytics` 均已并入 `main`；匿名统计已整体删除 |
@@ -60,20 +60,11 @@ tag `v2.6.1-beta.2` 指向提交 `af81046`。**本机到 `release-assets.githubu
 
 ## 四、接手第一步
 
-1. `git status` + `git diff` 看工作区；**不要** `git checkout .` / `reset --hard`。
-2. 读 [`architecture.md`](architecture.md) 与 [`modules.md`](modules.md)，按任务读专题文档。
-3. 按 [`../AGENTS.md`](../AGENTS.md) 九步流程工作；跑 `python scripts/check_doc_sync.py` 拿文档提示。
-4. 测试入口全跑，未做的不要写「通过」：
+开始时用 `git status` 确认已有改动并保留它们。**不要**执行 `git checkout .` 或 `git reset --hard`。从下方索引按任务查阅相关章节，再按 [开发工作流](../AGENTS.md#1-开发工作流) 直接执行。收尾集中检查 diff、文档和测试，验证范围见 [测试与 CI](../AGENTS.md#4-测试与-ci)。
 
-```bash
-python scripts/test_core.py && python scripts/test_build_config.py \
-  && python scripts/test_diag_privacy.py && python scripts/test_diag_files.py \
-  && python scripts/test_webview_policy.py && python scripts/test_ui_contract.py \
-  && python scripts/test_probe_boundary.py && python scripts/test_secrets.py
-```
+提交、推送、建 tag、建 Release 和发布由用户确认。发布遵循 [构建与发布](build-and-release.md)，真机验收未完成不得发布。
 
-5. 发版按 [`build-and-release.md`](build-and-release.md)；真机验收未完成不得发布。
-6. **提交与推送由用户确认**，Agent 不自行 commit / push / tag / Release。
+Gradle 默认构建和 Beta 自动化的启用状态见 [G3 验证记录](migration/08-g3-result.md)。Beta.3 真机验收以维护者确认和 [G2.1 记录](migration/07-beta3-acceptance.md) 为依据。
 
 ## 五、文档索引
 

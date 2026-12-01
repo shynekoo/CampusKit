@@ -74,15 +74,15 @@
 
 | 项 | 情况 |
 | :-- | :-- |
-| 语言与 UI | Java（生成 Java 8 字节码）+ 原生 Android View |
-| 构建 | Python 脚本调用官方 `aapt2` / `d8` / `zipalign` / `apksigner`，不使用 Gradle |
+| 语言与 UI | Java 与原生 Android View；更新日志使用 Kotlin、Compose 与 Material 3 |
+| 构建 | Gradle Wrapper 8.13 + Android Gradle Plugin 8.13.2 |
 | 系统要求 | 最低 Android 9.0（API 28），targetSdk 36 |
-| 环境 | JDK 24、Python 3，目前仅在 Windows 上验证 |
+| 环境 | JDK 17、Python 3.11、Android SDK API 36 / Build-Tools 36.0.0 |
 
 ```bash
-python scripts/bootstrap_android.py            # 下载 API 36 平台与 Build-Tools
-python scripts/test_core.py                    # 平台无关规则的 JVM 断言
-python scripts/build_preview.py --field-water  # 出包（必须带 --field-water，否则缺少用水功能）
+python scripts/test_secrets.py --untracked
+python scripts/fetch_gradle_inputs.py
+bash ./gradlew :core:check :app:assembleCampusRelease :app:assembleCampusBeta
 ```
 
 目录结构：
@@ -90,13 +90,13 @@ python scripts/build_preview.py --field-water  # 出包（必须带 --field-wate
 ```
 client/android   原生 Android 客户端（Activity / View / 主题 / 平台适配）
 client/core      不依赖 Android 的规则层：会话、解析、课表、用水状态机、更新校验
-client/fieldtest 用水控制的独立 source set，仅在 --field-water 构建下编入
+client/fieldtest 正常用水控制的独立 source set，编入 campus 变体
 scripts/         构建、断言与发布辅助脚本
 docs/            架构、模块、构建、安全、诊断等文档
 delivery/        构建产物与历次发布说明
 ```
 
-没有 Gradle 是刻意的：下载什么、校验什么、打进包里的每一份文件都写在脚本里，依赖按 SHA-256 固定，测试与出包是同一步。代价是不能用 IDE 一键运行，新增依赖也需要手工合并 AAR。
+Windows 将 `bash ./gradlew` 换成 `.\gradlew.bat`。Wrapper 产出未签名 APK，正式版和 Beta 的签名、扫描与发布按[构建与发布](docs/build-and-release.md)执行。旧 Python 出包入口保留供回退。
 
 技术文档：
 

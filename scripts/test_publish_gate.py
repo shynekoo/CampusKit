@@ -4,7 +4,7 @@
 Run with: python scripts/test_publish_gate.py
 
 使用临时目录 + 真实签名 APK 的副本，通过 monkeypatch `build_paths` 把产物指向临时目录；
-不写仓库、不联网、不上传、不构建。验证：
+没有本地产物时下载已发布 APK 并复核固定摘要；不写仓库、不上传、不构建。验证：
   1. gate=passed + 全部检查通过 → can_publish=True，退出 0
   2. gate=skipped（--skip-tests 产物）→ 阻断，退出非 0
   3. 清单 sha256 被改 → 阻断
@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from release_test_fixture import beta_report, prepare_apk
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "scripts/publish_gate.py"
@@ -63,10 +64,10 @@ def setup(temp):
     for name in ("beta.json", "beta-github.json", "beta-gitee.json",
                  "update.json", "update-github.json", "update-gitee.json"):
         shutil.copyfile(UPDATE / name, temp / "update" / name)
-    shutil.copyfile(APK, temp / APK.name)
-    build = json.loads(BUILD.read_text(encoding="utf-8"))
-    build["gate"] = {"status": "passed", "skip_tests": False,
-                     "checks": ["test_secrets", "test_core", "test_secrets:apk"]}
+    github = dict(BETA, url=f"https://github.com/shynekoo/CampusKit/releases/download/v{VERSION}/campuskit-{VERSION}.apk")
+    (temp / "update/beta-github.json").write_text(json.dumps(github), encoding="utf-8")
+    prepare_apk(BETA, temp / APK.name)
+    build = beta_report(BETA)
     (temp / BUILD.name).write_text(json.dumps(build, ensure_ascii=False), encoding="utf-8")
     return build
 

@@ -900,20 +900,19 @@ def main():
     # 发版完成后这棵树正好停在「manifest == 线上正式版」，因此相等只在同名时放行：
     # 相等但名字不同说明有人只改了号没改名字（或反过来），那才是真的会出事。
     import re as _re
-    name_match = _re.search(r'android:versionName="([^"]+)"', manifest)
+    source_version = json.loads((ROOT / "release-versions.json").read_text(encoding="utf-8"))["release"]
     checks += 1
-    manifest_name = name_match.group(1) if name_match else ""
-    if not _re.fullmatch(r"[0-9]{1,2}(\.[0-9]{1,2}){2}(-beta\.[1-9][0-9]{0,2})?", manifest_name):
-        failures.append("AndroidManifest: versionName（%s）必须是 X.Y.Z 或 X.Y.Z-beta.N" % manifest_name)
-    code_match = _re.search(r'android:versionCode="(\d+)"', manifest)
+    manifest_name = source_version["version"]
+    if not _re.fullmatch(r"[0-9]{1,2}(\.[0-9]{1,2}){2}", manifest_name):
+        failures.append("release-versions.json: 正式版 versionName（%s）必须是 X.Y.Z" % manifest_name)
     checks += 1
-    manifest_code = int(code_match.group(1)) if code_match else 0
+    manifest_code = source_version["versionCode"]
     online_code = int(online["versionCode"])
     if manifest_code < online_code:
-        failures.append("AndroidManifest: versionCode %d 低于线上正式版（%d），覆盖安装会被系统拒绝"
+        failures.append("release-versions.json: versionCode %d 低于线上正式版（%d），覆盖安装会被系统拒绝"
                         % (manifest_code, online_code))
     elif manifest_code == online_code and manifest_name != str(online.get("version", "")):
-        failures.append("AndroidManifest: versionCode 与线上正式版同为 %d 但名字不同（%s vs %s）"
+        failures.append("release-versions.json: versionCode 与线上正式版同为 %d 但名字不同（%s vs %s）"
                         % (online_code, manifest_name, online.get("version")))
     checks += 1
     beta_path = ROOT / "delivery/update/beta.json"

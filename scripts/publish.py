@@ -44,6 +44,8 @@ def main(argv=None):
     parser.add_argument("--channel", choices=["release", "beta"], required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--remote", action="store_true", help="闸门同时复核线上清单与资产")
+    parser.add_argument("--delivery-dir", type=Path)
+    parser.add_argument("--manifests", type=Path)
     parser.add_argument("--defer", default="",
                         help="本轮明确不发布的清单名，逗号分隔（如 beta-gitee.json）；透传给闸门")
     parser.add_argument("--defer-reason", default="", help="延后原因；有 --defer 时必填")
@@ -55,6 +57,9 @@ def main(argv=None):
                 "--version", args.version, "--json"]
     if args.remote:
         gate_cmd.append("--remote")
+    for flag, path in (("--delivery-dir", args.delivery_dir), ("--manifests", args.manifests)):
+        if path is not None:
+            gate_cmd += [flag, str(path.resolve())]
     if args.defer:
         gate_cmd += ["--defer", args.defer, "--defer-reason", args.defer_reason]
     gate = subprocess.run(gate_cmd, cwd=str(ROOT), capture_output=True, text=True)

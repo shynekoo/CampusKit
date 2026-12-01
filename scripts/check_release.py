@@ -31,14 +31,16 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+import os
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UPDATE_DIR = ROOT / "delivery/update"
 DELIVERY = ROOT / "delivery"
-SDK_TOOLS = ROOT / "tools/android-sdk/build-tools/36.0.0"
-AAPT2 = SDK_TOOLS / "aapt2.exe"
+SDK_TOOLS = Path(os.environ.get("QZXY_ANDROID_SDK") or os.environ.get("ANDROID_HOME")
+                 or ROOT / "tools/android-sdk") / "build-tools/36.0.0"
+AAPT2 = SDK_TOOLS / ("aapt2.exe" if os.name == "nt" else "aapt2")
 APKSIGNER_JAR = SDK_TOOLS / "lib/apksigner.jar"
 
 BETA_VERSION = re.compile(r"^[0-9]{1,2}(\.[0-9]{1,2}){2}-beta\.[1-9][0-9]{0,2}$")
@@ -284,7 +286,7 @@ def check_apk_against_manifest(report, data, apk, build_json, channel="beta"):
         report.ok("apk:package")
     signers = set(meta["signers"])
     if len(signers) != 1 or signers != {EXPECTED_SIGNER_SHA256}:
-        report.fail("apk:signature", "签名证书指纹 %s 与基线不一致" % sorted(signers))
+        report.fail("apk:signature", "签名证书与发行基线不一致")
     else:
         report.ok("apk:signature")
     if meta["versionCode"] != data["versionCode"] or meta["version"] != data["version"]:
@@ -372,44 +374,66 @@ def download(url, target, timeout=20):
                     break
                 sink.write(chunk)
         return ""
+    except urllib.error.HTTPError as error:
+        return "下载失败：HTTP %d" % error.code
     except (urllib.error.URLError, OSError, ValueError) as error:
-        return "下载失败 %s：%s" % (url, error)
+        return "下载失败：%s" % type(error).__name__
 
 
-def verify_remote(report, channel, manifests, tmp):
-    """在线校验：清单可下载且哈希一致；APK 下载受网络限制时如实标记 UNVERIFIED。"""
-    name = MANIFESTS[channel][0]
-    url = {
-        "release": "https://github.com/shynekoo/CampusKit/releases/latest/download/update.json",
-        "beta": "https://github.com/shynekoo/CampusKit/releases/download/preview/beta.json",
-    }[channel]
+def update_urls():
+    source = ROOT / "client/core/src/io/qzxy/lite/core/UpdateSources.java"
+    return dict(re.findall(r'\b((?:WORKBUDDY|GITHUB|GITEE)_(?:RELEASE|BETA))\s*=\s*"([^"]+)"',
+                           source.read_text(encoding="utf-8")))
+
+
+def require_new_github_version(version, code, path):
+    urls = update_urls()
+    for key in ("GITHUB_RELEASE", "GITHUB_BETA"):
+        error = download(urls[key], path)
+        if error:
+            raise RuntimeError(f"{key} 线上版本无法核实：{error}")
+        published, error = load_manifest(path)
+        if error or published["versionCode"] >= code or published["version"] == version:
+            raise RuntimeError(f"{key} 线上清单异常、版本名已发布或版本号未递增")
+
+
+def verify_remote(report, channel, loaded, tmp):
+    """按客户端的更新地址复核每份参与发布的清单。"""
+    urls = update_urls()
+    for name, local in loaded.items():
+        host = name.removesuffix(".json").partition("-")[2] or "workbuddy"
+        url = urls.get(f"{host.upper()}_{channel.upper()}")
+        if not url or not url.startswith("https://"):
+            report.note(f"remote:{name}:manifest", "客户端更新地址不可用")
+            continue
+        verify_remote_manifest(report, name, url, local, tmp)
+
+
+def verify_remote_manifest(report, name, url, local, tmp):
+    check = f"remote:{name}"
     path = tmp / ("remote-" + name)
     error = download(url, path)
     if error:
-        report.note("remote:manifest", error)
+        report.note(check + ":manifest", error)
         return
     remote, error = load_manifest(path)
     if error:
-        report.fail("remote:manifest", error)
+        report.fail(check + ":manifest", error)
         return
-    local, error = load_manifest(manifests / name)
-    if error:
-        report.note("remote:manifest:local", error)
-        return
-    diff = [key for key in COMMON_FIELDS if remote[key] != local[key]]
+    diff = [key for key in (*COMMON_FIELDS, "url") if remote[key] != local[key]]
     if diff:
-        report.fail("remote:manifest", "线上与本地清单不一致：%s" % ",".join(diff))
+        report.fail(check + ":manifest", "线上与本地清单不一致：%s" % ",".join(diff))
         return
-    report.ok("remote:manifest")
-    apk = tmp / "remote.apk"
+    report.ok(check + ":manifest")
+    apk = tmp / (name + ".apk")
     error = download(remote["url"], apk, timeout=45)
     if error:
-        report.note("remote:apk", error + "（不能据此判定 PASS）")
+        report.note(check + ":apk", error + "（不能据此判定 PASS）")
         return
     if sha256_file(apk) != remote["sha256"] or apk.stat().st_size != remote["bytes"]:
-        report.fail("remote:apk", "线上 APK 的 sha256/bytes 与清单不一致")
+        report.fail(check + ":apk", "线上 APK 的 sha256/bytes 与清单不一致")
     else:
-        report.ok("remote:apk")
+        report.ok(check + ":apk")
 
 
 def resolve_local_apk(manifests, data, channel, explicit, version_hint=None):
@@ -489,7 +513,7 @@ def main(argv=None):
                                         version_hint=data["version"])
                 check_apk_against_manifest(report, data, apk, build, args.channel)
         if args.remote:
-            verify_remote(report, args.channel, manifests, tmp)
+            verify_remote(report, args.channel, loaded, tmp)
 
     status = report.status
     if args.json:

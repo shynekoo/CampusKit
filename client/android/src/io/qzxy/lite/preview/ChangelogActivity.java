@@ -29,6 +29,18 @@ import android.widget.TextView;
  */
 public final class ChangelogActivity extends Page {
 
+    interface Renderer {
+        View view();
+        void start();
+        void resume();
+        void pause();
+        void stop();
+        void save(Bundle state);
+        void destroy();
+    }
+
+    private Renderer renderer;
+
     /** 两种字重各建一次，避免每行都 setTypeface 出新对象。 */
     private static final Typeface BOLD = Typeface.create(Typeface.DEFAULT, Typeface.BOLD);
 
@@ -291,6 +303,14 @@ public final class ChangelogActivity extends Page {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        String installed = AppUi.version(this);
+        int code = installedCode();
+        renderer = BuildFlags.changelogRenderer(this, saved, installed, code);
+        if (renderer != null) {
+            setContentView(renderer.view());
+            renderer.view().requestApplyInsets();
+            return;
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(AppUi.BG);
@@ -316,8 +336,6 @@ public final class ChangelogActivity extends Page {
         heading.setTypeface(BOLD);
         root.addView(heading);
 
-        String installed = AppUi.version(this);
-        int code = installedCode();
         TextView caption = text(installed.isEmpty()
             ? "每个正式版本改了什么"
             : "当前安装 " + installed + (code > 0 ? "（" + code + "）" : "")
@@ -359,5 +377,35 @@ public final class ChangelogActivity extends Page {
 
         setContentView(root);
         root.requestApplyInsets();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (renderer != null) renderer.start();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (renderer != null) renderer.resume();
+    }
+
+    @Override protected void onPause() {
+        if (renderer != null) renderer.pause();
+        super.onPause();
+    }
+
+    @Override protected void onStop() {
+        if (renderer != null) renderer.stop();
+        super.onStop();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (renderer != null) renderer.save(state);
+    }
+
+    @Override protected void onDestroy() {
+        if (renderer != null) renderer.destroy();
+        super.onDestroy();
     }
 }

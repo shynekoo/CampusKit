@@ -1,7 +1,7 @@
 name: Security Scan
 
-# 自动安全扫描：Gitleaks（新提交 + 全历史基线）+ CodeQL（Java）。
-# 与 docs-ci.yml 互补——这里不构建、不签名、不发布、不推送任何内容。
+# 自动安全扫描：Gitleaks（新提交 + 全历史基线）+ CodeQL（Java 与 Kotlin）。
+# CodeQL 只编译源码供抽取。不签名、不发布、不推送。
 #
 # 权限：contents: read 足够拉代码；code scanning 上传需要 security-events: write。
 # 不使用 secrets；Gitleaks 走免费 CLI（个人仓库无需 license）；第三方 Action 全部固定 SHA。
@@ -14,7 +14,7 @@ name: Security Scan
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   schedule:
     - cron: '0 3 * * 1'   # 每周一 03:00 UTC
@@ -109,9 +109,9 @@ jobs:
           set -uo pipefail
           # 返回码 1 = 发现命中。这里不 `set -e`：历史命中是已知未解决风险的基线，
           # 不是本次改动引入的泄漏。结果上传为 artifact，供人工核对是否出现新形态。
+          code=0
           ./gitleaks detect --no-banner --redact --source . \
-            --report-format sarif --report-path gitleaks-history.sarif
-          code=$?
+            --report-format sarif --report-path gitleaks-history.sarif || code=$?
           if [ "$code" -eq 0 ]; then
             echo "HISTORY BASELINE: no findings."
           elif [ "$code" -eq 1 ]; then
@@ -130,11 +130,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-  # ---------------------------------------------------------------- CodeQL：Java
+  # ---------------------------------------------------------------- CodeQL：Java 与 Kotlin
   codeql:
-    name: CodeQL (Java, build-mode none)
+    name: CodeQL (Java and Kotlin)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: read
       security-events: write   # 上传 SARIF 到 Security 面板所需的最小额外权限
@@ -148,21 +148,32 @@ jobs:
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17.0.12+7'
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Prepare pinned Android inputs
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0'
+          python scripts/test_secrets.py --untracked
+          python scripts/fetch_gradle_inputs.py
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@800a1d8701a65d150a672fef0923dbf2660a62ec # v4
         with:
           languages: java-kotlin
-          build-mode: none
+          build-mode: manual
           config-file: ./.github/codeql-config.yml
 
-      # build-mode: none 的实际覆盖范围（如实记录，不夸大）：
-      #   - 覆盖：client/android/src、client/core/src、client/fieldtest/src 等第一方 .java 源码，
-      #     security-extended 查询集含路径遍历、硬编码凭据、不安全 HTTP 等规则。
-      #   - 不覆盖：编译期生成代码（AAPT2 的 R.java / BuildFlags.java）、反编译第三方源码
-      #     （已在 config 中排除）、以及任何依赖真实构建才能推断的跨库数据流。
-      #   - 本项目无 Gradle，用 none 模式避免为跑扫描而迁移构建系统。
+      - name: Compile Java and Kotlin for extraction
+        run: >
+          bash ./gradlew --no-daemon --dependency-verification strict
+          -Pkotlin.compiler.execution.strategy=in-process
+          :app:compileCampusReleaseJavaWithJavac :app:compileCampusInternalJavaWithJavac
+
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@800a1d8701a65d150a672fef0923dbf2660a62ec # v4
         with:

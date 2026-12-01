@@ -1,0 +1,89 @@
+name: Gradle Beta Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*-beta.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campuskit-beta-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_dispatch' || vars.CAMPUSKIT_BETA_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Check version and rehearse without upload
+        if: github.event_name == 'workflow_dispatch'
+        run: python scripts/publish_beta.py --preflight
+      - name: Require trusted version tag and passing main-branch security
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/publish_beta.py --preflight --tag "$GITHUB_REF_NAME"
+          commit=$(git rev-parse HEAD)
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/security.yml/runs" \
+            -f branch=main -f event=push -f head_sha="$commit" -f per_page=1 \
+            --jq '.workflow_runs[0].conclusion // "missing"' | grep -Fx success
+
+  unsigned:
+    needs: preflight
+    uses: ./.github/workflows/docs-ci.yml
+
+  publish:
+    needs: [preflight, unsigned]
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'shynekoo/CampusKit' &&
+      vars.CAMPUSKIT_BETA_PUBLISH_ENABLED == 'true'
+    environment: campuskit-beta
+    runs-on:
+      group: campuskit-release
+      labels: [self-hosted, Windows, campuskit-release]
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate checkout
+        run: python scripts/publish_beta.py --preflight --tag "$env:GITHUB_REF_NAME"
+      - name: Build and sign on the controlled host
+        run: python scripts/build_gradle.py --channel beta --sign --output "build/release/$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/signed"
+      - name: Run upload gate and publish GitHub Beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          python scripts/publish_beta.py --execute
+          --delivery-dir "build/release/$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/signed"
+          --output "build/release/$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/publish"
+      - name: Record channel state
+        if: always()
+        run: |
+          $state = "build/release/$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/publish/state.json"
+          if (Test-Path -LiteralPath $state) {
+            Get-Content -LiteralPath $state | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          } else {
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value 'GitHub: BLOCKED before upload. Gitee and WorkBuddy: DEFERRED.'
+          }

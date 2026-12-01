@@ -8,5 +8,10 @@ final class BuildFlags {
     static final boolean DIAG_BASIC = true;
     static final boolean DIAGNOSTICS = BuildConfig.DIAGNOSTICS;
 
+    static ChangelogActivity.Renderer changelogRenderer(
+            ChangelogActivity page, android.os.Bundle saved, String installed, int code) {
+        return BuildConfig.COMPOSE_CHANGELOG ? new ComposeChangelog(page, saved, installed, code) : null;
+    }
+
     private BuildFlags() { }
 }

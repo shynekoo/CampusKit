@@ -13,6 +13,7 @@
 *.dex
 local.properties
 .gradle/
+.kotlin/
 **/build/
 __pycache__/
 .env

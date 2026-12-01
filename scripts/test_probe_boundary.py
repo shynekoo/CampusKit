@@ -78,7 +78,7 @@ def main():
     offenders = []
     # build_preview.py 与本文自己会保留指纹字符串（产物断言需要它），其余源码不许出现。
     allowed = {Path(__file__).resolve(), BUILD.resolve()}
-    for pattern in ("client/**/*.java", "scripts/*.py"):
+    for pattern in ("client/**/*.java", "client/**/*.kt", "scripts/*.py"):
         for path in sorted(ROOT.glob(pattern)):
             if path.resolve() in allowed:
                 continue

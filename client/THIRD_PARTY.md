@@ -12,6 +12,10 @@
 | PDFBox-Android | 2.0.27.0 | Apache-2.0 | 教务 PDF 课表解析 |
 | Bouncy Castle（bcprov / bcpkix / bcutil） | 1.87 | MIT | PDFBox 的加密依赖（当前源码无调用点） |
 | 支付宝 SDK | 15.8.42 | 官方 SDK 条款（AAR 内不含 LICENSE 文件） | 慧生活登录、充值、免密扣费 |
+| Kotlin 运行库与编译工具 | 2.3.10 | Apache-2.0 | 更新日志的 Kotlin 运行库随 Gradle APK 分发；Kotlin Gradle 插件与 Compose 编译器仅用于构建 |
+| AndroidX Compose、Material 3 及 AndroidX 传递依赖 | Compose BOM 2025.10.01；精确版本见 `android/gradle.lockfile` | Apache-2.0 | 更新日志的 UI、动画、生命周期和保存状态；通过 Google Maven 获取，随 Gradle APK 分发 |
+
+K1 的 Gradle 依赖使用锁文件和 `../gradle/verification-metadata.xml` 记录版本与摘要。原上游许可条件继续适用。 [Kotlin 许可](https://github.com/JetBrains/kotlin/blob/v2.3.10/license/LICENSE.txt) · [AndroidX 许可](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt)
 
 G1 构建工具使用 Gradle Wrapper 8.13 和 Android Gradle Plugin 8.13.2。仓库随附 Apache-2.0 的上游 Wrapper 脚本及 JAR，并保留 JAR 内许可文本。Gradle 与 AGP 通过各自上游仓库获取，校验信息存于 `gradle/`，构建工具本身不随 APK 分发。
 

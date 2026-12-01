@@ -98,6 +98,8 @@ def write_build_flags(field_water, device_tests, diagnostics):
         "    static final boolean DIAG_BASIC = true;\n"
         "    /** 内部细节事件（手势、渲染、逐次请求）：只有显式 --diagnostics 才编入。 */\n"
         "    static final boolean DIAGNOSTICS = " + ("true" if diagnostics else "false") + ";\n"
+        "    static ChangelogActivity.Renderer changelogRenderer(ChangelogActivity page,\n"
+        "            android.os.Bundle saved, String installed, int code) { return null; }\n"
         "    private BuildFlags() { }\n"
         "}\n", encoding="utf-8")
     return source
@@ -125,22 +127,32 @@ def check_version_name(name, beta_build):
     raise RuntimeError("版本名必须是 X.Y.Z 或 X.Y.Z-beta.N，当前是 %r" % value)
 
 
-def check_version_code(code, allowed_lower):
+def check_version_code(code, allowed_lower, existing_version=None):
     """新包的 versionCode 必须高于已发布清单里的任何一个。
 
     覆盖安装只认这个整数：比线上小就 INSTALL_FAILED_VERSION_DOWNGRADE。让「正式版能覆盖上一个
     Beta」成为构建期就失败的规则，而不是发版时才发现装不上。
     """
+    if type(code) is not int or not 1 <= code <= 2100000000:
+        raise RuntimeError("versionCode 必须是 Android 支持范围内的正整数")
     published = {}
-    for manifest in ("update.json", "beta.json"):
+    matches = set()
+    for manifest in ("update.json", "update-github.json", "update-gitee.json",
+                     "beta.json", "beta-github.json", "beta-gitee.json"):
         path = ROOT / "delivery/update" / manifest
         if not path.exists():
             continue
         try:
-            published[manifest] = int(json.loads(path.read_text(encoding="utf-8"))["versionCode"])
+            data = json.loads(path.read_text(encoding="utf-8"))
+            published[manifest] = int(data["versionCode"])
+            if existing_version is not None and data["version"] == existing_version:
+                matches.add(manifest)
         except (ValueError, KeyError, TypeError):
             raise RuntimeError("发布清单 %s 读不出 versionCode" % manifest)
-    if published and code <= max(published.values()):
+    known_revision = any(published[name] == code for name in matches)
+    conflicts = {name: value for name, value in published.items()
+                 if (value > code and not known_revision) or (value == code and name not in matches)}
+    if conflicts:
         detail = "、".join("%s=%d" % (name, value) for name, value in sorted(published.items()))
         if not allowed_lower:
             raise RuntimeError("versionCode %d 不高于已发布清单（%s）；正式版必须能覆盖此前的 Beta"
@@ -203,22 +215,17 @@ def main():
     tools = SDK / "build-tools/36.0.0"
     android = SDK / "platforms/android-36/android.jar"
     zxing = ROOT / "tools/zxing/core-3.5.3.jar"
-    if not zxing.exists() or hashlib.sha256(zxing.read_bytes()).hexdigest() != "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82":
-        raise RuntimeError("Download the pinned ZXing core dependency documented in client/THIRD_PARTY.md")
-    # Alipay's official Android SDK, pinned by hash: the login page hands the reader to the Alipay
-    # app, and only this SDK speaks its bound-service protocol. Its manifest, resource ids and
-    # classes are merged below by hand because there is no Gradle here.
     alipay_aar = ROOT / "tools/alipay/alipaysdk-android-15.8.42.aar"
-    if not alipay_aar.exists() or hashlib.sha256(alipay_aar.read_bytes()).hexdigest() != "a6c301708b59a3a7cda843cf02e7b3b0b44afd96819f0a18890322e9868abf28":
-        raise RuntimeError("Download the pinned Alipay SDK documented in client/THIRD_PARTY.md")
-    # Bouncy Castle 1.87：1.72 受 CVE-2023-33202（1.73 修）与 CVE-2025-8916（1.79 修）影响。
-    # 许可证仍是 Bouncy Castle 的 MIT 式条款，正文见 client/THIRD_PARTY.md。
-    pdf_hashes = {'bcpkix-jdk15to18-1.87.jar': 'c7dd4f507217399a0c7bb9737e4521077ce80a445f2752d83988ae08ece9a91d', 'bcprov-jdk15to18-1.87.jar': '0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d', 'bcutil-jdk15to18-1.87.jar': '103a4bd0665d328ead3e52488f52e21a3ab01f0c0937c3c4ffdf8eefb8c93df3', 'classes.jar': '35f592ed840ec0903546b086e6181589796edcf0a142e2a5d5f3a3cf1e74739c', 'pdfbox-android-2.0.27.0.aar': '30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7'}
     pdf_dir = ROOT / "tools/pdfbox"
-    for name, digest in pdf_hashes.items():
-        if hashlib.sha256((pdf_dir / name).read_bytes()).hexdigest() != digest:
-            raise RuntimeError("PDF dependency hash mismatch: " + name)
-    pdf_jars = sorted(pdf_dir.glob("*.jar"))
+    pin_file = ROOT / "gradle/legacy-dependencies.sha256"
+    pinned_dependencies = []
+    for line in pin_file.read_text(encoding="utf-8").splitlines():
+        digest, name = line.split(maxsplit=1)
+        dependency = ROOT / name
+        if not dependency.is_file() or hashlib.sha256(dependency.read_bytes()).hexdigest() != digest:
+            raise RuntimeError("Missing dependency or SHA-256 mismatch: " + name)
+        pinned_dependencies.append(dependency)
+    pdf_jars = sorted(path for path in pinned_dependencies if path.parent == pdf_dir and path.suffix == ".jar")
     if not android.exists() or not (tools / "aapt2.exe").exists():
         raise RuntimeError("Run scripts/bootstrap_android.py first")
     # Remove only this project's known generated preview directory.
@@ -236,17 +243,17 @@ def main():
     manifest = app / "AndroidManifest.xml"
     android_ns = "{http://schemas.android.com/apk/res/android}"
     manifest_root = ET.parse(manifest).getroot()
-    # 版本真源仍是 AndroidManifest.xml；--version-name / --version-code 只在这一步覆盖，
-    # 正式版与用水版走同一条校验，不再有「字段里塞一个旧版本名」的旁路。
-    version = check_version_name(explicit_name or manifest_root.get(android_ns + "versionName"), beta_build)
-    version_code = int(explicit_code) if explicit_code else int(manifest_root.get(android_ns + "versionCode"))
-    if field_water and not explicit_code:
-        # 用水版与同版普通包并存时靠 +1 区分，避免互相覆盖安装。名字不再跟着变。
-        version_code += 1
+    defaults = json.loads((ROOT / "release-versions.json").read_text(encoding="utf-8"))
+    defaults = defaults["beta" if beta_build else "release"]
+    version = check_version_name(explicit_name or defaults["version"], beta_build)
+    version_code = int(explicit_code) if explicit_code else defaults["versionCode"]
     if version_code < 1:
         raise RuntimeError("Unsafe version code")
     check_version_code(version_code, allow_lower_code)
-    input_files = sorted(app.rglob("*.java")) + sorted((app / "res").rglob("*")) + sorted((ROOT / "client/core/src").rglob("*.java")) + [manifest, zxing, alipay_aar, Path(__file__).resolve()] + list(pdf_dir.iterdir())
+    input_files = (sorted(app.rglob("*.java")) + sorted((app / "res").rglob("*"))
+                   + sorted((ROOT / "client/core/src").rglob("*.java"))
+                   + [manifest, pin_file, ROOT / "release-versions.json", Path(__file__).resolve()]
+                   + pinned_dependencies)
     if field_water:
         input_files += sorted(FIELD.rglob("*.java"))
     input_hashes = {str(p.relative_to(ROOT)).replace("\\", "/"): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -269,23 +276,22 @@ def main():
             ns + "targetPackage": "io.qzxy.lite.accounttests"})
         manifest = BUILD / "test-manifest.xml"
         tree.write(manifest, encoding="utf-8", xml_declaration=True)
-    if field_water or explicit_name is not None or explicit_code is not None:
-        # 覆盖版本号、用水开关或标签，都要重写一份清单再打包：输入目录里的原件不动。
-        tree = ET.parse(manifest)
-        root = tree.getroot()
-        root.set(android_ns + "versionCode", str(version_code))
-        root.set(android_ns + "versionName", version)
-        if field_water:
-            # A separate package name would hide the overlap with the read-only build; instead the
-            # version and the launcher label are unmistakable, and the water screen is a separate activity.
-            application = root.find("application")
-            application.set(android_ns + "label", FIELD_LABEL)
-            ET.SubElement(application, "activity", {android_ns + "name": "io.qzxy.lite.preview.WaterActivity",
-                android_ns + "exported": "false", android_ns + "configChanges": "orientation|screenSize"})
-            ET.SubElement(application, "activity", {android_ns + "name": "io.qzxy.lite.preview.LifeWaterActivity", android_ns + "exported": "false"})
-        manifest = BUILD / ("field-manifest.xml" if field_water else "versioned-manifest.xml")
-        tree.write(manifest, encoding="utf-8", xml_declaration=True)
-        manifest_root = root
+    # 覆盖版本号、用水开关或标签，都要重写一份清单再打包：输入目录里的原件不动。
+    tree = ET.parse(manifest)
+    root = tree.getroot()
+    root.set(android_ns + "versionCode", str(version_code))
+    root.set(android_ns + "versionName", version)
+    if field_water:
+        # A separate package name would hide the overlap with the read-only build; instead the
+        # version and the launcher label are unmistakable, and the water screen is a separate activity.
+        application = root.find("application")
+        application.set(android_ns + "label", FIELD_LABEL)
+        ET.SubElement(application, "activity", {android_ns + "name": "io.qzxy.lite.preview.WaterActivity",
+            android_ns + "exported": "false", android_ns + "configChanges": "orientation|screenSize"})
+        ET.SubElement(application, "activity", {android_ns + "name": "io.qzxy.lite.preview.LifeWaterActivity", android_ns + "exported": "false"})
+    manifest = BUILD / ("field-manifest.xml" if field_water else "versioned-manifest.xml")
+    tree.write(manifest, encoding="utf-8", xml_declaration=True)
+    manifest_root = root
     write_build_flags(field_water, device_tests, diagnostics)
     run([tools / "aapt2.exe", "compile", "--dir", app / "res", "-o", BUILD / "resources.zip"])
     run([tools / "aapt2.exe", "link", "-I", android, "--manifest", manifest,

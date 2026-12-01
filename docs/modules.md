@@ -23,6 +23,8 @@
 
 ## client/android — 原生界面与平台适配（81 个文件）
 
+更新日志的入口仍是 `ChangelogActivity`，正式版本内容仍来自 `AppChangelog`。默认 Gradle 构建在 `src-kotlin` 的 Compose 宿主渲染页面，其他页面沿用原生 View。
+
 | 组 | 代表文件 | 职责 |
 | :-- | :-- | :-- |
 | 主屏 | `TimetableActivity`、`MainShell`、`AnimatedNavBar`、`MotionSpec`、`UiTokens`、`App`、`Page`、`CardLayer`、`AppUi`、`Theme` | 三 tab 主屏、壳层与 tab 指示器动画（含 reduce-motion 降级）、UI 尺寸 token、页面基类/返回手势、主题下发、卡片动画 |

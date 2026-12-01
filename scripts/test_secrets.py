@@ -149,12 +149,12 @@ def _allowed(relative, label):
 
 
 TEXT_SUFFIXES = {
-    ".java", ".js", ".py", ".md", ".json", ".xml", ".html", ".css", ".txt",
+    ".java", ".kt", ".kts", ".js", ".py", ".md", ".json", ".xml", ".html", ".css", ".txt",
     ".yml", ".yaml", ".toml", ".sql", ".gradle", ".properties", ".sh", ".bat", ".ps1",
 }
 
 # 只在这些后缀里查工具调用特征，避免把叙述审计方法的文档判成工具脚本。
-CODE_SUFFIXES = {".java", ".js", ".py", ".sh", ".yml", ".yaml", ".toml", ".properties",
+CODE_SUFFIXES = {".java", ".kt", ".kts", ".js", ".py", ".sh", ".yml", ".yaml", ".toml", ".properties",
                  ".gradle", ".bat", ".ps1"}
 
 # 字符串字面量：把同一个文件里的字面量拼起来再匹配，能挡住 "sign-kai" + "lu=" 这种拆写。
