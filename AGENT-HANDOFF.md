@@ -34,7 +34,7 @@
 | APK | `campuskit-2.6.1-beta.2.apk` · 6,203,327 B · `sha256 c51ee3aa…30ed7c1` |
 | 构建形态 | `--field-water --beta`，`mode=campus_release`，`gate=passed`，`minSdk 28`，无实验探测、无统计、无内部诊断 |
 | 渠道 | 国内下载站（已发布，页面与清单 200）；GitHub（版本 tag 的 Release + `preview` 清单入口） |
-| 核对 | 下载站 `beta.json` 与 APK 直链实测 200、字节数一致；GitHub 资产以 API 服务端摘要核对，`sha256` 与本地逐字节一致 |
+| 核对 | 下载站 `beta.json` 与 APK 直链实测 200；**回下载整包后 SHA-256 与清单逐字节一致**，`apksigner` 验签通过、证书指纹与 2.6.0 相同；GitHub 资产以 API 服务端摘要核对，`sha256` 与本地一致 |
 | 未核对 | 本机到 `release-assets.githubusercontent.com` 的 TLS 握手超时（代理受限），**公网 CDN 直链未实测**，需在真机或正常网络复核 |
 
 闸门命令（可复现）：`python scripts/publish.py --channel beta --version 2.6.1-beta.2 --defer beta-gitee.json --defer-reason "Gitee 本轮不处理"`。
