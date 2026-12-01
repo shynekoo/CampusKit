@@ -140,7 +140,7 @@ Windows 将 `bash ./gradlew` 换成 `.\gradlew.bat`。Wrapper 产出未签名 AP
 
 第三方组件（ZXing、PDFBox-Android、Bouncy Castle、支付宝 SDK）各自适用原有许可证，清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。
 
-正式版对应同版本号的 `vX.Y.Z` tag，预览版对应 `vX.Y.Z-beta.N` tag（tag 不复用、不改指向，所以任何一只安装包都能回到生成它的那份源码）。`preview` 只作为预览清单的固定入口，便于旧客户端继续收到更新。
+正式版对应同版本号的 `vX.Y.Z` tag，预览版对应 `vX.Y.Z-beta.N` tag（tag 不复用、不改指向，所以任何一只安装包都能回到生成它的那份源码）。Release 标题与 tag 同名，只写版本号、不加描述。`preview` 只作为预览清单的固定入口，里面只有一份清单，不含 APK。公开渠道只保留最新正式版和当前预览版，更早的 Release 会删除，但 tag 与源码保留。
 
 感谢这些项目与同学：
 

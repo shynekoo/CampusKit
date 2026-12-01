@@ -46,4 +46,4 @@
 - Android 34 模拟器已打开更新日志。按维护者要求停止后续模拟器交互检查，展开、主题切换、旋转恢复、返回手势及读屏留给手机验收。GitHub CodeQL 的 Kotlin 抽取已在分支推送后实际运行成功（`Security Scan` 作业的 CodeQL Java 与 Kotlin 任务通过）。
 - 依赖锁文件曾写入 Gradle 无法解析的 `kotlin-stdlib-common:2.3.10` 条目，干净检出会以「Dependency lock state out of date」失败。该条目已移除；四种形态重新构建通过（JVM 1509 项、诊断文件 6650 项、诊断隐私 692 项、UI 385 锚点、敏感信息守卫通过），`build_gradle.py --offline --channel beta` 输出 2.6.1-beta.4 / 1903，APK 体积与修正前一致。
 - CI 首次实跑暴露两处环境差异，均已修复：Ubuntu 24.04 不再把 `sdkmanager` 放入 PATH，改由 `scripts/bootstrap_android.py` 按主机平台从固定校验和清单下载 SDK；runner 预置的 `ANDROID_SDK_ROOT` 与工作流设置的 `ANDROID_HOME` 指向不同 SDK 会让 Gradle 直接失败，两个变量现统一指向 `tools/android-sdk`。另补齐 `kotlinx-coroutines` 1.8.0 的依赖校验和条目（与 Maven Central 原始文件逐字节核对后写入）。
-- Beta.4 已在干净检出上用发行密钥签名（13,643,508 B，`gate=passed`），上传闸门无上传演练放行，国内下载站预览清单已上线；GitHub 与 Gitee 的 Release 尚未创建。
+- Beta.4 已在干净检出上用发行密钥签名（13,643,508 B，`gate=passed`），上传闸门无上传演练放行。GitHub 已发布 `v2.6.1-beta.4`（APK + 清单 + 构建报告），`preview` 指针上移到 beta.4 且只保留一份清单；国内下载站同步为 beta.4，Gitee 仍为 beta.3。同时清理公开渠道：删除 2.6.0 之前的八条正式 Release 与 beta.2/beta.3 两条预览 Release，tag 与源码归档保留。

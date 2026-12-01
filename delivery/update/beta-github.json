@@ -1,11 +1,10 @@
 {
-  "version": "2.6.1-beta.3",
-  "versionCode": 1902,
+  "version": "2.6.1-beta.4",
+  "versionCode": 1903,
   "notes": [
-    "本预览版通过 Gradle 构建，用于验证从 Beta.2 覆盖安装及数据保留。",
-    "保留日常课表、教务、扫码和正常用水，欢迎反馈安装和使用情况。"
+    "「更多 → 更新日志」采用新版页面，保留离线历史记录、展开操作和现有主题设置。"
   ],
-  "bytes": 6031286,
-  "sha256": "b7ef26129e05dc849c05e47fb556b587407b663678a1d2aecbd3a70c3a80ecd3",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.3/campuskit-2.6.1-beta.3.apk"
+  "bytes": 13643508,
+  "sha256": "b591a9691aec42c131f2bfdb0225ca9ec9885d0c7208da16af90592cd7226692",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.4/campuskit-2.6.1-beta.4.apk"
 }

@@ -105,7 +105,7 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 - **版本名与版本代码各自独立编号**：`beta.N` 里的 N 只是同一版本内第几次预览，**不等于** versionCode；代码由发布者逐次加一。
 - **分配规则**：每个发布包（正式或预览）占用一个唯一且比所有已发布包更大的整数；同一版本的全部 Beta 先占号，正式版取一个比这些 Beta 都大的号，因此**正式版总能覆盖安装此前的 Beta**。
 - `check_version_code()` 读取仓库六份渠道清单。发行号必须高于已发布编号，Gradle 签名前还检查 GitHub 正式和预览线上清单。未签名构建可以重现仓库清单已登记的同名同号版本。
-- 分渠道的已发布版本以线上清单与对应 Release 为准。G2.1 后 GitHub 与 Gitee 的预览基线为 `2.6.1-beta.3` / 1902。国内站保留既有清单。
+- 分渠道的已发布版本以线上清单与对应 Release 为准。当前 GitHub 与国内下载站的预览基线为 `2.6.1-beta.4` / 1903，Gitee 仍为 `2.6.1-beta.3` / 1902。正式版三渠道均为 `2.6.0` / 236。
 - 历史 Beta.2 产物为 `delivery/科信小助手-2.6.1-beta.2.apk`（6,203,327 B，SHA-256
   `c51ee3aa6ced7e594cda75138126f26a3c47e195b1b2264a81b7fb2d630ed7c1`），`--field-water --beta`
   正常发布构建，不是设备测试或现场测试包；`minSdk 28`，dex 中探测指纹与统计代码均为 0，
@@ -202,16 +202,25 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 5. **旧包清理**：公开渠道只保留不低于当前正式版基线的 APK；更早的安装包只保留 tag、Release 记录与源码归档，
    更新清单不得指向已删除的文件。
 
+## 发行版命名与保留规则（2026-12-01）
+
+- **tag 与 Release 标题完全同名**：正式版 `vX.Y.Z`，预览版 `vX.Y.Z-beta.N`。标题不追加中文名、功能摘要、括号说明或「预览版」后缀，功能说明写在 Release 正文。
+- **资产名纯 ASCII**：`campuskit-<version>.apk`、`beta.json`、`build.json`、`update.json`。中文文件名会在上传时被剥离，不用。
+- **每个渠道同一时间只保留**：最新正式版、当前预览版、以及 `preview` 固定入口；更旧的 Release 删除。
+- **`preview` 只放一份 `beta.json`**：它是指针，`url` 指向当前预览版本的版本化 Release。不要把 APK 也传一份上去，否则同一个预览会出现两个下载入口，且旧 APK 会长期滞留在指针 Release 里。
+- **预览标 `prerelease` 且 `--latest=false`**：`releases/latest` 必须始终解析到正式版，客户端和徽章都依赖这一点。
+- **删 Release 保留 tag**：删掉的是展示条目，tag 与源码归档继续可下载，MPL-2.0 的「提供对应版本源码」义务不受影响。tag 指向生成该安装包的构建提交，不因后续文档提交而移动。
+
 ## 公开渠道旧包清理（2026-12-01）
 
 规则：公开渠道只保留 **2.6.0 正式版及更新版本**；更早的 APK 与 2.6.0 的预览包移除，
-tag、Release 记录、源码归档与发布说明保留。清单不得指向已删除的 APK。
+tag、源码归档与发布说明保留。清单不得指向已删除的文件。
 
 | 渠道 | 结果 |
 | :-- | :-- |
-| GitHub Releases | 已删除 `v2.5.0` / `v2.5.3` / `v2.5.6` / `v2.5.6.11` / `v2.5.7` / `v2.5.8` / `v2.5.8.1` / `v2.5.9` 的 APK，以及 `preview` 的 `campuskit-2.6.0-beta.18.apk`；`v2.5.9` 的 `update.json` 一并删除（它指向已删 APK）。`v2.6.0` 的 APK + `update.json`、`preview` 的 2.6.1-beta.1 + `beta.json` 保留。旧直链返回 404，正式与预览清单仍 200。 |
-| 下载站 | 已重新发布 `delivery/update`，页面与清单仍指向 2.6.0 / 2.6.1-beta.1。托管层不会因重新发布删除历史文件：`campuskit-2.5.9.apk` 这个路径已被替换为一段「已下架」说明文本（152 B，不是可安装包），文件名仍在但不提供旧安装包。 |
-| Gitee | **本轮按发布者要求不处理**。`preview` 里的 `campuskit-2.6.0-beta.18.apk`（attachment 3777307）与指向它的 `beta.json`（attachment 3777312）仍在线上；`release` 里的 2.6.0 APK 与 `update.json` 保留。将来清理时的顺序：先传新预览 APK 与对应 `beta.json`，再删旧附件（同名附件固定解析到最早那份，必须先传新、后删旧）。 |
+| GitHub Releases | 现只保留三个条目：`v2.6.0`（正式，`kexin-xiaozhushou-2.6.0.apk` + `update.json`）、`v2.6.1-beta.4`（预览，APK + `beta.json` + `build.json`）、`preview`（仅 `beta.json` 指针，指向 beta.4）。已删除 `v2.5.0` / `v2.5.3` / `v2.5.6` / `v2.5.6.11` / `v2.5.7` / `v2.5.8` / `v2.5.8.1` / `v2.5.9` 八条 Release，以及 `v2.6.1-beta.2` / `v2.6.1-beta.3` 两条预览 Release；`preview` 里的 `campuskit-2.6.1-beta.1.apk` 一并删除。全部 tag 保留，旧版本源码仍可从 tag 取得。 |
+| 下载站 | 已重新发布 `delivery/update`：`beta.json` 指向 2.6.1-beta.4，正式清单仍为 2.6.0。托管层不会因重新发布删除历史文件，更早的 APK 路径不提供安装包。 |
+| Gitee | **按发布者要求暂不处理**。`preview` 里的旧附件与指向它的 `beta.json` 仍在线上；将来清理时的顺序：先传新预览 APK 与对应 `beta.json`，再删旧附件（同名附件固定解析到最早那份，必须先传新、后删旧）。 |
 
 ## 签名材料（只写约束，不写值）
 

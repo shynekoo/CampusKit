@@ -8,11 +8,10 @@
 | :-- | :-- |
 | 当前正式版 | **2.6.0**（versionCode `236`，2026-11-21） |
 | 上一版正式版 | 2.5.9（`210`，2026-11-20） |
-| 最新预览版 | **2.6.1-beta.3**（`1902`，tag `v2.6.1-beta.3`；GitHub 与 Gitee） |
-| 待发预览版 | 2.6.1-beta.4（`1903`）已签名并通过上传闸门演练，国内下载站清单已上线；GitHub / Gitee Release 未创建 |
+| 最新预览版 | **2.6.1-beta.4**（`1903`，tag `v2.6.1-beta.4`；GitHub 与国内下载站，Gitee 仍为 beta.3） |
 | 后续构建 | 见 [版本配置](release-versions.json) |
 | 当前产物 | `delivery/科信小助手-2.6.0.apk` · 5,486,527 B · `sha256 8658a047…f589b7` |
-| 最新预览产物 | GitHub 与 Gitee 上的 Beta.3 · 6,031,286 B · `sha256 b7ef2612…ecd3` |
+| 最新预览产物 | 2.6.1-beta.4 · 13,643,508 B · `sha256 b591a969…6692`（GitHub `v2.6.1-beta.4` 与国内下载站） |
 | 更新清单 | 正式 `update.json` / `update-github.json` / `update-gitee.json`；预览 `beta.json` / `beta-github.json` / `beta-gitee.json` |
 | 版本规则 | 正式 `X.Y.Z`、预览 `X.Y.Z-beta.N`；`versionCode` 全局递增且不复用 |
 
@@ -30,6 +29,7 @@
 - Gradle 接管正式和 Beta 的 APK 编译，两条构建链共用版本配置。普通 GitHub CI 构建并校验四种无签名 APK；Beta 自动化等待无上传演练和首次启用批准。旧 Python 构建保留作回退。
 - 修正依赖锁状态：移除 Gradle 无法解析的 `kotlin-stdlib-common:2.3.10` 锁条目。此前干净检出会以「Dependency lock state out of date」失败；修正后四种形态与未签名发行入口重新通过，APK 体积与修正前一致。
 - 修复普通 CI 在 Ubuntu 上的失败：Android SDK 改由 `scripts/bootstrap_android.py` 按主机平台下载，`ANDROID_HOME` 与 runner 预置的 `ANDROID_SDK_ROOT` 统一指向同一 SDK，并补齐 `kotlinx-coroutines` 1.8.0 的依赖校验和条目。推送后四个未签名 APK 与全部守卫在远端通过，CodeQL 的 Kotlin 抽取正常。
+- 整理公开渠道：GitHub Releases 只保留 `v2.6.0`、`v2.6.1-beta.4` 与 `preview` 指针三个条目，删除 2.6.0 之前的八条正式版和 beta.2/beta.3 两条预览版 Release（tag 与源码保留，`preview` 里的旧 beta.1 APK 也已删除）。Release 标题统一改成与 tag 同名的版本号，功能说明只写在正文。
 - 精简 Agent 开发流程。按任务查阅资料，集中检查改动，普通开发只运行相关测试，构建、安全敏感和发布改动继续执行完整验证。
 - 线上发布复核按各渠道对应入口分别校验清单和 APK，修复 GitHub 线上清单误与国内站清单比较的问题。
 - 准备 Gradle 构建的 Beta.3 手机验收版本，保留发行签名、正常用水和原发布检查。

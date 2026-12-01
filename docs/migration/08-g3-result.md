@@ -1,13 +1,13 @@
 # CampusKit 3.0 · G3 默认构建与发布切换
 
-**PASS · 本地默认构建切换与 GitHub Ubuntu 实跑。** Windows 上的 Gradle 构建及自动化已可验证，Ubuntu 工作流在本分支推送后全绿（`46680211423` / `46680210600`）。Beta.4 已用发行密钥签名并通过上传闸门演练，国内下载站清单已上线；GitHub 与 Gitee 的 Release 仍未创建。Beta 自动发布开关保留关闭状态。手机验收仍为 **UNVERIFIED**。
+**PASS · 本地默认构建切换与 GitHub Ubuntu 实跑。** Windows 上的 Gradle 构建及自动化已可验证，Ubuntu 工作流在本分支推送后全绿（`46680211423` / `46680210600`）。Beta.4 已用发行密钥签名并通过上传闸门演练，GitHub 与国内下载站均已发布该预览版本（Gitee 仍为 Beta.3）。Beta 自动发布开关保留关闭状态。手机验收仍为 **UNVERIFIED**。
 
 G3 在 `refactor/gradle-g1` 实施，基线提交为 `d5f968dccb2d5e810da96788e071b1adbcf5bd9b`。维护者确认 G0–G2 和 Beta.3 手机验收已完成。本轮以 GitHub/Gitee 已发行 Beta.3（1902）为升级基线，不重复 G2 的真机、覆盖安装和功能等效性测试。项目仍为 Java 与原生 Android View。
 
 ## 默认构建和版本
 
 - **PASS · 默认入口。** 本机使用 Wrapper 8.13、AGP 8.13.2、Oracle JDK 17.0.12+8、Android API 36 与 Build-Tools 36.0.0。Ubuntu 工作流固定 Temurin 17.0.12+7。直接运行 Wrapper 默认构建 `campusRelease`。Gradle 输出未签名 APK，发行入口 `scripts/build_gradle.py` 调用 Gradle、在受控主机签名并写同批报告。
-- **PASS · 统一版本。** 根目录 `release-versions.json` 由 Gradle 与 Python 回退编译器共同读取，正式与 Beta 分别维护版本和说明。Beta.4（1903）已签名并向国内下载站发布预览清单，GitHub 与 Gitee 的同版本 Release 未发布；正式 2.6.1（1904）未出包。Gradle 签名前校验仓库六份清单及 GitHub 线上正式/预览清单的递增规则。
+- **PASS · 统一版本。** 根目录 `release-versions.json` 由 Gradle 与 Python 回退编译器共同读取，正式与 Beta 分别维护版本和说明。Beta.4（1903）已签名并发布到 GitHub `v2.6.1-beta.4` 与国内下载站，`preview` 指针随之上移；Gitee 仍为 Beta.3。正式 2.6.1（1904）未出包。Gradle 签名前校验仓库六份清单及 GitHub 线上正式/预览清单的递增规则。
 - **PASS · 固定输入。** 临时空目录下载并验证七项现有依赖，包括从固定 PDFBox AAR 提取的 JAR。两条构建链共用 `gradle/legacy-dependencies.sha256`。Gradle 继续使用原有 lockfile 和 strict dependency verification。未升级第三方依赖。
 
 ## 本地执行记录
@@ -38,4 +38,4 @@ G3 在 `refactor/gradle-g1` 实施，基线提交为 `d5f968dccb2d5e810da96788e0
 
 ## 阶段出口
 
-K1 的代码、本地测试与 Ubuntu 远端校验已通过，Beta.4 签名产物与上传闸门演练完成，国内下载站预览清单已指向该产物。达到本轮验收条件还差两项：GitHub / Gitee 的 Beta.4 Release（需先并入 `main` 或手动建 Release），以及手机上的展开、主题、旋转恢复、返回手势与读屏验收。首次启用自动发布与正式版发布单独确认。命令和回退步骤见 [构建与发布](../build-and-release.md)。
+K1 的代码、本地测试与 Ubuntu 远端校验已通过，Beta.4 签名产物与上传闸门演练完成，GitHub 与国内下载站均已发布该预览版本，`preview` 指针指向它。公开 Release 已收敛为 `v2.6.0`、`v2.6.1-beta.4` 与 `preview` 三个条目，标题统一为版本号。达到本轮验收条件还差 Gitee 的 Beta.4 与手机上的展开、主题、旋转恢复、返回手势及读屏验收。首次启用自动发布与正式版发布单独确认。命令和回退步骤见 [构建与发布](../build-and-release.md)。
