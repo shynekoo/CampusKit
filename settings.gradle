@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MPL-2.0
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'CampusKit'
+include ':core', ':app'
+project(':core').projectDir = file('client/core')
+project(':app').projectDir = file('client/android')
+
+// Match the legacy SDK layout when a standard Android SDK location is absent.
+if (!file('local.properties').exists() && !System.getenv('ANDROID_HOME') &&
+        !System.getenv('ANDROID_SDK_ROOT') && file('tools/android-sdk').isDirectory()) {
+    System.setProperty('android.home', file('tools/android-sdk').absolutePath)
+}

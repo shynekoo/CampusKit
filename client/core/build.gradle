@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MPL-2.0
+plugins {
+    id 'java-library'
+}
+
+sourceSets {
+    main.java.setSrcDirs(['src'])
+    test.java.setSrcDirs(['test'])
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all,-options', '-Werror']
+}
+
+tasks.register('coreAssertions', JavaExec) {
+    group = 'verification'
+    description = 'Runs the existing JVM assertion suite.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.qzxy.lite.core.CoreTests'
+}
+
+tasks.named('test') {
+    // This class uses main(), so run it through its existing assertion runner.
+    dependsOn 'coreAssertions'
+    exclude '**/CoreTests*.class'
+}

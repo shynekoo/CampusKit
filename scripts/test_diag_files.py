@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK = ROOT / "tools/android-sdk"
+SDK = Path(os.environ.get("QZXY_ANDROID_SDK", ROOT / "tools/android-sdk"))
 
 HARNESS = r'''package io.qzxy.lite.preview;
 
@@ -207,7 +207,7 @@ def main():
     subprocess.run([str(jdk / "bin/javac"), "-J-Duser.language=en", "--release", "8", "-encoding", "UTF-8",
                     "-Xlint:-options", "-proc:none", "-classpath", str(android), "-d", str(classes)]
                    + [str(p) for p in sources], check=True)
-    subprocess.run([str(jdk / "bin/java"), "-cp", str(classes) + ";" + str(android),
+    subprocess.run([str(jdk / "bin/java"), "-cp", os.pathsep.join(map(str, (classes, android))),
                     "io.qzxy.lite.preview.DiagFilesBehaviour"], check=True)
 
 

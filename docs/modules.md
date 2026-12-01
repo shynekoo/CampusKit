@@ -36,6 +36,8 @@
 
 ## client/fieldtest — 用水控制（7 个文件，`--field-water` 时整组编入）
 
+Gradle 中由 `campus` source set 接入原目录。基础应用仍使用 `client/android/src` 和 `client/android/res`，纯 Java 规则映射为 `:core`。只读形态排除用水实现，设备测试代码只在内部形态编入。见 [构建与发布](build-and-release.md)。
+
 `WaterActivity`、`WaterControl`、`LifeWaterActivity`、`LifeWaterProtocol`、`LifeDeviceHttp`、`LifeVersion`、`LifeDiagnostics`。**正式版按 `--field-water` 构建，因此这 7 个文件全部在正式包内**（扫码跳转支付宝依赖其中的 `WaterActivity` / `LifeWaterActivity`）；不带该开关的只读构建才不含整组。构建脚本对控制路由与两个 dex 类型描述符做出现/缺失双向断言。
 
 设备请求的传输只走 `LifeDeviceHttp`（不跟随重定向、15s 超时、应答上限 1 MiB），正常开启 / 结束用水不依赖任何实验代码。

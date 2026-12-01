@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MPL-2.0
+import com.android.build.api.artifact.SingleArtifact
+
+plugins {
+    id 'com.android.application'
+}
+
+def prepared = layout.buildDirectory.dir('legacy-inputs')
+def pinFile = rootProject.file('gradle/legacy-dependencies.sha256')
+def pinnedFiles = pinFile.readLines().collect { rootProject.file(it.split(/\s+/, 2)[1]) }
+def variants = [
+        campusRelease : [name: '2.6.2', code: 239],
+        campusBeta    : [name: '2.6.2-beta.1', code: 240],
+        readonlyDebug : [name: '2.6.3', code: 241],
+        campusInternal: [name: '2.6.4', code: 242],
+]
+
+def prepareInputs = tasks.register('prepareLegacyInputs', Exec) {
+    workingDir rootProject.projectDir
+    inputs.files pinnedFiles, pinFile, 'AndroidManifest.xml',
+            rootProject.file('scripts/gradle_support.py')
+    outputs.dir prepared
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine rootProject.python.get(), 'scripts/gradle_support.py', 'prepare',
+            prepared.get().asFile.absolutePath
+}
+
+def jarNames = pinnedFiles.findAll { it.name.endsWith('.jar') }.collect { it.name } +
+        ['alipay-classes.jar']
+def verifiedJars = files(prepared.map { directory ->
+    jarNames.collect { directory.file('jars/' + it).asFile }
+}).builtBy(prepareInputs)
+
+android {
+    namespace 'io.qzxy.lite.preview'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'io.qzxy.lite'
+        minSdk 28
+        targetSdk 36
+        buildConfigField 'boolean', 'DEVICE_TESTS', 'false'
+        buildConfigField 'boolean', 'DIAGNOSTICS', 'false'
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    packaging {
+        dex.useLegacyPackaging = true
+    }
+    flavorDimensions += 'features'
+    productFlavors {
+        campus {
+            dimension 'features'
+            buildConfigField 'boolean', 'WATER_CONTROL', 'true'
+        }
+        readonly {
+            dimension 'features'
+            buildConfigField 'boolean', 'WATER_CONTROL', 'false'
+        }
+    }
+    buildTypes {
+        release {
+            applicationIdSuffix '.preview'
+        }
+        beta {
+            initWith release
+        }
+        debug {
+            applicationIdSuffix '.preview'
+        }
+        internal {
+            applicationIdSuffix '.accounttests'
+            buildConfigField 'boolean', 'DEVICE_TESTS', 'true'
+            buildConfigField 'boolean', 'DIAGNOSTICS', 'true'
+        }
+        configureEach {
+            // G1 assembles unsigned candidates only.
+            signingConfig = null
+            debuggable = false
+            minifyEnabled = false
+            shrinkResources = false
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile prepared.get().file('main.xml').asFile
+            java.setSrcDirs(['src', rootProject.file('gradle/src')])
+            res.setSrcDirs(['res'])
+            assets.setSrcDirs([prepared.get().dir('assets').asFile])
+        }
+        campus {
+            manifest.srcFile prepared.get().file('campus.xml').asFile
+            java.setSrcDirs(['../fieldtest/src'])
+        }
+        internal {
+            manifest.srcFile prepared.get().file('internal.xml').asFile
+            java.setSrcDirs(['../androidTest/src', '../fieldtestTest/src'])
+        }
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    implementation verifiedJars
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('preBuild') {
+    dependsOn prepareInputs, rootProject.tasks.named('verifyG1')
+}
+
+androidComponents {
+    def sdkDirectory = sdkComponents.sdkDirectory
+    beforeVariants(selector().all()) { builder ->
+        builder.enable = variants.containsKey(builder.name)
+    }
+    onVariants(selector().all()) { variant ->
+        def shape = variants[variant.name]
+        def propertyPrefix = 'g1.' + variant.name + '.'
+        variant.outputs.each { output ->
+            output.versionName.set(providers.gradleProperty(propertyPrefix + 'versionName').orElse(shape.name))
+            output.versionCode.set(providers.gradleProperty(propertyPrefix + 'versionCode')
+                    .map { it.toInteger() }.orElse(shape.code))
+        }
+        def artifact = variant.artifacts.get(SingleArtifact.APK.INSTANCE)
+        def title = variant.name.capitalize()
+        def verification = tasks.register('verify' + title + 'Apk', Exec) {
+            group = 'verification'
+            workingDir rootProject.projectDir
+            inputs.dir artifact
+            environment 'PYTHONUTF8', '1'
+            environment 'PYTHONDONTWRITEBYTECODE', '1'
+            doFirst {
+                def revision = variant.outputs.first()
+                commandLine rootProject.python.get(), 'scripts/gradle_support.py', 'check',
+                        artifact.get().asFile, sdkDirectory.get().asFile,
+                        variant.name, revision.versionName.get(), revision.versionCode.get()
+            }
+        }
+        tasks.matching { it.name == 'assemble' + title }.configureEach {
+            dependsOn verification
+        }
+    }
+}
+
+rootProject.tasks.named('verifyG1') {
+    doFirst {
+        environment 'QZXY_ANDROID_SDK', androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath
+        environment 'PATH', new File(System.getProperty('java.home'), 'bin').path +
+                File.pathSeparator + System.getenv('PATH')
+    }
+}

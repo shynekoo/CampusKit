@@ -1,0 +1,40 @@
+# 第二条实施线 · Kotlin 与 Compose
+
+以 [Gradle G3](02-gradle-plan.md) 的发布行为为前置条件。首个 Compose 页面采用离线「更新日志」，随后迁移只读页面、主壳和课表，最后处理账号、写操作及设备交接。复杂度集中在生命周期、跨应用回调及历史状态兼容。按页面交付可以持续运行和回退。
+
+## 架构落点
+
+- 继续采用 `:core` 和 `:app`。在 app 的现有包下增加 Kotlin 源目录及 `ui/theme`、按功能分组的 `ui`、按实际需要增加的 `data` 适配代码。页面依赖其状态持有者及少量平台入口，状态持有者通过仓储或窄适配接口调用现有 Java API。规则层依赖方向继续朝 `:core`。由 Activity 或应用级简单工厂组装依赖，等实际跨功能共享需求出现再提取模块。
+- 直接复用 `Course`、`CourseJsonMapper`、`TimetableIndex`、`BoardFit`、`MainNavigator`、`RefreshDecision`、`EduEvaluation*`、`TrustedUrlPolicy`、`SnapshotPolicy`、`SessionCipher`、`UpdateManifest`、`UseSession`、`PendingUse` 和诊断脱敏规则。先确认 Java 空值、异常和可变性，通过 Kotlin 适配层把平台类型归一。针对业务上有收益的状态建模才逐个转 Kotlin，并保留原有测试。
+- 新的 Compose screen、主题、状态持有者和异步适配用 Kotlin。逐步把 `TimetableActivity` 的界面状态移给 `HomeViewModel`、`ScheduleViewModel` 或只读状态持有者。将 `TimetableStore` 包进课表仓储，将 `EduClient` 包进教务仓储或适配器。保持 `AccountVault`、`EduVault`、`LifeSessionVault`、`PendingUseVault` 和两套交易链的 Java 实现，兼容数据就地读取。简单离线页直接绑定数据，无需每页建立仓储和 ViewModel。
+- 可恢复的数据查询采用不可变 `UiState` 与 `StateFlow`，Compose 按生命周期收集。阻塞 I/O 移到有界工作线程，处理过期响应和并发刷新。ViewModel 只保存可序列化、无敏感信息的导航/筛选状态。凭据、支付参数、待核实记录继续由原组件承载，提交与设备控制保持串行、防连点和结果核实。系统跳转从用户意图发起，消费结果与新状态关联，旋转、重组和重新收集都不会重触发。
+- Kotlin 2.x 与 `org.jetbrains.kotlin.plugin.compose` 采用相同版本，Compose / Material3 用固定 BOM，Lifecycle、Activity、协程和测试依赖另行固定。K1 开始前用旧 SDK 范围做依赖候选构建，检查完整图的 min/compile SDK、D8/Kotlin 元数据和 JDK/Gradle 兼容性。AGP 8.13.2 文档声明支持 Kotlin 2.3 字节码，具体 KGP/BOM/AndroidX 版本留待候选验证选定。延续 [依赖校验方案](02-gradle-plan.md)。 [Compose 编译器设置](https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler) · [AGP 8.13](https://developer.android.com/build/releases/agp-8-13-0-release-notes)
+
+## 共存、设计系统与行为
+
+保留现有 Activity 名称、Intent contract 和调用方，在一个页面内部从 `Page` 接入有生命周期所有者的 Compose 宿主。先验证现有基类与 AndroidX ViewTree lifecycle/saved state 的装配，必要时用 `ComponentActivity` 将宿主限定在迁移页面并显式桥接旧 `Page` 的返回和快照策略。转场期间持有一套导航状态。同屏部分迁移用 `ComposeView`，随页面生命周期释放组成；Compose 中的确需 Android View 可用 `AndroidView`，明确创建、更新和释放。 [Android 渐进迁移策略](https://developer.android.com/develop/ui/compose/migrate/strategy)
+
+| 设计项 | 实施与验收 |
+| --- | --- |
+| 主题 | 从 `Theme`、`UiTokens`、`MotionSpec` 读取现有值，映射到 Material3 的 `ColorScheme`、Typography、Shapes 与统一间距。Compose 与旧 View 读同一设置。保持自动/浅/深及原有主题选择，课表配色、网格与背景走自己的设置，后续再评估动态壁纸色。 |
+| 组件 | 优先用 Material3 的按钮、应用栏、列表项、开关和对话框，保留危险操作的确认。课表坚持可读的周视图，狭屏及大字号提供可访问的课程列表入口，用稳定键保留位置和焦点。正文满足 4.5:1 对比度，触控目标至少 48dp，TalkBack 校验顺序、选择状态和错误提示。 |
+| 主壳与 Insets | 三 tab 仍为今日、课表、趣智校园，根层统一消费状态栏、底栏、挖孔和 IME Insets。保留不同 tab 的滚动与周次，按现有行为处理校园记录子层及回到今日。先用 `MainNavigator` 做单一事实源；多 Compose 页面形成独立返回栈时再评估 Navigation Compose。 |
+| 返回与快照 | 三键、边缘手势、屏内返回共用同一动作。先处理当前页弹窗、网页内部历史或子层级，再交给宿主，核对手势取消与完成。迁移期保留 `Page` / `CardLayer` / `WebBack`，敏感页面继续拒绝不合适的快照。API 35+ 在符合条件时交系统预测式返回，旧系统沿用本地动效。 |
+| 动效与性能 | 从 `MotionSpec` 的 tab 渐变、周次整屏位移和展开动效起步。减少动画时直接到终态。课表换周、快速连点、过期回调、重建与滚动恢复分别验收，确认后台页移出读屏树。记录旧/新冷启动、切 tab 和周视图滑动的同机对照与掉帧，明显回归先修再切默认。 |
+
+**持续使用系统组件的场景**包括 `ScanActivity` 的 Camera/SurfaceView 及 ZXing 本地解码、教务或学校网页的 WebView 和导航策略、支付宝 SDK 和外部 Intent、桌面 `AppWidgetProvider` / `RemoteViews`、Android Keystore、系统文档选择器、安装器与 `ApkProvider`。可先 Compose 化外层导航和可交互 UI。更换 Camera、Glance、存储引擎、网络库或包管理方式各有独立验收收益与风险，留给确有需求的后续变更。
+
+## 可独立交付的迁移阶段
+
+每个阶段保留已通过的构建变体和发布闸门。以旧版行为、合成夹具及真机为验收证据。通过前用内部开关或现有入口选择旧实现，默认切换与删除旧实现分步。发布后的回退用同签名、更高 `versionCode` 修复包并保留已产生数据。
+
+| 阶段 | 前置、范围和步骤 | 风险及验收 | 回退方式 |
+| --- | --- | --- | --- |
+| K1 工具链与离线试点 | G3 后，引入锁定的 Kotlin/Compose/Material3、主题适配和 `ChangelogActivity` 新内容。复用 `AppChangelog`。把 CodeQL 改为经验证能抽取 Kotlin 的有构建扫描，检查 Java 和 Kotlin 覆盖，同时保留 Gitleaks。 | 编译/包尺寸、资源合并、宿主生命周期与返回。检查各变体、页面展开/读屏/主题/旋转、API 28 及安全扫描结果。 | 恢复旧日志页，回退 Kotlin 接入变更。 |
+| K2 低风险页面 | K1 通过后迁移公告、隐私、设置和外观页的显示，再接现有设置写入代码。入口涉及 `NoticeActivity`、`PrivacyActivity`、`MoreActivity`、`AppearanceActivity`。清除数据、更新开关、导出/确认动作继续调用原实现。 | 偏好误覆盖、权限确认与返回。旧/新页面交替操作后核对所有设置和清除用例。 | 各页面切回旧宿主并继续读同一数据。 |
+| K3 今日、主壳与课表 | K2 后，先迁移三 tab 容器与今日只读内容，再将 `WeekBoard` 作为过渡互操作组件。按顺序替换周视图、编辑/导入与备份界面。涉及 `TimetableActivity`、`MainShell`、`AnimatedNavBar`、`WeekBoard`、`TimetableStore` 和三种 widget。 | 滚动/周切换竞态、尺寸、时钟刷新的副作用、多课表数据。过旋转/分屏/字体/减弱动效、编辑冲突、旧备份恢复、桌面刷新及同机性能对照。 | 按子功能恢复旧 View，仓储继续按原格式读写。 |
+| K4 教务与诊断 | K2 后可单独执行，先换教务结果、学业与评价列表，再换答题页。保持 `EduClient`、表单解析及既有写入回读。将诊断筛选与报告视图迁移到 Compose，保留 `Diag` 与 `DiagFiles`，对替换的静态锚点增加等价行为测试。 | 暂存/提交重复、已评只读、网页返回、导出泄漏。覆盖分页、重进页面、进程恢复、超时和未知结果、脱敏和清空，授权测试者验真实提交。 | 路由回旧教务或诊断页，复用当前会话及存储。 |
+| K5 账号、扫码、用水与支付 | K1–K4 的宿主/数据模式稳定后，先做只读资料页和状态显示，然后逐个迁移登录、扫码外壳、设备确认。保留两平台 controller、授权桥、provider 与持久化，支付和更新入口的薄包装分批替换。 | 外部授权返回、断网、重进及进程死亡、未知订单、未完成后重入。两平台真机验收，确认回调仍由系统正确分发、状态能核实、操作无重复和误启动，旧包可覆盖升级。 | 逐入口恢复旧 Activity。已有交易与待核实记录继续走原恢复链。 |
+| K6 清理与交付 | 前述页面在 Beta 和正式渠道验收后，核查所有 Manifest/Intent/反射/外部回调、测试、文档引用。再删已替代 View、过渡入口及过期测试，保留仍在用的 Java 和平台组件。工具链或死依赖另作独立变更。 | 删除被间接调用的代码，测试失去保护。重新执行 Gradle 等效性中的关键项、升级、真机与发布矩阵，保留许可和版本源码追溯能力。 | 恢复最后一组已通过验收的页面/适配器，使用可安装的前进修复版本。 |
+
+每个阶段交付前更新 [架构](../architecture.md)、[模块](../modules.md)、[UI 与导航](../ui-navigation.md) 或对应领域文档及变更日志。覆盖升级可用、返回一致、用户数据兼容和发布可回退后，再推进下一阶段。

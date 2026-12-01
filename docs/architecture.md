@@ -1,6 +1,6 @@
 # 架构总览
 
-> 依据当前仓库源码整理（Java、原生 Android View、Python 构建脚本）。无 Kotlin / Compose / Gradle。
+> 应用由 Java 与原生 Android View 实现。Python 构建链负责发布，Gradle 的 `:core` 与 `:app` 复用现有源码目录并产出 G1 未签名对照包。见 [构建与发布](build-and-release.md)。
 
 ## 一句话
 
@@ -34,7 +34,7 @@
 - 诊断日志另分三层：`core/DiagRedact`（字段白名单与脱敏）、`core/DiagEvent` / `DiagCatalog`（行格式与文案）、
   `android/Diag`（开关、崩溃兜底、写盘）与 `android/DiagFiles`（轮转）。规则在 core 里由 JVM 断言锁住，
   存储与页面在 android 里。详见 [`diagnostics.md`](diagnostics.md)。
-- `client/fieldtest` 是用水控制代码的独立 source set。正式（read-only）构建不包含它，构建后以 DEX 字符串扫描确认控制路由 occurrence 全为 0。
+- `client/fieldtest` 是用水控制代码的独立 source set。Python 正式与 Beta 启用 `--field-water`，Gradle 对应 `campusRelease` 与 `campusBeta`。只读形态排除该源码集，产物检查确认边界。
 
 ## 数据流（不公开请求细节）
 

@@ -178,7 +178,25 @@ def main():
             assert proc.returncode == 2, "延后缺原因应参数报错：%s" % proc.stdout[-200:]
             checked += 1
 
-        # 13. 清单文件缺失 → FAIL 或 UNVERIFIED，绝不 PASS。
+        # Explicitly deferred default channel: still check the active APK against GitHub.
+        args = ("--defer", "beta.json,beta-gitee.json", "--defer-reason", "测试夹具")
+        code, data = run(temp, "--apk", apk, "--build-json", build_json, *args, defer=False)
+        assert code == 0 and any(c["check"] == "apk:digest" and c["status"] == "PASS"
+                                 for c in data["checks"]), data
+        checked += 1
+        write_build(temp, dict(build, sha256="0" * 64))
+        code, data = run(temp, "--apk", apk, "--build-json", build_json, *args, defer=False)
+        assert code == 1 and any(c["check"] == "apk:build-json" and c["status"] == "FAIL"
+                                 for c in data["checks"]), data
+        checked += 1
+        write_build(temp, build)
+        code, data = run(temp, "--apk", apk, "--build-json", build_json, "--defer",
+                         "beta.json,beta-github.json,beta-gitee.json",
+                         "--defer-reason", "测试夹具", defer=False)
+        assert code == 2 and data["status"] == "UNVERIFIED", data
+        checked += 1
+
+        # 清单文件缺失 → FAIL 或 UNVERIFIED，绝不 PASS。
         path.unlink()
         code, data = run(temp, "--apk", apk, "--build-json", build_json)
         assert code != 0 and data["status"] in ("FAIL", "UNVERIFIED"), \

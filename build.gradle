@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MPL-2.0
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+}
+
+ext.python = providers.gradleProperty('g1Python').orElse(
+        System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3')
+
+subprojects {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.name))
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}
+
+tasks.register('verifyG1', Exec) {
+    group = 'verification'
+    description = 'Runs the legacy source and regression gates for the Gradle candidates.'
+    dependsOn ':core:coreAssertions'
+    environment 'PYTHONUTF8', '1'
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine python.get(), 'scripts/gradle_support.py', 'test'
+}

@@ -4,10 +4,9 @@
 
 ## 0. 技术事实（禁止套用其他栈）
 
-- **Java** + **原生 Android View**；**没有 Kotlin、没有 Compose、没有 Gradle**。
-- 构建是 Python 脚本 + 官方 SDK 工具（`aapt2` / `d8` / `zipalign` / `apksigner`），入口 `scripts/build_preview.py`。
-- 无后端、无统计 SDK、无 Gradle 插件；依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。仓库里没有任何服务端代码（原 `server/analytics-worker/` 已随匿名统计功能删除）。
-- 不要引入上述不存在的技术栈，也不要假设有 `gradlew` / `build.gradle` / `*.kt`。
+- **Java** + **原生 Android View**。应用源码使用 Java。
+- 发布构建入口为 `scripts/build_preview.py`，调用官方 SDK 工具。Gradle Wrapper 提供 G1 并行验证构建，产出本地未签名 APK。
+- 无后端、无统计 SDK。应用依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。Gradle 工具链与依赖校验见 [构建与发布](docs/build-and-release.md)。
 
 ## 1. 每次开发任务的工作流（强制）
 

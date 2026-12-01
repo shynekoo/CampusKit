@@ -13,6 +13,8 @@
 | Bouncy Castle（bcprov / bcpkix / bcutil） | 1.87 | MIT | PDFBox 的加密依赖（当前源码无调用点） |
 | 支付宝 SDK | 15.8.42 | 官方 SDK 条款（AAR 内不含 LICENSE 文件） | 慧生活登录、充值、免密扣费 |
 
+G1 构建工具使用 Gradle Wrapper 8.13 和 Android Gradle Plugin 8.13.2。仓库随附 Apache-2.0 的上游 Wrapper 脚本及 JAR，并保留 JAR 内许可文本。Gradle 与 AGP 通过各自上游仓库获取，校验信息存于 `gradle/`，构建工具本身不随 APK 分发。
+
 > 支付宝 SDK 的授权条件来自支付宝开放平台的服务条款；本仓库没有取得其开源许可证文本，**既不认定为 MPL，也不按 Apache / MIT 处理**。分发含该 SDK 的 APK 前请自行核对平台的分发要求。
 
 ## ZXing Core 3.5.3

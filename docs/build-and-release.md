@@ -2,10 +2,22 @@
 
 ## 工具链（实际）
 
-- **无 Gradle**。Python 3 驱动，JDK 24（产出 Java 8 字节码），Android SDK 平台 36 / Build-Tools 36.0.0。
+- **Python 发布构建**使用 JDK 24（产出 Java 8 字节码）和 Android SDK 平台 36 / Build-Tools 36.0.0。
 - `scripts/bootstrap_android.py`：从 Google 官方仓库下载并校验平台与 Build-Tools 到 `tools/android-sdk`。
 - `scripts/build_preview.py`：编译 core + android（+ 可选 fieldtest）→ `aapt2` → `d8` → `zipalign` → `apksigner`，并写 `.build.json`（体积、SHA-256、逐文件源码哈希、权限清单）。
 - 第三方依赖按 SHA-256 固定在 `tools/`：ZXing 3.5.3、PDFBox-Android 2.0.27.0、Bouncy Castle 1.87、支付宝 SDK 15.8.42（手工合并 AAR）。见 [`../client/THIRD_PARTY.md`](../client/THIRD_PARTY.md)。
+
+## Gradle 并行验证构建
+
+使用 JDK 17、Gradle Wrapper 8.13、AGP 8.13.2 和 Python 3。预装 Android SDK 36、Build Tools 36.0.0 与 Platform-Tools，在 `local.properties` 或 `ANDROID_HOME` 指向本机 SDK。Gradle 读取旧构建已校验的 `tools/` 应用依赖。首次执行 Wrapper 前可将 JAR 的 SHA-256 与官方发布校验值比对。 [Gradle 发布校验值](https://gradle.org/release-checksums/)
+
+```powershell
+.\gradlew.bat :core:check :app:assembleCampusRelease :app:assembleCampusBeta :app:assembleReadonlyDebug :app:assembleCampusInternal
+```
+
+Linux 可用 `bash ./gradlew` 加同一组任务。APK 输出在 `build/app/outputs/apk/`，用于本地对照。Gradle 会跑原 JVM 断言及 Python 安全与行为守卫，然后检查 APK 的组件清单、用水/测试代码边界并扫描敏感信息。G1 的命令、产物和实测范围见 [迁移记录](migration/05-g1-gradle-result.md)。发行包仍从 Python 构建与现有发布闸门进入。
+
+G2.1 的 Beta.3 单独验证 Gradle 发行候选。使用 `campusBeta` 生成未签名 APK，按原发行证书 v2/v3 签名后复查，再以同一 APK、构建报告及拟发布清单运行原发布闸门。局部渠道发布时，闸门使用首个未延期渠道的清单核对 APK。全部渠道延期、活跃清单缺失或 APK 与报告不符仍会阻断。该预览的待验项目见 [Beta.3 验收记录](migration/07-beta3-acceptance.md)。
 
 ## 常用命令
 

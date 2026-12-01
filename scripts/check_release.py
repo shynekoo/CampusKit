@@ -477,7 +477,7 @@ def main(argv=None):
     with tempfile.TemporaryDirectory(prefix="campuskit-release-check-") as temp:
         tmp = Path(temp)
         if args.local:
-            base = MANIFESTS[args.channel][0]
+            base = next((name for name in MANIFESTS[args.channel] if name not in defer), None)
             data = loaded.get(base)
             if data is None:
                 report.note("apk:metadata", "基准清单不可用，无法定位 APK")

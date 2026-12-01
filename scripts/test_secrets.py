@@ -191,8 +191,20 @@ def untracked_files():
     return [ROOT / name for name in out.split("\0") if name]
 
 
+WRAPPER_JAR = "gradle/wrapper/gradle-wrapper.jar"
+WRAPPER_SHA256 = "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
+
+
+def check_wrapper(content):
+    if hashlib.sha256(content).hexdigest() != WRAPPER_SHA256:
+        return [f"{WRAPPER_JAR}：与已核对的官方 Gradle Wrapper SHA-256 不一致"]
+    return []
+
+
 def check_material(relative, path):
     """按路径与文件形态判断「这份材料该不该入库」。返回失败项列表。"""
+    if relative == WRAPPER_JAR:
+        return check_wrapper(path.read_bytes())
     failures = []
     low = relative.lower()
     suffix = path.suffix.lower()
@@ -417,7 +429,10 @@ def main(argv=None):
                 continue
             seen.add(key)
             relative = path.relative_to(ROOT).as_posix()
-            if not args.staged:
+            if args.staged and relative == WRAPPER_JAR:
+                blob = subprocess.check_output(["git", "show", ":" + relative], cwd=ROOT)
+                failures += check_wrapper(blob)
+            elif not args.staged:
                 failures += check_material(relative, path)
             if path.suffix.lower() not in TEXT_SUFFIXES:
                 continue
