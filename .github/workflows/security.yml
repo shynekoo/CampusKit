@@ -157,7 +157,11 @@ jobs:
 
       - name: Prepare pinned Android inputs
         run: |
-          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0'
+          python scripts/bootstrap_android.py
+          chmod -R u+x tools/android-sdk/build-tools/*/bin 2>/dev/null || true
+          find tools/android-sdk/build-tools -maxdepth 2 -type f \( -name aapt2 -o -name zipalign \) -exec chmod u+x {} +
+          echo "ANDROID_HOME=$GITHUB_WORKSPACE/tools/android-sdk" >> "$GITHUB_ENV"
+          echo "QZXY_ANDROID_SDK=$GITHUB_WORKSPACE/tools/android-sdk" >> "$GITHUB_ENV"
           python scripts/test_secrets.py --untracked
           python scripts/fetch_gradle_inputs.py
 

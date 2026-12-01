@@ -3,7 +3,7 @@
 ## 工具链（实际）
 
 - 默认使用 Gradle Wrapper 8.13、AGP 8.13.2、JDK 17 和 Android SDK 36 / Build-Tools 36.0.0。Java 和 Kotlin 的 JVM 字节码目标为 8。更新日志使用 Kotlin/Compose Compiler 2.3.10 和 Compose BOM 2025.10.01。Gradle 可用 `-PlegacyChangelog=true` 切回旧 View；Python 回退始终使用旧 View。
-- 旧 Windows Python 编译链使用 JDK 24 和同一 Android SDK。需要回退时用 `scripts/bootstrap_android.py` 恢复工具，再运行 `scripts/build_preview.py --field-water`；Beta 追加 `--beta`。回退产物须通过同一上传闸门，且仍需发布批准。
+- 旧 Windows Python 编译链使用 JDK 24 和同一 Android SDK。需要回退时用 `scripts/bootstrap_android.py` 恢复工具，再运行 `scripts/build_preview.py --field-water`；Beta 追加 `--beta`。`bootstrap_android.py` 按当前系统的 host-os 从 Google 仓库清单选包并校验和，Windows 与 Linux（GitHub CI 无预装 `sdkmanager`，两个工作流均调用它）都可用；Linux 下解包后需补执行位。回退产物须通过同一上传闸门，且仍需发布批准。
 - 第三方依赖按 SHA-256 固定在 `tools/`：ZXing 3.5.3、PDFBox-Android 2.0.27.0、Bouncy Castle 1.87、支付宝 SDK 15.8.42（手工合并 AAR）。见 [`../client/THIRD_PARTY.md`](../client/THIRD_PARTY.md)。
 
 ## 默认 Gradle 构建

@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -13,6 +14,8 @@ SDK = ROOT / "tools/android-sdk"
 BASE = "https://dl.google.com/android/repository/"
 PACKAGES = {"platforms;android-36": SDK / "platforms/android-36",
             "build-tools;36.0.0": SDK / "build-tools/36.0.0"}
+# Google's repository manifest labels archives by host OS; pick the one matching this machine.
+HOST_OS = {"darwin": "macosx", "linux": "linux"}.get(sys.platform, "windows")
 
 
 def main():
@@ -22,7 +25,7 @@ def main():
     for package_name, destination in PACKAGES.items():
         package = next(p for p in repository if p.tag.endswith("remotePackage") and p.get("path") == package_name)
         candidates = package.findall("archives/archive")
-        archive = next(a for a in candidates if a.findtext("host-os") in (None, "windows"))
+        archive = next(a for a in candidates if a.findtext("host-os") in (None, HOST_OS))
         complete = archive.find("complete")
         url = BASE + complete.findtext("url")
         checksum = complete.find("checksum")
