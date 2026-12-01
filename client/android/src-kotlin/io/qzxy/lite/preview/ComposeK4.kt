@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.qzxy.lite.preview
+
+import android.os.Bundle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+internal object ComposeK4 {
+    @JvmStatic
+    fun create(page: K4Page, saved: Bundle?): SettingsPage.Renderer =
+        CampusComposeRenderer(page, saved, R.id.k4_compose, "k4ComposeState") { revision ->
+            CampusTheme(revision) {
+                when (page) {
+                    is AcademicActivity -> AcademicScreen(page, revision)
+                    is AcademicStatusActivity -> AcademicStatusScreen(page, revision)
+                    is EduResultActivity -> EduResultScreen(page)
+                    is EvaluationActivity -> EvaluationScreen(page, revision)
+                    is EvaluationFormActivity -> EvaluationFormScreen(page, revision)
+                    is DiagActivity -> DiagnosticScreen(page, revision)
+                    is DiagReportActivity -> DiagnosticReportScreen(page, revision)
+                }
+            }
+        }
+}
+
+@Composable
+internal fun K4Screen(
+    title: String,
+    page: K4Page,
+    message: String = "",
+    loading: Boolean = false,
+    reload: (() -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = page::onBackPressed) { Text("返回") }
+                    Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
+                    if (reload != null) TextButton(onClick = reload, enabled = !loading) { Text("重新读取") }
+                    extra()
+                }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (message.isNotBlank()) item("status") {
+                        Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun K4Card(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp), content = content)
+    }
+}
+
+@Composable
+internal fun K4Title(text: String) {
+    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+internal fun K4Disclosure(expanded: Boolean, content: @Composable () -> Unit) {
+    if (MotionSpec.shouldAnimate(LocalContext.current)) AnimatedVisibility(expanded) { content() }
+    else if (expanded) content()
+}
+
+@Composable
+internal fun K4Value(title: String, detail: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (detail.isNotBlank()) MainCaption(detail)
+        }
+        if (value.isNotBlank()) Text(value, color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EduAccountActions(account: () -> Unit, login: () -> Unit, signOut: () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextButton(onClick = account) { Text("教务账号") }
+        TextButton(onClick = login) { Text("网页登录") }
+        TextButton(onClick = signOut) { Text("退出登录") }
+    }
+}

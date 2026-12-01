@@ -30,7 +30,7 @@ import java.util.concurrent.Executors;
  * {@link EvaluationFormActivity}; this screen only says what is left and re-reads itself when the
  * reader comes back, so a submitted 教学班 shows as 已提交 without a manual refresh.</p>
  */
-public final class EvaluationActivity extends Page {
+public final class EvaluationActivity extends K4Page {
     /** Above the list: which states are shown. */
     private static final int ALL = 0;
     private static final int PENDING = 1;
@@ -44,9 +44,20 @@ public final class EvaluationActivity extends Page {
     private int generation;
     private boolean busy, needsLogin, afterAccount, openedForm;
 
-    private EduEvaluation.Report report;
+    EduEvaluation.Report report;
+    EduEvaluation.Counts summary;
     private int filter = ALL;
     private final android.os.Handler watchdog = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void setLoading(boolean value) {
+        if (screen != null) screen.loading(value);
+        publishLoading(value);
+    }
+
+    private void setMessage(String value) {
+        if (status != null) status.setText(value);
+        publishMessage(value);
+    }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
@@ -61,6 +72,7 @@ public final class EvaluationActivity extends Page {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (showCompose(saved)) { load(); return; }
         screen = new DeviceScreen(this, "学生评价");
         screen.icon("↻", "重新读取", this::reload);
 
@@ -68,7 +80,7 @@ public final class EvaluationActivity extends Page {
         status.setTextSize(12);
         status.setTextColor(AppUi.MUTED);
         status.setPadding(dp(2), 0, dp(2), dp(10));
-        status.setText("正在读取教务系统…");
+        setMessage("正在读取教务系统…");
         screen.root.addView(status);
 
         LinearLayout loginBar = new LinearLayout(this);
@@ -91,9 +103,9 @@ public final class EvaluationActivity extends Page {
         load();
     }
 
-    private void reload() {
+    void reload() {
         if (busy) return;
-        results.removeAllViews();
+        if (results != null) results.removeAllViews();
         load();
     }
 
@@ -102,15 +114,15 @@ public final class EvaluationActivity extends Page {
         EduClient.capture();
         busy = true;
         needsLogin = false;
-        screen.loading(true);
-        status.setText("正在读取教务系统…");
+        setLoading(true);
+        setMessage("正在读取教务系统…");
         final int ticket = ++generation;
         watchdog.removeCallbacksAndMessages(null);
         watchdog.postDelayed(() -> {
             if (ticket != generation || !busy) return;
             busy = false;
-            screen.loading(false);
-            status.setText("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
+            setLoading(false);
+            setMessage("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
         }, 45000);
         worker.execute(() -> {
             try {
@@ -139,58 +151,62 @@ public final class EvaluationActivity extends Page {
     private void askLogin() {
         busy = false;
         needsLogin = true;
-        screen.loading(false);
-        status.setText("还没登录教务系统。把学号和密码存一次以后会自动登录；也可以点「网页登录」手动登一次。");
-        results.removeAllViews();
-        filters.removeAllViews();
-        results.addView(hint("学生评价需要先登录教务系统。"));
+        report = null;
+        setLoading(false);
+        setMessage("还没登录教务系统。把学号和密码存一次以后会自动登录；也可以点「网页登录」手动登一次。");
+        if (results != null) results.removeAllViews();
+        if (filters != null) filters.removeAllViews();
+        if (results != null) results.addView(hint("学生评价需要先登录教务系统。"));
     }
 
-    private void openAccount() {
+    void openAccount() {
         afterAccount = true;
         startActivity(new Intent(this, EduAccountActivity.class));
     }
 
-    private void openLogin() {
+    void openLogin() {
         afterAccount = true;
         startActivity(new Intent(this, EduLoginActivity.class));
     }
 
-    private void signOut() {
+    void signOut() {
         EduClient.signOutLater();
-        status.setText("已退出教务登录。下次读取会重新登录一次。");
+        setMessage("已退出教务登录。下次读取会重新登录一次。");
     }
 
     private void fail(String message) {
+        report = null;
         busy = false;
-        screen.loading(false);
-        status.setText(message == null || message.isEmpty() ? "读取失败，请稍后重试。" : message);
-        results.removeAllViews();
-        filters.removeAllViews();
-        results.addView(hint("可以点右上角「重新读取」再试一次；如果一直失败，用「网页登录」进教务系统确认评教是否已开放。"));
+        setLoading(false);
+        setMessage(message == null || message.isEmpty() ? "读取失败，请稍后重试。" : message);
+        if (results != null) results.removeAllViews();
+        if (filters != null) filters.removeAllViews();
+        if (results != null) results.addView(hint("可以点右上角「重新读取」再试一次；如果一直失败，用「网页登录」进教务系统确认评教是否已开放。"));
     }
 
     private void show(EduEvaluation.Report list, EduEvaluation.Counts counts) {
         busy = false;
         needsLogin = false;
-        screen.loading(false);
+        setLoading(false);
         report = list;
-        results.removeAllViews();
-        filters.removeAllViews();
+        summary = counts;
+        if (results != null) results.removeAllViews();
+        if (filters != null) filters.removeAllViews();
 
         if (list.size() == 0) {
-            status.setText(counts != null && counts.submitted > 0
+            setMessage(counts != null && counts.submitted > 0
                 ? "本期 " + counts.submitted + " 项都已提交，没有待评的课程。"
                 : "本期没有需要评价的课程。");
-            results.addView(hint("教务系统没有返回评价列表：可能本期评教还没开始，或者已经结束。"));
+            if (results != null) results.addView(hint("教务系统没有返回评价列表：可能本期评教还没开始，或者已经结束。"));
             return;
         }
 
         int pending = list.withState(EduEvaluation.UNEVALUATED).size();
         int saved = list.withState(EduEvaluation.SAVED).size();
         int done = list.withState(EduEvaluation.SUBMITTED).size();
-        status.setText("共 " + list.size() + " 门 · " + pending + " 门待评");
+        setMessage("共 " + list.size() + " 门 · " + pending + " 门待评");
 
+        if (refreshCompose()) return;
         summaryCard(pending, saved, done, counts);
         chips(pending, saved, done);
         list();
@@ -268,7 +284,7 @@ public final class EvaluationActivity extends Page {
         view.setOnClickListener(v -> {
             if (filter == which) return;
             filter = which;
-            filters.removeAllViews();
+            if (filters != null) filters.removeAllViews();
             if (report != null) {
                 chips(report.withState(EduEvaluation.UNEVALUATED).size(),
                     report.withState(EduEvaluation.SAVED).size(),
@@ -280,7 +296,7 @@ public final class EvaluationActivity extends Page {
     }
 
     private void list() {
-        results.removeAllViews();
+        if (results != null) results.removeAllViews();
         if (report == null) return;
         List<EduEvaluation.Item> shown = new ArrayList<EduEvaluation.Item>();
         // 未评 first: it is the only group that needs the reader to do something.
@@ -290,7 +306,7 @@ public final class EvaluationActivity extends Page {
         if (filter == ALL) shown.addAll(report.withState(EduEvaluation.UNKNOWN));
 
         if (shown.isEmpty()) {
-            results.addView(hint(filter == PENDING ? "没有待评的课程了。" : "这个状态下没有课程。"));
+            if (results != null) results.addView(hint(filter == PENDING ? "没有待评的课程了。" : "这个状态下没有课程。"));
             return;
         }
         for (EduEvaluation.Item item : shown) addCard(courseCard(item));
@@ -352,7 +368,7 @@ public final class EvaluationActivity extends Page {
     }
 
     /** What stays visible: 教师 · 教学班 · 学时类型. */
-    private String face(EduEvaluation.Item item) {
+    String face(EduEvaluation.Item item) {
         StringBuilder out = new StringBuilder();
         if (!item.teacher.isEmpty()) out.append(item.teacher);
         String detail = item.detail();
@@ -486,7 +502,8 @@ public final class EvaluationActivity extends Page {
      * the form request needs all six ids the grid gave, and re-deriving them would be a second
      * source of truth for the same values.
      */
-    private void openForm(EduEvaluation.Item item) {
+    void openForm(EduEvaluation.Item item) {
+        if (busy || openedForm || isFinishing()) return;
         openedForm = true;
         Intent intent = new Intent(this, EvaluationFormActivity.class);
         intent.putExtra(EvaluationFormActivity.EXTRA_CLASS, item.classId);
@@ -503,7 +520,7 @@ public final class EvaluationActivity extends Page {
             startActivity(intent);
         } catch (RuntimeException unavailable) {
             openedForm = false;
-            status.setText("无法打开评价页面。");
+            setMessage("无法打开评价页面。");
         }
     }
 

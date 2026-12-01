@@ -4,7 +4,7 @@
 
 ## 0. 技术事实（禁止套用其他栈）
 
-- 业务和既有页面使用 **Java + 原生 Android View**。更新日志使用 **Kotlin + Jetpack Compose + Material 3**，沿用原有 `Page` 入口和主题设置。
+- 业务和多数页面使用 **Java + 原生 Android View**。主界面的今日、课表、账号及底栏，以及更新日志、更多、外观与主题、数据与隐私、使用公告，使用 **Kotlin + Jetpack Compose + Material 3**，沿用原有 `Page` 入口和主题设置。
 - Gradle Wrapper 是默认 APK 编译入口，发行由 `scripts/build_gradle.py` 调用相应 Gradle 任务。两条构建链共用 `release-versions.json` 的版本配置。旧 `scripts/build_preview.py` 保留供受控回退。
 - 无后端、无统计 SDK。应用依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。Gradle 工具链与依赖校验见 [构建与发布](docs/build-and-release.md)。
 
@@ -54,10 +54,10 @@ python scripts/check_doc_sync.py --base origin/main   # 检查一个提交范围
 python scripts/test_core.py            # core JVM 断言（当前 1509 项）
 python scripts/test_build_config.py    # 诊断构建开关 7 项
 python scripts/test_probe_boundary.py  # 探测删除守卫（源码 / 入口 / 构建断言）
-python scripts/test_diag_privacy.py    # 诊断隐私守卫 692 项
+python scripts/test_diag_privacy.py    # 诊断隐私守卫 697 项
 python scripts/test_diag_files.py      # 日志轮转/上限/清空/过期清理实跑（需 Android SDK；CI 缺 SDK 时 SKIP）
 python scripts/test_webview_policy.py  # WebView 导航守卫 5 项
-python scripts/test_ui_contract.py     # UI 行为静态守卫 385 锚点
+python scripts/test_ui_contract.py     # UI 行为静态守卫 389 锚点
 python scripts/test_secrets.py         # 公开仓库红线：禁用盐值 / 凭据形态 / 被跟踪但忽略的文件
 python scripts/test_secrets_rules.py   # 守卫元测试：假凭据必须被抓、协议常量不得误报
 python scripts/check_release.py --channel beta --local   # 发布一致性：APK / 清单 / 签名 / 摘要（三态）

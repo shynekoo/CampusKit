@@ -75,7 +75,7 @@ def main():
     # 回本周 jumps several weeks at once: there is no adjacent page to slide in, and the old
     # "slide out then rebuild" order showed a blank board then snapped to the new week when the
     # animation ended. It must commit the week first and play the content transition instead.
-    gcw_start = activity.find("private void goCurrentWeek()")
+    gcw_start = activity.find("void goCurrentWeek()")
     gcw_block = activity[gcw_start:activity.find("\n    private ", gcw_start + 1)] if gcw_start >= 0 else ""
     require(gcw_block, "jumpWeek(delta)", "goCurrentWeek", "回本周 must land through jumpWeek")
     jw_start = activity.find("private void jumpWeek(int delta)")
@@ -91,10 +91,60 @@ def main():
             "a multi-week slide must move exactly one page, not |delta| pages")
     require(board, "MotionSpec.WEEK_SLIDE_DURATION", "WeekBoard.Pager",
             "the pager's slide must share the one week-slide duration token")
-    sw_start = activity.find("private void selectWeek()")
+    sw_start = activity.find("void selectWeek()")
     sw_block = activity[sw_start:activity.find("\n    private ", sw_start + 1)] if sw_start >= 0 else ""
     require(sw_block, "Math.abs(delta)==1", "selectWeek",
             "an adjacent week picked in the sheet uses the pager's existing page, not a rebuild")
+
+    # The default Gradle UI must use the same navigation, course and edit entry points.
+    compose_dir = ROOT / "client/android/src-kotlin/io/qzxy/lite/preview"
+    compose_main = (compose_dir / "ComposeMain.kt").read_text(encoding="utf-8")
+    compose_today = (compose_dir / "ComposeToday.kt").read_text(encoding="utf-8")
+    compose_week = (compose_dir / "ComposeWeek.kt").read_text(encoding="utf-8")
+    require(activity, "showCompose(saved);", "TimetableActivity", "restore Compose before the initial render")
+    require(compose_main, "stateHolder.SaveableStateProvider(tab)", "ComposeMain", "save scroll separately per tab")
+    require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
+    require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
+    require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
+    require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
+    require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")
+    require(compose_week, "page.shiftWeek(if (drag < 0) 1 else -1)", "ComposeWeek", "swipe commits a single week")
+    require(compose_week, "page.showCourses(block.courses)", "ComposeWeek", "course details retain conflict resolution")
+    require(compose_week, "page.edit(null, day, section)", "ComposeWeek", "empty cells keep their add target")
+    require(compose_week, "page.edit(null, day, free[index])", "ComposeWeek", "agenda keeps empty section selection")
+
+    compose_k4 = (compose_dir / "ComposeK4.kt").read_text(encoding="utf-8")
+    for activity_name, screen_name in (
+        ("AcademicActivity", "AcademicScreen"), ("AcademicStatusActivity", "AcademicStatusScreen"),
+        ("EduResultActivity", "EduResultScreen"), ("EvaluationActivity", "EvaluationScreen"),
+        ("EvaluationFormActivity", "EvaluationFormScreen"), ("DiagActivity", "DiagnosticScreen"),
+        ("DiagReportActivity", "DiagnosticReportScreen"),
+    ):
+        require(compose_k4, "is %s -> %s(" % (activity_name, screen_name), "ComposeK4",
+                "the existing Activity routes to its Compose screen")
+    compose_academic = (compose_dir / "ComposeAcademic.kt").read_text(encoding="utf-8")
+    require(compose_academic, "page.fetchCourses(node)", "ComposeAcademic", "leaf details use the shared query")
+    require(compose_academic, "EduTableColumns.grade(table.headers)", "ComposeAcademic", "respect school table labels")
+    require(compose_academic, "if (grades && index in columns) return@forEachIndexed", "ComposeAcademic",
+            "preserve supplementary score columns in a recognized grade table")
+    compose_eval = (compose_dir / "ComposeEvaluation.kt").read_text(encoding="utf-8")
+    form_activity = (PREVIEW / "EvaluationFormActivity.java").read_text(encoding="utf-8")
+    require(compose_eval, "filtered.take(limit)", "ComposeEvaluation", "show a bounded page of filtered results")
+    for kind in ("CHOICE", "MULTI", "TEXT", "question.shown()"):
+        require(compose_eval, kind, "ComposeEvaluation", "keep writable and school-recorded answer forms")
+    require(compose_eval, "page.write(false)", "ComposeEvaluation", "draft uses the shared write guard")
+    require(compose_eval, "page.write(true)", "ComposeEvaluation", "submission uses the shared confirmation")
+    require(compose_eval, "!page.readOnly", "ComposeEvaluation", "submitted forms do not expose write actions")
+    require(form_activity, "if (!editable() || confirming) return;", "EvaluationFormActivity",
+            "read-only, in-flight and confirmation states reject a repeat action")
+    require(form_activity, "submit && outcome != EduEvaluationForm.FAILED", "EvaluationFormActivity",
+            "uncertain submission locks writes until the sheet is reopened from a refreshed list")
+    require(compose_eval, "index.takeIf { panel.comment }", "ComposeEvaluation",
+            "comment indices match the original panel order, including panels without comments")
+    compose_diag = (compose_dir / "ComposeDiagnostics.kt").read_text(encoding="utf-8")
+    for method in ("copyLogs", "exportFile", "confirmClear", "copyReport", "export"):
+        require(compose_diag, "page::" + method, "ComposeDiagnostics",
+                "keep copy, export and clear behind existing data and confirmation boundaries")
 
     # --- scroll position preserved across a rebuild ---------------------------------------
     require(activity, "getScrollY()", "TimetableActivity", "capture scroll before rebuild")
@@ -868,8 +918,13 @@ def main():
     require(more_src, "预览版供开发者测试使用，可能不稳定，不建议开启。", "MoreActivity",
             "打开前必须先说明预览版是给开发者测试的、可能不稳定")
     require(more_src, "setNegativeButton(\"保持关闭\"", "MoreActivity", "取消要能明确回到关闭")
-    require(more_src, "setOnCancelListener(dialog -> revert(", "MoreActivity",
+    require(more_src, "setOnCancelListener(dialog -> cancelled.run())", "MoreActivity",
             "点弹窗外或返回键取消，开关也要拨回关闭")
+    require(more_src, "() -> revert(moved, settling)", "MoreActivity", "旧 View 的取消回调复位开关")
+    compose_settings = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeSettings.kt").read_text(encoding="utf-8")
+    require(compose_settings, "page.changePreview(enabled", "ComposeSettings", "Compose 预览开关走共同确认入口")
+    require(compose_settings, "page.confirm(true)", "ComposeSettings", "清除全部数据走原有确认入口")
+    require(compose_settings, "page.confirm(false)", "ComposeSettings", "清除登录状态走原有确认入口")
     require(more_src, "previewChannel(card, true)", "MoreActivity", "开关挨着更新日志，不另开块")
     # 更新渠道是独立的一项，与「接收预览版更新」并列：一个选去哪读，一个选读哪个通道。
     require(more_src, "sourceSetting(card, true)", "MoreActivity", "更新渠道挨着更新日志")

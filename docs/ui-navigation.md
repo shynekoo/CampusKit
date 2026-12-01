@@ -1,10 +1,22 @@
 # UI 与导航
 
-> 原生 View + Activity，无 Compose。返回/手势细节见 [`back-gesture.md`](back-gesture.md)；视觉与运行时行为仍需真机验收，见 [`real-device-acceptance.md`](real-device-acceptance.md)。
+> Gradle 默认使用 Compose 主界面。返回与手势细节见 [`back-gesture.md`](back-gesture.md)，设备验收见 [`real-device-acceptance.md`](real-device-acceptance.md)。
 
 ## 主屏结构
 
-`TimetableActivity` 是主屏，三个 tab：**今日 / 课表 / 趣智校园**（`MainNavigator` 中 tab 0/1/2）。`render()` 只做分发：
+`TimetableActivity` 接收原有入口，三个 Tab 由 `MainNavigator` 管理。Compose 宿主只绘制当前 Tab，用 `SaveableStateProvider` 独立保存每个 Tab 的滚动位置，Activity 的保存状态继续记录 Tab、周次与校园内部层级。
+
+| Tab | Compose | 内容 |
+| :-- | :-- | :-- |
+| 今日 | `TodayScreen` | 今天的课、校园生活、教务查询 |
+| 课表 | `ComposeWeek` | 七日网格、窄屏及大字体日程、周次和课表管理 |
+| 账号 | `CampusAccountScreen` | 校园服务账号、检查更新、外观与更多 |
+
+底栏使用 Material 3，外层统一应用系统栏、挖孔和键盘 Insets。Tab 切换只让当前内容入场，周次切换由现有日期规则提交后做短位移。两者遵循系统减弱动效设置。课表沿用课程配色、背景、圆角、不透明度与网格偏好，编辑及备份保留既有对话框。
+
+### 旧 View 回退
+
+Gradle 使用 `-PlegacyMain=true` 可选用以下实现，Python 回退也使用以下实现。
 
 | tab | Screen | 内容 |
 | :-- | :-- | :-- |
@@ -12,7 +24,7 @@
 | 课表 | `ScheduleScreen` | `WeekBoard` 周视图、Pager、自适应高度、周次切换 |
 | 趣智校园 | `CampusScreen` | 账户入口、记录视图（campusView 0=入口，1=记录） |
 
-三个 Screen 是 `TimetableActivity` 的静态嵌套类，持有 Activity 引用逐字搬运原方法；不放宽任何 private 可见性。`render()` 保持纯分发，改动时须维持这一边界。
+三个旧 Screen 是 `TimetableActivity` 的静态嵌套类。今日和账号的入口动作由旧 View 与 Compose 共同调用。
 
 ### UI 2.0 常驻外壳（UI-1 / UI-2）
 
@@ -36,18 +48,20 @@
 
 恢复的 tab / campusView 值做 clamp 防越界；离开校园 tab 重置其内部 scope。Activity 只持久化/恢复两个 int。返回栈顺序由 core 断言覆盖，改动必须同步补 `CoreTests`。
 
-## 诊断与故障报告（2.5.8）
+## 教务、评价与诊断
 
-两页都在「更多」之后，入口从 `MoreActivity` 进；两者都继承 `Page`，返回手势与主题跟随全局，不单独实现。
+教务查询、学业情况和网页读取结果使用 Compose 渲染，登录页和教务网页继续使用现有入口。成绩字段依照学校返回的列标题，平时分只有在读取结果包含该列时显示。学分树展开叶子课组后才查询课程。
+
+评价列表沿用学校侧分页，界面按状态筛选并分批显示。答题页按学校表单绘制，已评可回看，暂存可重新打开。提交在原确认框确认后发出，结果不明时先回到列表检查状态。未暂存的输入仅保存在本次打开的表单中。
+
+诊断和报告都从「更多」进入。Compose 页继承 `Page` 的返回行为，使用应用统一主题。
 
 | 页面 | 入口 | 内容 |
 | :-- | :-- | :-- |
 | `DiagActivity` | 更多 → 诊断日志 | 开关、记录状态与大小、等级/模块筛选、可展开的记录、复制 / 导出 / 清空 |
 | `DiagReportActivity` | 诊断日志 → 故障报告 | 模块选择、问题描述、将包含什么、导出 / 复制 |
 
-页面结构固定为：返回与「故障报告」在顶部一行，标题下是开关卡，再往下两行筛选胶囊（等级 + 模块），
-中间是分页列表（每次 40 条，顶部「显示更早的」继续加载），底部是「复制日志 / 导出文件 / 清空」。
-没有底部导航、没有悬浮按钮——这里是排查工具，不是第四个 tab。
+记录卡包含开关、文件大小、复制、导出和清空。等级用筛选芯片，模块用下拉选择器。列表每次显示 40 条，可向前加载。故障报告显示所选模块、描述字段和导出范围。
 
 交互约定：
 
@@ -57,8 +71,7 @@
 - 清空必须二次确认；清空后队列与文件同时清掉，页面立即显示空状态。
 - 记录行默认三行（标题），点开显示原始记录、字段与堆栈；堆栈可长按选择。
 
-视觉与运行时限制：列表用 `LinearLayout` + 分页，不引入 AndroidX/RecyclerView；深色主题下等级颜色
-（错误/警告）单独取值以保证对比度。
+列表由 Compose 按需渲染，详细文字可选择。旧 View 回退继续使用原来的分批列表。
 
 ## 返回手势
 
@@ -73,6 +86,10 @@
 `CardLayer` 负责快照/预览卡，`allowPageSnapshot()` 决定页面能否进快照。manifest 开启 `enableOnBackInvokedCallback`；主题开关存 `Theme.slide`（默认 true）。
 
 ## 刷新与滚动
+
+- Compose 使用现有 `RefreshDecision` 和 30 秒时钟刷新今日课况。课表增删改、导入、跨天和主题变更通过 Activity 的刷新入口通知 Compose。周次与滚动位置分别由 Activity 和 Compose 保存。
+
+旧 View 回退的刷新行为如下。
 
 - 今日 tab 同日 30s 时钟 tick 走 `updateTodayDynamic()`：就地更新摘要与每行删除线/透明度/「正在上课」标记，不再全量 `render()`。
 - `RefreshDecision` 决定 NONE / TODAY_DYNAMIC / FULL；跨天、切 tab 才 FULL，保留滚动位置；数据不一致自动回退 FULL。
@@ -124,4 +141,4 @@
 
 ## 自动化守卫的边界
 
-`scripts/test_ui_contract.py` 当前有 **377 个静态锚点**：底部导航三项、WeekBoard onMeasure、滚动保存恢复、CardLayer 手势与快照、S4 策略、A3 就地更新分支、三个 Screen 存在、学业情况入口与卡片单一挂载点、教务卡 tile 顺序，以及 UI-1 的 token 常量、UI-2 的 shell/底栏不重建与转场防旧回调守卫、底栏外观修正的房屋图标/固定尺寸图标图标槽/胶囊只包图标的 64×32dp 守卫、UI-3 的转场参数（alpha 0.7→1 / ±8dp / 220ms 进 180ms 出）、快速连点竞态守卫（快照 cancel、各动画自带 end 清理、4 处 generation 守卫），以及 UI-3 收尾的滚动恢复守卫（恢复带 generation、同屏重建才搬运滚动、`OnPreDrawListener` 布局后恢复、stale 恢复不得落到别的 tab、离场页移出无障碍树）与跨周跳转守卫（回本周走 jumpWeek、先落周次再整页滑入、保留滚动位置；两处共用 WEEK_SLIDE_DURATION；Pager 滑出位移只取一屏），「数据与隐私 / 使用公告」守卫（文案只在 `LegalText`、待填项必须存在、教务密码与 AES 表述、不得声称充值、manifest 权限逐项披露、公告唯一入口在 `PrivacyActivity` 页末（`MoreActivity` 不得再挂一条）、页面与弹窗同源、`NoticeDialog.VERSION = 3`、两页不得加载网页或发请求），、双渠道更新守卫（`beta.json` 独立清单、`UpdateChannel.pick` 选版、开关落盘与 generation 作废、预览渠道六道校验原样保留、manifest 版名格式与 versionCode 高于线上、`beta.json` 字段与版名格式）以及更新日志守卫（版本号唯一、版本代码严格递减、日期合法、最新条目必须等于 `delivery/update/update.json`、不得出现尚未发布的版本、每版都要有发布记录可查、页面只取 `released()`、展开动画取 `MotionSpec`、连点 cancel 与 generation 守卫、入口与 exported=false 注册、离线可读），学业情况只让叶子课组可点、计划内与计划外两个取课端点都在只读白名单内且请求必须按节点 `jdkcsx` 选端点，以及学生评价（列表走 `EduClient.evaluations()` 并**按教务分页逐页取全**、头部三格是 未评/已评/暂存、有 全部/未评/暂存/已评 四个筛选 chip、卡片折叠用 `MotionSpec.LIST_TOGGLE_DURATION` 且关动画时直接落终态、再次点击先 cancel 前一条动画、打开答题页要带上全部 id、返回后必须重读；答题页**不得出现 WebView 或 loadUrl**、不得出现写死的「优秀/良好/及格」、必须 `EduEvaluationForm.parse()` 读学校片段、必须 `EduEvaluationForm.body()` 组参数、必须 `Theme.dialog` 二次确认并写明提交不可撤销、必填项未答完或未作答必须飘字「请完成所有题目后再提交」且不发请求、不支持的题型必须阻止提交、写成功必须飘字「已暂存」/「已完成提交」并在页面未结束时自动返回列表、成败先按学校回话严格分类（否定词先判、「操作成功」不算数）、再由回读的 `tjzt` 定成败；读表单只发官方那一发（`gnmkdm` + 七项只在请求体，查询串不得重复），不得再出现多形态回退矩阵、暂存过的问卷要回填本人上次的选择、已提交的只读；核心侧 `EduEvaluationForm` 必须按 `panel-pjdx` / `tr-xspj` / `input-xspj` 与 `modelList[i].xspjList[j].childXspjList[k]` 处理，`EduEvaluation.pageCount` 必须存在））与教务卡第一行四件查询的 tile 顺序。**它是静态守卫，不验证视觉/手势/真机效果**；UI 2.0 的真机清单（快速切换、320dp、主题、滚动恢复、返回手势、关动画、今日 60s）本轮未实测，D/E 组真机清单未完成前不得发布。
+`scripts/test_ui_contract.py` 当前工作区通过 **426 个静态锚点**，其中 K4 覆盖 Compose 路由、查询入口、评价写入守卫及诊断导出。既有锚点包括底部导航三项、WeekBoard onMeasure、滚动保存恢复、CardLayer 手势与快照、S4 策略、A3 就地更新分支、三个 Screen 存在、学业情况入口与卡片单一挂载点、教务卡 tile 顺序，以及 UI-1 的 token 常量、UI-2 的 shell/底栏不重建与转场防旧回调守卫、底栏外观修正的房屋图标/固定尺寸图标图标槽/胶囊只包图标的 64×32dp 守卫、UI-3 的转场参数（alpha 0.7→1 / ±8dp / 220ms 进 180ms 出）、快速连点竞态守卫（快照 cancel、各动画自带 end 清理、4 处 generation 守卫），以及 UI-3 收尾的滚动恢复守卫（恢复带 generation、同屏重建才搬运滚动、`OnPreDrawListener` 布局后恢复、stale 恢复不得落到别的 tab、离场页移出无障碍树）与跨周跳转守卫（回本周走 jumpWeek、先落周次再整页滑入、保留滚动位置；两处共用 WEEK_SLIDE_DURATION；Pager 滑出位移只取一屏），「数据与隐私 / 使用公告」守卫（文案只在 `LegalText`、待填项必须存在、教务密码与 AES 表述、不得声称充值、manifest 权限逐项披露、公告唯一入口在 `PrivacyActivity` 页末（`MoreActivity` 不得再挂一条）、页面与弹窗同源、`NoticeDialog.VERSION = 3`、两页不得加载网页或发请求），、双渠道更新守卫（`beta.json` 独立清单、`UpdateChannel.pick` 选版、开关落盘与 generation 作废、预览渠道六道校验原样保留、manifest 版名格式与 versionCode 高于线上、`beta.json` 字段与版名格式）以及更新日志守卫（版本号唯一、版本代码严格递减、日期合法、最新条目必须等于 `delivery/update/update.json`、不得出现尚未发布的版本、每版都要有发布记录可查、页面只取 `released()`、展开动画取 `MotionSpec`、连点 cancel 与 generation 守卫、入口与 exported=false 注册、离线可读），学业情况只让叶子课组可点、计划内与计划外两个取课端点都在只读白名单内且请求必须按节点 `jdkcsx` 选端点，以及学生评价（列表走 `EduClient.evaluations()` 并**按教务分页逐页取全**、头部三格是 未评/已评/暂存、有 全部/未评/暂存/已评 四个筛选 chip、卡片折叠用 `MotionSpec.LIST_TOGGLE_DURATION` 且关动画时直接落终态、再次点击先 cancel 前一条动画、打开答题页要带上全部 id、返回后必须重读；答题页**不得出现 WebView 或 loadUrl**、不得出现写死的「优秀/良好/及格」、必须 `EduEvaluationForm.parse()` 读学校片段、必须 `EduEvaluationForm.body()` 组参数、必须 `Theme.dialog` 二次确认并写明提交不可撤销、必填项未答完或未作答必须飘字「请完成所有题目后再提交」且不发请求、不支持的题型必须阻止提交、写成功必须飘字「已暂存」/「已完成提交」并在页面未结束时自动返回列表、成败先按学校回话严格分类（否定词先判、「操作成功」不算数）、再由回读的 `tjzt` 定成败；读表单只发官方那一发（`gnmkdm` + 七项只在请求体，查询串不得重复），不得再出现多形态回退矩阵、暂存过的问卷要回填本人上次的选择、已提交的只读；核心侧 `EduEvaluationForm` 必须按 `panel-pjdx` / `tr-xspj` / `input-xspj` 与 `modelList[i].xspjList[j].childXspjList[k]` 处理，`EduEvaluation.pageCount` 必须存在））与教务卡第一行四件查询的 tile 顺序。**它是静态守卫，不验证视觉/手势/真机效果**；UI 2.0 的真机清单（快速切换、320dp、主题、滚动恢复、返回手势、关动画、今日 60s）本轮未实测，D/E 组真机清单未完成前不得发布。

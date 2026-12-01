@@ -37,7 +37,7 @@ import java.nio.charset.StandardCharsets;
  */
 import io.qzxy.lite.core.UpdateSources;
 
-public final class MoreActivity extends Page {
+public final class MoreActivity extends SettingsPage {
     private static final String REPO = "https://github.com/shynekoo/CampusKit";
 
     /** Project licence. Third-party components keep their own terms — see client/THIRD_PARTY.md. */
@@ -136,30 +136,38 @@ public final class MoreActivity extends Page {
         TextView value = text(UpdateSources.HOSTS[currentIndex], 13, AppUi.MUTED);
         row.addView(value);
 
-        final String[] names = UpdateSources.HOSTS;
-        final int[] picked = {currentIndex};
         row.setFocusable(true);
         row.setContentDescription("更新渠道，" + value.getText());
         AppUi.press(row, AppUi.SURFACE, 12);
-        row.setOnClickListener(v -> Theme.dialog(this)
-            .setTitle("更新渠道")
-            .setSingleChoiceItems(names, picked[0], (dialog, which) -> picked[0] = which)
-            .setPositiveButton("确定", (dialog, which) -> {
-                UpdateCheck.setSource(this, UpdateSources.keyOf(picked[0]));
-                caption.setText(sourceCaption(picked[0]));
-                value.setText(UpdateSources.HOSTS[picked[0]]);
-                row.setContentDescription("更新渠道，" + value.getText());
-                Toast.makeText(this, "已切换到 " + UpdateSources.HOSTS[picked[0]], Toast.LENGTH_SHORT).show();
-            })
-            .setNegativeButton("取消", null)
-            .show());
+        row.setOnClickListener(v -> chooseSource(() -> {
+            int selected = UpdateSources.indexOf(UpdateCheck.source(this));
+            caption.setText(sourceCaption(selected));
+            value.setText(UpdateSources.HOSTS[selected]);
+            row.setContentDescription("更新渠道，" + value.getText());
+        }));
         parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
         if (divider) rule(parent);
     }
 
+    void chooseSource(Runnable changed) {
+        final int currentIndex = UpdateSources.indexOf(UpdateCheck.source(this));
+        final String[] names = UpdateSources.HOSTS;
+        final int[] picked = {currentIndex};
+        Theme.dialog(this)
+            .setTitle("更新渠道")
+            .setSingleChoiceItems(names, picked[0], (dialog, which) -> picked[0] = which)
+            .setPositiveButton("确定", (dialog, which) -> {
+                UpdateCheck.setSource(this, UpdateSources.keyOf(picked[0]));
+                changed.run();
+                Toast.makeText(this, "已切换到 " + UpdateSources.HOSTS[picked[0]], Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("取消", null)
+            .show();
+    }
+
     /** 列表里第一项是默认渠道，副标题要点明这一点；其余直接写名字。 */
-    private static String sourceCaption(int index) {
+    static String sourceCaption(int index) {
         return index == 0 ? UpdateSources.HOSTS[0] + "（默认）" : UpdateSources.HOSTS[index];
     }
 
@@ -202,23 +210,9 @@ public final class MoreActivity extends Page {
         final boolean[] settling = {false};
         Switch toggle = tick(on, (moved, checked) -> {
             if (settling[0]) return;
-            if (!checked) {
-                UpdateCheck.setBetaEnabled(this, false);
-                row.setContentDescription("接收预览版更新，已关闭");
-                Toast.makeText(this, "已关闭，只检查正式版", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Theme.dialog(this)
-                .setTitle("开启预览版更新？")
-                .setMessage("预览版供开发者测试使用，可能不稳定，不建议开启。")
-                .setPositiveButton("仍然开启", (dialog, which) -> {
-                    UpdateCheck.setBetaEnabled(this, true);
-                    row.setContentDescription("接收预览版更新，已开启");
-                    Toast.makeText(this, "已开启，会一并检查预览版", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("保持关闭", (dialog, which) -> revert(moved, settling))
-                .setOnCancelListener(dialog -> revert(moved, settling))
-                .show();
+            changePreview(checked,
+                () -> row.setContentDescription("接收预览版更新，" + (checked ? "已开启" : "已关闭")),
+                () -> revert(moved, settling));
         });
         toggle.setContentDescription("接收预览版更新");
         row.addView(toggle);
@@ -230,6 +224,26 @@ public final class MoreActivity extends Page {
         parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
         if (divider) rule(parent);
+    }
+
+    void changePreview(boolean enabled, Runnable changed, Runnable cancelled) {
+        if (!enabled) {
+            UpdateCheck.setBetaEnabled(this, false);
+            changed.run();
+            Toast.makeText(this, "已关闭，只检查正式版", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Theme.dialog(this)
+            .setTitle("开启预览版更新？")
+            .setMessage("预览版供开发者测试使用，可能不稳定，不建议开启。")
+            .setPositiveButton("仍然开启", (dialog, which) -> {
+                UpdateCheck.setBetaEnabled(this, true);
+                changed.run();
+                Toast.makeText(this, "已开启，会一并检查预览版", Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("保持关闭", (dialog, which) -> cancelled.run())
+            .setOnCancelListener(dialog -> cancelled.run())
+            .show();
     }
 
     /** 取消确认后把开关拨回去，但不要再走一遍「已关闭」的提示与落盘。 */
@@ -262,7 +276,7 @@ public final class MoreActivity extends Page {
         parent.addView(line, params);
     }
 
-    private void openRepository() {
+    void openRepository() {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO)));
         } catch (ActivityNotFoundException noBrowser) {
@@ -273,7 +287,7 @@ public final class MoreActivity extends Page {
         }
     }
 
-    private void showLicence() {
+    void showLicence() {
         TextView body = text(sourceNotice() + "\n\n" + licenceText(), 13, AppUi.INK);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextIsSelectable(true);
@@ -317,12 +331,13 @@ public final class MoreActivity extends Page {
     }
 
     /** 数据与隐私 lives behind this page now, but it is still one tap from 校园. */
-    private void openPrivacy() {
+    void openPrivacy() {
         startActivity(new Intent(this, PrivacyActivity.class));
     }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (showCompose(saved)) return;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(AppUi.BG);

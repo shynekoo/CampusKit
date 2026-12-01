@@ -36,7 +36,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Local timetable, independent of the water account and network. Times are section numbers. */
-public final class TimetableActivity extends Page implements App.Themed {
+public final class TimetableActivity extends SettingsPage implements App.Themed {
     private static final String[] DAYS = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
     private final List<JSONObject> courses = new ArrayList<>();
     private SharedPreferences store;
@@ -60,8 +60,11 @@ public final class TimetableActivity extends Page implements App.Themed {
         String today=todayIso();
         boolean dayChanged=!today.equals(lastDay);lastDay=today;
         if(dayChanged)week=Math.max(1,Math.min(CoursePickers.LAST_WEEK,currentWeek()));
-        if(root==null)return;
         io.qzxy.lite.core.RefreshDecision.Level level=refreshDecision.forTick(today,nav.tab());
+        if(root==null){
+            if(level!=io.qzxy.lite.core.RefreshDecision.Level.NONE)refreshCompose();
+            return;
+        }
         if(level==io.qzxy.lite.core.RefreshDecision.Level.TODAY_DYNAMIC){
             // Normally an in-place label update suffices. If the course set changed underneath us
             // without a render (e.g. a widget edit), the cached row handles no longer match — fall
@@ -456,6 +459,7 @@ public final class TimetableActivity extends Page implements App.Themed {
             nav = new MainNavigator(saved.getInt("tab"), saved.getInt("campusView"));
             pendingNote = saved.getString("pendingNote");
         }
+        showCompose(saved);
         render();
         // A fresh process shows the notice; a restored one does not pop it again mid-session.
         if (saved == null) {
@@ -491,7 +495,7 @@ public final class TimetableActivity extends Page implements App.Themed {
     static Date parseMonday(String value) throws Exception {
         return dateFormat().parse(io.qzxy.lite.core.TermDate.normalize(value));
     }
-    private int currentWeek() {
+    int currentWeek() {
         if (monday.isEmpty()) return 0;
         try {
             // Compare local calendar dates at UTC midnight, unaffected by daylight-saving shifts.
@@ -500,7 +504,7 @@ public final class TimetableActivity extends Page implements App.Themed {
             return (int) Math.floorDiv(days, 7L) + 1;
         } catch (Exception invalid) { return 0; }
     }
-    private String dayDate(int day) {
+    String dayDate(int day) {
         if (monday.isEmpty()) return "";
         try {
             Date date = new Date(parseMonday(monday).getTime() + ((week - 1L) * 7L + day) * 86400000L);
@@ -527,8 +531,8 @@ public final class TimetableActivity extends Page implements App.Themed {
         return CourseWeeks.includes(course, targetWeek);
     }
     /** Today as a column index: Monday 0 … Sunday 6. */
-    private static int todayIndex() { return (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7; }
-    private static String todayIso() { return new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date()); }
+    static int todayIndex() { return (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7; }
+    static String todayIso() { return new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date()); }
 
     private void notice(String message){Theme.dialog(this).setMessage(message).setPositiveButton("知道了",null).show();}
     private void document(String action,String type,int code){
@@ -582,7 +586,7 @@ public final class TimetableActivity extends Page implements App.Themed {
      * a rename target, which made the obvious gesture (tap the table you want) do something else.
      * Renaming is now a labelled button beside 删除, next to the row it belongs to.
      */
-    private void chooseTable() {
+    void chooseTable() {
         List<TimetableIndex.Table> tables = TimetableStore.tables(this);
         String current = TimetableStore.currentId(this);
         final AlertDialog[] holder = new AlertDialog[1];
@@ -729,7 +733,7 @@ public final class TimetableActivity extends Page implements App.Themed {
             }).show();
     }
 
-    private void manage() {
+    void manage() {
         if(unreadable || importing)return;
         Theme.dialog(this).setTitle(TimetableStore.currentName(this)).setItems(new String[]{"从教务系统导入课表", "开学日期", "添加课程", "全部课程（"+courses.size()+"）", "自定义背景图片", "添加桌面课表组件", "导出备份", "恢复备份"}, (d,index)-> {
             if(index==0)startActivityForResult(new Intent(this,EduTimetableImportActivity.class),42);
@@ -741,7 +745,7 @@ public final class TimetableActivity extends Page implements App.Themed {
      * Button-driven week change. The board slides out the same way a swipe does, then the new week
      * animates in from the opposite side, so buttons and gestures feel identical.
      */
-    private void shiftWeek(int delta) {
+    void shiftWeek(int delta) {
         int next=Math.max(1,Math.min(CoursePickers.LAST_WEEK,week+delta));if(next==week)return;
         if(pager==null){applyWeek(delta);return;}
         pager.animateOutThen(delta,()->applyWeek(delta));
@@ -752,9 +756,9 @@ public final class TimetableActivity extends Page implements App.Themed {
         int scroll=pager==null?0:pager.verticalPosition();
         week=next;render();
         if(pager!=null)pager.restoreVerticalPosition(scroll);
-        root.announceForAccessibility("第 "+week+" 周");
+        if(root!=null)root.announceForAccessibility("第 "+week+" 周");
     }
-    private void selectWeek() {
+    void selectWeek() {
         CoursePickers.selectWeek(this,week,selected->{
             int delta=selected-week;if(delta==0)return;
             // 相邻一周在 Pager 里就有现成的页，直接滑那一页，不重建整屏；跨多周才走 jumpWeek。
@@ -780,6 +784,7 @@ public final class TimetableActivity extends Page implements App.Themed {
         int next=Math.max(1,Math.min(CoursePickers.LAST_WEEK,week+delta));if(next==week)return;
         int scroll=pager==null?0:pager.verticalPosition();
         week=next;
+        if (root==null) { render(); return; }
         // Hand the reading position to renderContent's restore, which runs after the new board is
         // laid out; keeping it on the old pager would leave the new one at the top.
         tabScroll[nav.tab()]=scroll;
@@ -787,13 +792,13 @@ public final class TimetableActivity extends Page implements App.Themed {
         renderContent(true,delta>0?1:-1,true);      // 与 ‹ › 同一条滑页动效，落地帧即为本周
         root.announceForAccessibility("第 "+week+" 周");
     }
-    private void goCurrentWeek() {
+    void goCurrentWeek() {
         if(currentWeek()<1 || currentWeek()>CoursePickers.LAST_WEEK){semester();return;}
         int delta=currentWeek()-week;
         if(delta==0){android.widget.Toast.makeText(this,"已经是本周",android.widget.Toast.LENGTH_SHORT).show();return;}
         jumpWeek(delta);
     }
-    private void showCourses(List<JSONObject> group) {
+    void showCourses(List<JSONObject> group) {
         if(group.size()>1) {
             String[] names=new String[group.size()];for(int i=0;i<names.length;i++)names[i]=group.get(i).optString("name");
             Theme.dialog(this).setTitle("此时段有重叠课程").setItems(names,(d,n)->showCourses(java.util.Collections.singletonList(group.get(n)))).setNegativeButton("关闭",null).show();return;
@@ -1028,6 +1033,7 @@ public final class TimetableActivity extends Page implements App.Themed {
         // tab / campusView 刚变过，返回该不该缩卡片也跟着变；refreshBackMode 内部有记忆，
         // 方式没变时什么也不做。
         refreshBackMode();
+        if (refreshCompose()) return;
         ensureShell();
         // 重建的是「同一页」时（旋转、分屏、换主题、数据刷新、返回手势后回来），读者还停在原来
         // 的位置：先按当前页记下来，renderContent 会照这个值恢复，不会跳回上次切 Tab 的位置
@@ -1043,12 +1049,56 @@ public final class TimetableActivity extends Page implements App.Themed {
     }
 
     /** The only user-driven tab switch path. Header, content and capsule update in a fixed order. */
+    int selectedTab() { return nav.tab(); }
+    int selectedWeek() { return week; }
+    boolean inCampusDetail() { return nav.campusView()==1; }
+    void leaveCampusDetail() { nav.openCampusList(); render(); }
+    boolean scheduleUnreadable() { return unreadable; }
+    boolean hasCourses() { return !courses.isEmpty(); }
+    boolean hasTermStart() { return !monday.isEmpty(); }
+    boolean isImporting() { return importing; }
+    android.graphics.Bitmap scheduleBackground() { return backgroundImage; }
+    Map<String,Integer> courseColors() { return WeekBoard.autoColorsFor(courses); }
+    void openTab(int tab) { selectTab(tab); }
+
+    List<JSONObject> coursesForWeek(int targetWeek) {
+        List<JSONObject> visible=new ArrayList<>();
+        if(!unreadable)for(JSONObject course:courses)if(appears(course,targetWeek))visible.add(course);
+        return visible;
+    }
+
+    List<JSONObject> todayCourses() {
+        int day=todayIndex();
+        List<JSONObject> result=coursesForWeek(currentWeek());
+        result.removeIf(course->course.optInt("day")!=day);
+        result.sort((a,b)->Integer.compare(a.optInt("first"),b.optInt("first")));
+        return result;
+    }
+
+    void showCurrentSchedule() {
+        week=Math.max(1,Math.min(CoursePickers.LAST_WEEK,currentWeek()));
+        selectTab(1);
+    }
+
+    static final class MainEntry {
+        final String icon, title, subtitle;
+        final Runnable action;
+        MainEntry(String icon,String title,String subtitle,Runnable action) {
+            this.icon=icon;this.title=title;this.subtitle=subtitle;this.action=action;
+        }
+    }
+
+    List<MainEntry> lifeEntries() { return new HomeScreen(this).lifeEntries(); }
+    List<MainEntry> academicEntries() { return new HomeScreen(this).academicEntries(); }
+    List<MainEntry> campusEntries() { return new CampusScreen(this).entries(); }
+
     private void selectTab(int target) {
         if (target == nav.tab()) return;
         int from = nav.tab();
         tabScroll[from] = captureScroll();          // save the page we are leaving
         nav.selectTab(target);
         refreshBackMode();
+        if (refreshCompose()) return;
         renderHeader();
         int direction = target > from ? 1 : -1;
         renderContent(true, direction);
@@ -1168,7 +1218,7 @@ public final class TimetableActivity extends Page implements App.Themed {
      * @param defaultDay     weekday to pre-select for a new course, or -1 to keep the old default
      * @param defaultSection starting section to pre-fill for a new course, or -1
      */
-    private void edit(JSONObject original, int defaultDay, int defaultSection) {
+    void edit(JSONObject original, int defaultDay, int defaultSection) {
         LinearLayout form = column(); form.setPadding(dp(20), dp(8), dp(20), dp(8));
         JSONObject old = original == null ? new JSONObject() : original;
         int dayDefault = defaultDay >= 0 ? defaultDay : 0;
@@ -1244,7 +1294,7 @@ public final class TimetableActivity extends Page implements App.Themed {
         }
         dialog.show();
     }
-    private void semester() {
+    void semester() {
         LinearLayout form = column(); form.setPadding(dp(20), dp(8), dp(20), dp(8));
         EditText date = input(form, "第一周的周一（例如 2026-08-31）", monday, false);
         TextView error = text("", 14); form.addView(error);
@@ -1270,22 +1320,23 @@ public final class TimetableActivity extends Page implements App.Themed {
         void build() {
             ScrollView scroll=new ScrollView(a);LinearLayout content=a.column();scroll.addView(content);a.root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
             LinearLayout card=a.whiteCard();
-            entry(card,"scan","趣智校园","浴室、吹风机",()->a.startActivity(new Intent(a,AccountInfoActivity.class)),true);
-            entry(card,"water","慧生活798","饮水",()->a.startActivity(new Intent(a,AccountInfoActivity.class).putExtra("life798",true)),true);
-            // 教务系统指向本应用自己的教务页（自动登录 + 网页登录两条路都在里面），不是学校的空白登录表单：
-            // 没存账号时那一页会直接把教务账号页拉起来，等于先看到登录，再看到系统。
-            entry(card,"cap","教务系统","成绩、空教室与自动登录",()->a.startActivity(new Intent(a,EduPortalActivity.class)),true);
-            // 数据与隐私 已移到「更多」：它讲的是这个应用本身存了什么，不是一项校园服务。
-            // Feedback sits above the update check: both are about the app itself rather than about an
-            // account, and a reader who came here to complain should not have to scroll past 检查更新.
-            entry(card,"mail","意见反馈","邮箱与 QQ 群",()->a.startActivity(new Intent(a,FeedbackActivity.class)),true);
-            // The start-up check is silent by design, so the manual one sits in the list next to the
-            // other things that answer a question about the app itself, rather than on a footer line.
-            // 外观与主题 和 意见反馈、检查更新 同类：它讲的是这个应用该长什么样，不是一项校园服务。
-            entry(card,"theme","外观与主题","深色模式、主题色与课表配色",()->a.startActivity(new Intent(a,AppearanceActivity.class)),true);
-            entry(card,"refresh","检查更新","当前 "+AppUi.version(a)+"，点按查询新版本",()->UpdateCheck.checkManually(a),true);
-            entry(card,"more","更多","数据与隐私、源码与许可证",()->a.startActivity(new Intent(a,MoreActivity.class)),false);
+            List<MainEntry> entries=entries();
+            for(int i=0;i<entries.size();i++){
+                MainEntry item=entries.get(i);
+                entry(card,item.icon,item.title,item.subtitle,item.action,i<entries.size()-1);
+            }
             a.gap(card,10);card.addView(a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端"));content.addView(card);
+        }
+
+        List<MainEntry> entries() {
+            return java.util.Arrays.asList(
+                new MainEntry("scan","趣智校园","浴室、吹风机",()->a.startActivity(new Intent(a,AccountInfoActivity.class))),
+                new MainEntry("water","慧生活798","饮水",()->a.startActivity(new Intent(a,AccountInfoActivity.class).putExtra("life798",true))),
+                new MainEntry("cap","教务系统","成绩、空教室与自动登录",()->a.startActivity(new Intent(a,EduPortalActivity.class))),
+                new MainEntry("mail","意见反馈","邮箱与 QQ 群",()->a.startActivity(new Intent(a,FeedbackActivity.class))),
+                new MainEntry("theme","外观与主题","深色模式、主题色与课表配色",()->a.startActivity(new Intent(a,AppearanceActivity.class))),
+                new MainEntry("refresh","检查更新","当前 "+AppUi.version(a)+"，点按查询新版本",()->UpdateCheck.checkManually(a)),
+                new MainEntry("more","更多","数据与隐私、源码与许可证",()->a.startActivity(new Intent(a,MoreActivity.class))));
         }
 
         private void entry(LinearLayout parent,String icon,String title,String subtitle,Runnable action,boolean divider) {
@@ -1328,7 +1379,7 @@ public final class TimetableActivity extends Page implements App.Themed {
             LinearLayout card=a.whiteCard();
             int todayWeek=a.currentWeek();
             // 先定周次，再走统一的 selectTab 流程（含胶囊动画与滚动恢复），不再自己 nav+render。
-            a.cardHeader(card,"今天的课","查看课表",()->{a.week=Math.max(1,Math.min(CoursePickers.LAST_WEEK,a.currentWeek()));a.selectTab(1);});a.gap(card,10);
+            a.cardHeader(card,"今天的课","查看课表",a::showCurrentSchedule);a.gap(card,10);
             if(a.unreadable) {
                 card.addView(a.body("本机课表无法完整读取，已保留原数据。"));
             } else if(a.monday.isEmpty()) {
@@ -1382,29 +1433,41 @@ public final class TimetableActivity extends Page implements App.Themed {
 
         private void shortcutsCard(LinearLayout parent) {
             LinearLayout card=a.whiteCard();a.cardHeader(card,"校园生活",null,null);a.gap(card,8);
-            LinearLayout row=new LinearLayout(a);
-            row.addView(shortcutTile("water","慧生活","用水",a::openLife798),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(shortcutTile("scan","趣智校园","扫码",()->a.startActivity(new Intent(a,ScanActivity.class))),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(shortcutTile("pay","易校园","付款码",a::openCampusPayCode),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(shortcutTile("parcel","身份码","淘宝·菜鸟驿站",a::openPickupCode),new LinearLayout.LayoutParams(0,-2,1));
-            card.addView(row);parent.addView(card,new LinearLayout.LayoutParams(-1,-2));
+            shortcutRow(card,lifeEntries());
+            parent.addView(card,new LinearLayout.LayoutParams(-1,-2));
         }
         private void academicCard(LinearLayout parent) {
             LinearLayout card=a.whiteCard();a.cardHeader(card,"教务",null,null);a.gap(card,8);
-            // 第一行是四件「查询」：成绩、空教室、学业情况、学生评价；第二行才是入口与官网。
-            // 四格一行与「校园生活」卡同宽，手机上不必挤成两行小字。
-            LinearLayout row=new LinearLayout(a);
-            row.addView(shortcutTile("score","成绩","查询",()->openEdu("grades")),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(shortcutTile("room","空教室","查询",()->openEdu("rooms")),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(shortcutTile("check","学业情况","学分·绩点",()->openAcademicStatus()),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(shortcutTile("eval","学生评价","评教·状态",()->openEvaluation()),new LinearLayout.LayoutParams(0,-2,1));
-            card.addView(row);
-            LinearLayout sites=new LinearLayout(a);
-            sites.addView(shortcutTile("cap","教务系统","自动登录",()->a.startActivity(new Intent(a,EduPortalActivity.class))),new LinearLayout.LayoutParams(0,-2,1));
-            sites.addView(shortcutTile("school","河工程官网","hebeu.edu.cn",()->openSchoolSite("河北工程大学官网","https://www.hebeu.edu.cn/")),new LinearLayout.LayoutParams(0,-2,1));
-            sites.addView(shortcutTile("globe","科信官网","kexin.hebeu.edu.cn",()->openSchoolSite("科信学院官网","https://kexin.hebeu.edu.cn/")),new LinearLayout.LayoutParams(0,-2,1));
-            card.addView(sites);parent.addView(card,new LinearLayout.LayoutParams(-1,-2));
+            List<MainEntry> entries=academicEntries();
+            shortcutRow(card,entries.subList(0,4));
+            shortcutRow(card,entries.subList(4,entries.size()));
+            parent.addView(card,new LinearLayout.LayoutParams(-1,-2));
         }
+        private void shortcutRow(LinearLayout card,List<MainEntry> entries) {
+            LinearLayout row=new LinearLayout(a);
+            for(MainEntry item:entries)row.addView(shortcutTile(item.icon,item.title,item.subtitle,item.action),new LinearLayout.LayoutParams(0,-2,1));
+            card.addView(row);
+        }
+
+        List<MainEntry> lifeEntries() {
+            return java.util.Arrays.asList(
+                new MainEntry("water","慧生活","用水",a::openLife798),
+                new MainEntry("scan","趣智校园","扫码",()->a.startActivity(new Intent(a,ScanActivity.class))),
+                new MainEntry("pay","易校园","付款码",a::openCampusPayCode),
+                new MainEntry("parcel","身份码","淘宝·菜鸟驿站",a::openPickupCode));
+        }
+
+        List<MainEntry> academicEntries() {
+            return java.util.Arrays.asList(
+                new MainEntry("score","成绩","查询",()->openEdu("grades")),
+                new MainEntry("room","空教室","查询",()->openEdu("rooms")),
+                new MainEntry("check","学业情况","学分·绩点",()->openAcademicStatus()),
+                new MainEntry("eval","学生评价","评教·状态",()->openEvaluation()),
+                new MainEntry("cap","教务系统","自动登录",()->a.startActivity(new Intent(a,EduPortalActivity.class))),
+                new MainEntry("school","河工程官网","hebeu.edu.cn",()->openSchoolSite("河北工程大学官网","https://www.hebeu.edu.cn/")),
+                new MainEntry("globe","科信官网","kexin.hebeu.edu.cn",()->openSchoolSite("科信学院官网","https://kexin.hebeu.edu.cn/")));
+        }
+
         private void openEdu(String mode){
             try{a.startActivity(new Intent(a,AcademicActivity.class).putExtra("mode",mode));}
             catch(RuntimeException unavailable){a.notice("无法打开教务页面。");}

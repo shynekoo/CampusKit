@@ -41,13 +41,13 @@ import io.qzxy.lite.core.DiagEvent;
  * <p>为什么让用户选模块：一份没有方向的日志很难读。选定「课表」之后，报告里的记录只留这一个
  * 模块，看的人不必先猜哪几行有关。</p>
  */
-public final class DiagReportActivity extends Page {
+public final class DiagReportActivity extends K4Page {
     private static final int EXPORT_REQUEST = 72;
     /** 报告里最多带这么多条：再多也不会有助于定位，只会让文件难读。 */
-    private static final int MAX_RECORDS = 200;
-    private static final int MAX_DESCRIPTION = 1500;
+    static final int MAX_RECORDS = 200;
+    static final int MAX_DESCRIPTION = 1500;
 
-    private static final String[][] MODULES = {
+    static final String[][] MODULES = {
         {"", "全部模块"},
         {"TIMETABLE", "课表"},
         {"EDU", "登录"},
@@ -58,7 +58,7 @@ public final class DiagReportActivity extends Page {
         {"UI", "界面"},
     };
 
-    private String module = "";
+    String module = "";
     private LinearLayout moduleRow;
     private EditText description;
 
@@ -75,6 +75,9 @@ public final class DiagReportActivity extends Page {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         Diag.install(this);
+
+        if (saved != null) module = saved.getString("diag.report.module", "");
+        if (showCompose(saved)) return;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -220,7 +223,7 @@ public final class DiagReportActivity extends Page {
             .append("设备 ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
             .append("故障模块 ").append(module.isEmpty() ? "未指定" : DiagCatalog.module(module)).append('\n');
 
-        String words = description.getText() == null ? "" : description.getText().toString().trim();
+        String words = description == null ? draftDescription.trim() : description.getText().toString().trim();
         out.append('\n').append("问题描述").append('\n')
             .append(words.isEmpty() ? "（未填写）" : clip(words)).append('\n');
 
@@ -248,6 +251,17 @@ public final class DiagReportActivity extends Page {
         return out.toString();
     }
 
+    String draftDescription = "";
+
+    void selectModule(String code) { module = code; refreshCompose(); }
+    void changeDescription(String value) { draftDescription = value; refreshCompose(); }
+    void copyReport() { copy(report()); }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("diag.report.module", module);
+    }
+
     private String clip(String text) {
         String clean = text.replaceAll("[\\p{Cntrl}&&[^\\n]]", " ");
         if (clean.length() <= MAX_DESCRIPTION) return clean;
@@ -264,7 +278,7 @@ public final class DiagReportActivity extends Page {
         }
     }
 
-    private void export() {
+    void export() {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);

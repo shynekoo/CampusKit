@@ -68,7 +68,7 @@ final class WeekBoard extends android.view.ViewGroup {
      */
     private int viewportHeight;
     void setViewportHeight(int px) { viewportHeight = Math.max(0, px); }
-    private static final class Block { int day,first,last; LinearLayout view; TextView title,room; String roomText=""; List<JSONObject> courses=new ArrayList<>(); }
+    static final class Block { int day,first,last; LinearLayout view; TextView title,room; String roomText=""; List<JSONObject> courses=new ArrayList<>(); }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
 
     /** Palette index (0-based) for one course: explicit choice first, otherwise the name colour. */
@@ -104,15 +104,7 @@ final class WeekBoard extends android.view.ViewGroup {
         tapSlop=ViewConfiguration.get(context).getScaledTouchSlop();
         int max=10;
         for(JSONObject c:courses)max=Math.max(max,c.optInt("last"));sections=max;
-        for(int day=0;day<7;day++) {
-            List<JSONObject> daily=new ArrayList<>();for(JSONObject c:courses)if(c.optInt("day")==day)daily.add(c);
-            daily.sort((a,b)->Integer.compare(a.optInt("first"),b.optInt("first")));
-            Block group=null;
-            for(JSONObject c:daily) {
-                if(group==null || c.optInt("first")>group.last) { group=new Block();group.day=day;group.first=c.optInt("first");group.last=c.optInt("last");blocks.add(group); }
-                group.last=Math.max(group.last,c.optInt("last"));group.courses.add(c);
-            }
-        }
+        blocks.addAll(groupCourses(courses));
         for(Block block:blocks) {
             JSONObject c=block.courses.get(0);int color=colorIndex(c);
             LinearLayout view=new LinearLayout(context);view.setOrientation(LinearLayout.VERTICAL);block.view=view;
@@ -135,6 +127,28 @@ final class WeekBoard extends android.view.ViewGroup {
             view.setContentDescription(description+"，点击查看详情");view.setOnClickListener(v->listener.open(block.courses));view.setFocusable(true);addView(view);
         }
     }
+    /** The two timetable renderers use the same overlap groups and editing targets. */
+    static List<Block> groupCourses(List<JSONObject> courses) {
+        List<Block> result=new ArrayList<>();
+        for(int day=0;day<7;day++) {
+            List<JSONObject> daily=new ArrayList<>();
+            for(JSONObject c:courses)if(c.optInt("day")==day)daily.add(c);
+            daily.sort((a,b)->Integer.compare(a.optInt("first"),b.optInt("first")));
+            Block group=null;
+            for(JSONObject c:daily) {
+                if(group==null || c.optInt("first")>group.last) {
+                    group=new Block();
+                    group.day=day;
+                    group.first=c.optInt("first");
+                    result.add(group);
+                }
+                group.last=Math.max(group.last,c.optInt("last"));
+                group.courses.add(c);
+            }
+        }
+        return result;
+    }
+
     /**
      * Sizes one week's cells to the width they actually got.
      *

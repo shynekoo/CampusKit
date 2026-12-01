@@ -46,16 +46,16 @@ import io.qzxy.lite.core.DiagEvent;
  * <p>出口只有两个：复制到剪贴板、导出成 UTF-8 文本。导出走系统的「新建文件」，不申请存储权限。
  * 两条路走出去的都是脱敏后的内容——脱敏发生在写入磁盘的那一步，页面和文件读的是同一份。</p>
  */
-public final class DiagActivity extends Page {
+public final class DiagActivity extends K4Page {
     /** 一页 40 条：四十行足够看清一次故障的前因后果，也不会一次建出上百个 View。 */
     private static final int PAGE = 40;
     private static final int EXPORT_REQUEST = 71;
 
     /** 0 = 全部；其余按「至少这个等级」筛选。 */
-    private int levelFilter = 0;
+    int levelFilter = 0;
     /** null = 全部模块。 */
-    private String moduleFilter = null;
-    private int shown = PAGE;
+    String moduleFilter = null;
+    int shown = PAGE;
 
     private LinearLayout levelRow;
     private LinearLayout moduleRow;
@@ -66,7 +66,7 @@ public final class DiagActivity extends Page {
     private Switch toggle;
     private TextView count;
 
-    private List<Diag.Entry> filtered = new ArrayList<>();
+    List<Diag.Entry> filtered = new ArrayList<>();
 
     private int dp(int n) { return AppUi.dp(this, n); }
 
@@ -91,6 +91,13 @@ public final class DiagActivity extends Page {
         super.onCreate(saved);
         // 页面打开时才初始化：日志目录不该因为一次启动就建出来，更不该在用户没看过日志页时写入。
         Diag.install(this);
+
+        if (saved != null) {
+            levelFilter = saved.getInt("diag.level");
+            moduleFilter = saved.getString("diag.module");
+            shown = Math.max(PAGE, saved.getInt("diag.shown", PAGE));
+        }
+        if (showCompose(saved)) { refresh(); return; }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -172,10 +179,7 @@ public final class DiagActivity extends Page {
         toggle.setChecked(Diag.enabled());
         toggle.setContentDescription("诊断记录开关");
         toggle.setOnCheckedChangeListener((button, checked) -> {
-            Diag.setEnabled(checked);
-            shown = PAGE;
-            refresh();
-            toast(checked ? "已开启记录，复现一次问题后再回来" : "已暂停记录");
+            changeRecording(checked);
         });
         row.addView(toggle);
         card.addView(row);
@@ -259,12 +263,7 @@ public final class DiagActivity extends Page {
     }
 
     private void refresh() {
-        rebuildChips();
         boolean running = Diag.enabled();
-        toggle.setChecked(running);
-        status.setText("记录状态：" + (running ? "正在记录" : "已暂停"));
-        size.setText("日志大小：" + kilobytes(Diag.bytes()));
-
         List<Diag.Entry> all = Diag.records(0);
         filtered = new ArrayList<>();
         for (Diag.Entry entry : all) {
@@ -272,6 +271,13 @@ public final class DiagActivity extends Page {
             if (moduleFilter != null && !moduleFilter.equals(entry.event.module)) continue;
             filtered.add(entry);
         }
+
+        totalRecords = all.size();
+        if (refreshCompose()) return;
+        rebuildChips();
+        toggle.setChecked(running);
+        status.setText("记录状态：" + (running ? "正在记录" : "已暂停"));
+        size.setText("日志大小：" + kilobytes(Diag.bytes()));
 
         sheet.removeAllViews();
         if (filtered.isEmpty()) {
@@ -402,7 +408,7 @@ public final class DiagActivity extends Page {
     }
 
     /** 把阶段翻成人话：登录、请求、解析、写入，哪一段断了就看这一段。 */
-    private String stageOf(DiagEvent event) {
+    String stageOf(DiagEvent event) {
         String stage = event.field("stage");
         if ("account".equals(stage)) return "账号读取阶段";
         if ("signin".equals(stage) || "page".equals(stage) || "key".equals(stage) || "post".equals(stage))
@@ -477,7 +483,7 @@ public final class DiagActivity extends Page {
      * 复制。有筛选时给一次选择：只发当前筛出来的那几条，还是整份记录。
      * 排查时通常只发相关的几条；确认问题在别处时才需要全部。
      */
-    private void copyLogs() {
+    void copyLogs() {
         List<Diag.Entry> all = Diag.records(0);
         if (all.isEmpty()) { toast("还没有记录"); return; }
         if (levelFilter == 0 && moduleFilter == null) {
@@ -507,7 +513,7 @@ public final class DiagActivity extends Page {
     }
 
     /** 用系统的「新建文件」，把文本写进去：不申请存储权限，也不指定自己的目录。 */
-    private void exportFile() {
+    void exportFile() {
         if (Diag.records(0).isEmpty()) { toast("还没有记录"); return; }
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -537,7 +543,7 @@ public final class DiagActivity extends Page {
         }
     }
 
-    private void confirmClear() {
+    void confirmClear() {
         Theme.dialog(this)
             .setTitle("清空日志")
             .setMessage("清掉之后，这次故障的线索就没了。复制或导出之后再清空比较稳妥。")
@@ -551,7 +557,32 @@ public final class DiagActivity extends Page {
             .show();
     }
 
-    private static String kilobytes(long bytes) {
+    int totalRecords;
+
+    void selectLevel(int level) { levelFilter = level; shown = PAGE; refresh(); }
+    void selectModule(String module) { moduleFilter = module; shown = PAGE; refresh(); }
+    void showEarlier() { shown += PAGE; refresh(); }
+    void openReport() { startActivity(new Intent(this, DiagReportActivity.class)); }
+
+    void changeRecording(boolean checked) {
+        Diag.setEnabled(checked);
+        shown = PAGE;
+        refresh();
+        toast(checked ? "已开启记录，复现一次问题后再回来" : "已暂停记录");
+    }
+
+    void copyEntry(Diag.Entry entry) {
+        copy("一条记录", entry.event.line + (entry.detail().isEmpty() ? "" : "\n" + entry.detail()));
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("diag.level", levelFilter);
+        state.putString("diag.module", moduleFilter);
+        state.putInt("diag.shown", shown);
+    }
+
+    static String kilobytes(long bytes) {
         if (bytes < 1024) return bytes + " B";
         return (bytes / 1024) + " KB";
     }

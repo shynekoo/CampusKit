@@ -21,8 +21,11 @@ import android.widget.TextView;
  * {@link AccountVault} / {@link LifeSessionVault} / {@link EduVault} 在 worker 线程完成，
  * 这部分逻辑未随文案改动。</p>
  */
-public final class PrivacyActivity extends Page {
+public final class PrivacyActivity extends SettingsPage {
     private static final int DANGER = 0xffb42318;
+    static final String CLEARING_EXPLANATION =
+        "清除登录状态只删趣智校园、慧生活798、教务系统三份会话，课表保留；"
+        + "清除全部会把课表、背景和组件设置一并删除，无法恢复，但课表之后可以从教务系统重新导入。";
     /**
      * Everything the app writes as settings; cleared only by the "all" action.
      * pickup-widget no longer has a writer (the Cainiao widget host was removed), but installs from
@@ -36,6 +39,22 @@ public final class PrivacyActivity extends Page {
     };
 
     private TextView status;
+    private boolean clearing;
+    private String clearingStatus = "";
+
+    boolean isClearing() { return clearing; }
+    String clearingStatus() { return clearingStatus; }
+
+    private void updateClearing(boolean busy, String message) {
+        clearing = busy;
+        clearingStatus = message;
+        if (status != null) {
+            status.setText(message);
+            clearSessions.setEnabled(!busy);
+            clearAll.setEnabled(!busy);
+        }
+        refreshCompose();
+    }
     private Button clearSessions, clearAll;
 
     private int dp(int n) { return AppUi.dp(this, n); }
@@ -79,9 +98,7 @@ public final class PrivacyActivity extends Page {
         title.setPadding(0, 0, 0, dp(2));
         clearing.addView(title);
 
-        TextView explain = text("清除登录状态只删趣智校园、慧生活798、教务系统三份会话，课表保留；"
-            + "清除全部会把课表、背景和组件设置一并删除，无法恢复，但课表之后可以从教务系统重新导入。",
-            13, AppUi.MUTED);
+        TextView explain = text(CLEARING_EXPLANATION, 13, AppUi.MUTED);
         explain.setPadding(0, 0, 0, 0);
         clearing.addView(explain);
 
@@ -118,6 +135,7 @@ public final class PrivacyActivity extends Page {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (showCompose(saved)) return;
         LegalView.Screen screen = LegalView.screen(this, "数据与隐私",
             "本机存了什么、发到哪里、怎么删");
         LinearLayout content = screen.content;
@@ -133,7 +151,8 @@ public final class PrivacyActivity extends Page {
         screen.root.requestApplyInsets();
     }
 
-    private void confirm(final boolean everything) {
+    void confirm(final boolean everything) {
+        if (clearing) return;
         Theme.dialog(this)
             .setTitle(everything ? "清除全部本机数据？" : "清除登录状态？")
             .setMessage(everything
@@ -145,10 +164,8 @@ public final class PrivacyActivity extends Page {
     }
 
     private void wipe(final boolean everything) {
-        if (status == null) return;
-        status.setText("正在清除…");
-        clearSessions.setEnabled(false);
-        clearAll.setEnabled(false);
+        if (clearing) return;
+        updateClearing(true, "正在清除…");
         final Context context = getApplicationContext();
         new Thread(() -> {
             StringBuilder failed = new StringBuilder();
@@ -169,17 +186,15 @@ public final class PrivacyActivity extends Page {
             }
             final String problem = failed.toString();
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                clearSessions.setEnabled(true);
-                clearAll.setEnabled(true);
                 // WebView cookies would be copied back into EduClient on the next visit.
                 CookieManager.getInstance().removeAllCookies(ok -> CookieManager.getInstance().flush());
                 WebStorage.getInstance().deleteAllData();
+                if (isFinishing() || isDestroyed()) return;
                 if (!problem.isEmpty()) {
-                    status.setText("以下内容没能清除：" + problem + "。请重试，或卸载应用后重装。");
+                    updateClearing(false, "以下内容没能清除：" + problem + "。请重试，或卸载应用后重装。");
                     return;
                 }
-                status.setText(everything ? "已清除全部本机数据。" : "已清除。三个账号下次使用都需要重新登录。");
+                updateClearing(false, everything ? "已清除全部本机数据。" : "已清除。三个账号下次使用都需要重新登录。");
                 // Screens behind this one cached their signed-in state; rebuild the home screen so
                 // both the login state and (for the full wipe) the timetable are re-read.
                 Intent home = new Intent(this, TimetableActivity.class);

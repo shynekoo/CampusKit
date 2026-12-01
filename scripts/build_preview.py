@@ -100,6 +100,7 @@ def write_build_flags(field_water, device_tests, diagnostics):
         "    static final boolean DIAGNOSTICS = " + ("true" if diagnostics else "false") + ";\n"
         "    static ChangelogActivity.Renderer changelogRenderer(ChangelogActivity page,\n"
         "            android.os.Bundle saved, String installed, int code) { return null; }\n"
+        "    static SettingsPage.Renderer settingsRenderer(SettingsPage page, android.os.Bundle saved) { return null; }\n"
         "    private BuildFlags() { }\n"
         "}\n", encoding="utf-8")
     return source

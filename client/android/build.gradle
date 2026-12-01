@@ -56,6 +56,12 @@ android {
         targetSdk 36
         buildConfigField 'boolean', 'COMPOSE_CHANGELOG',
                 providers.gradleProperty('legacyChangelog').map { (!it.toBoolean()).toString() }.orElse('true').get()
+        buildConfigField 'boolean', 'COMPOSE_MAIN',
+                providers.gradleProperty('legacyMain').map { (!it.toBoolean()).toString() }.orElse('true').get()
+        buildConfigField 'boolean', 'COMPOSE_K4',
+                providers.gradleProperty('legacyK4').map { (!it.toBoolean()).toString() }.orElse('true').get()
+        buildConfigField 'boolean', 'COMPOSE_SETTINGS',
+                providers.gradleProperty('legacySettings').map { (!it.toBoolean()).toString() }.orElse('true').get()
         buildConfigField 'boolean', 'DEVICE_TESTS', 'false'
         buildConfigField 'boolean', 'DIAGNOSTICS', 'false'
     }

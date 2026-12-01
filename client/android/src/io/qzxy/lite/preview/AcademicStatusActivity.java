@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
  * separate query, which is exactly what its own page does when an arrow is expanded. Extraction is
  * unit-tested in the core module; this screen only lays the result out.</p>
  */
-public final class AcademicStatusActivity extends Page {
+public final class AcademicStatusActivity extends K4Page {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private DeviceScreen screen;
     private LinearLayout results;
@@ -42,10 +42,21 @@ public final class AcademicStatusActivity extends Page {
     private final Set<String> loading = new HashSet<>();
     private final android.os.Handler watchdog = new android.os.Handler(android.os.Looper.getMainLooper());
 
+    void setLoading(boolean value) {
+        if (screen != null) screen.loading(value);
+        publishLoading(value);
+    }
+
+    void setMessage(String value) {
+        if (status != null) status.setText(value);
+        publishMessage(value);
+    }
+
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (showCompose(saved)) { load(); return; }
         screen = new DeviceScreen(this, "学业情况");
         screen.icon("↻", "重新读取", this::reload);
 
@@ -53,7 +64,7 @@ public final class AcademicStatusActivity extends Page {
         status.setTextSize(12);
         status.setTextColor(AppUi.MUTED);
         status.setPadding(dp(2), 0, dp(2), dp(10));
-        status.setText("正在读取教务系统…");
+        setMessage("正在读取教务系统…");
         screen.root.addView(status);
 
         LinearBar loginBar = new LinearBar();
@@ -81,11 +92,13 @@ public final class AcademicStatusActivity extends Page {
         }
     }
 
-    private void reload() {
+    void reload() {
         if (busy) return;
         courses.clear();
         loading.clear();
-        results.removeAllViews();
+        composeReport = null;
+        courseErrors.clear();
+        if (results != null) results.removeAllViews();
         load();
     }
 
@@ -94,15 +107,15 @@ public final class AcademicStatusActivity extends Page {
         EduClient.capture();
         busy = true;
         needsLogin = false;
-        screen.loading(true);
-        status.setText("正在读取教务系统…");
+        setLoading(true);
+        setMessage("正在读取教务系统…");
         final int ticket = ++generation;
         watchdog.removeCallbacksAndMessages(null);
         watchdog.postDelayed(() -> {
             if (ticket != generation || !busy) return;
             busy = false;
-            screen.loading(false);
-            status.setText("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
+            setLoading(false);
+            setMessage("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
         }, 45000);
         worker.execute(() -> {
             try {
@@ -128,48 +141,50 @@ public final class AcademicStatusActivity extends Page {
     private void askLogin() {
         busy = false;
         needsLogin = true;
-        screen.loading(false);
-        status.setText("还没登录教务系统。把学号和密码存一次以后会自动登录；也可以点「网页登录」手动登一次。");
-        results.removeAllViews();
-        results.addView(hint("学业情况需要先登录教务系统。"));
+        setLoading(false);
+        setMessage("还没登录教务系统。把学号和密码存一次以后会自动登录；也可以点「网页登录」手动登一次。");
+        if (results != null) results.removeAllViews();
+        if (results != null) results.addView(hint("学业情况需要先登录教务系统。"));
     }
 
-    private void openAccount() {
+    void openAccount() {
         afterAccount = true;
         startActivity(new android.content.Intent(this, EduAccountActivity.class));
     }
 
-    private void openLogin() {
+    void openLogin() {
         afterAccount = true;
         startActivity(new android.content.Intent(this, EduLoginActivity.class));
     }
 
-    private void signOut() {
+    void signOut() {
         EduClient.signOutLater();
         courses.clear();
         loading.clear();
-        status.setText("已退出教务登录。下次读取会重新登录一次。");
+        setMessage("已退出教务登录。下次读取会重新登录一次。");
     }
 
     private void fail(String message) {
         busy = false;
-        screen.loading(false);
-        status.setText(message == null || message.isEmpty() ? "读取失败，请稍后重试。" : message);
-        results.removeAllViews();
-        results.addView(hint("可以点右上角「重新读取」再试一次。"));
+        setLoading(false);
+        setMessage(message == null || message.isEmpty() ? "读取失败，请稍后重试。" : message);
+        if (results != null) results.removeAllViews();
+        if (results != null) results.addView(hint("可以点右上角「重新读取」再试一次。"));
     }
 
     private void show(EduAcademic.Report report) {
         busy = false;
         needsLogin = false;
-        screen.loading(false);
-        results.removeAllViews();
+        setLoading(false);
+        if (results != null) results.removeAllViews();
         if (report.nodes.isEmpty() && report.gpa.isEmpty()) {
-            status.setText("学校这次没有返回学业情况数据。");
-            results.addView(hint("换用网页登录后再试，或到教务系统确认已开放该模块。"));
+            setMessage("学校这次没有返回学业情况数据。");
+            if (results != null) results.addView(hint("换用网页登录后再试，或到教务系统确认已开放该模块。"));
             return;
         }
-        status.setText("共 " + report.nodes.size() + " 个课程类别 · 点课组看具体课程");
+        setMessage("共 " + report.nodes.size() + " 个课程类别 · 点课组看具体课程");
+        composeReport = report;
+        if (refreshCompose()) return;
         headCard(report);
         tree(report.nodes);
     }
@@ -359,38 +374,57 @@ public final class AcademicStatusActivity extends Page {
             return;
         }
         if (loading.contains(node.id)) return;
-        loading.add(node.id);
         holder.removeAllViews();
         holder.addView(courseNote("正在读取课程…"));
         area.setVisibility(View.VISIBLE);
         arrow.setText("…");
+        fetchCourses(node, () -> {
+            if (area.getParent() == null) return;
+            List<EduAcademic.Course> list = courses.get(node.id);
+            if (list != null) fill(holder, list, node);
+            else {
+                holder.removeAllViews();
+                TextView retry = courseNote(courseErrors.get(node.id));
+                if (!expiredGroups.contains(node.id)) retry.setOnClickListener(v -> {
+                    area.setVisibility(View.GONE);
+                    arrow.setText("▸");
+                    toggle(node, area, holder, arrow);
+                });
+                holder.addView(retry);
+            }
+            arrow.setText("▾");
+        });
+    }
+
+    EduAcademic.Report composeReport;
+    final Map<String, String> courseErrors = new HashMap<>();
+    final Set<String> expiredGroups = new HashSet<>();
+
+    List<EduAcademic.Course> groupCourses(String id) { return courses.get(id); }
+    boolean groupLoading(String id) { return loading.contains(id); }
+    void fetchCourses(EduAcademic.Node node) { fetchCourses(node, this::refreshCompose); }
+
+    private void fetchCourses(EduAcademic.Node node, Runnable complete) {
+        if (courses.containsKey(node.id) || !loading.add(node.id)) return;
+        courseErrors.remove(node.id);
+        expiredGroups.remove(node.id);
+        refreshCompose();
         final int ticket = generation;
         worker.execute(() -> {
             try {
                 List<EduAcademic.Course> list = EduClient.academicCourses(node.id, node.planCourses);
                 post(ticket, () -> {
                     loading.remove(node.id);
-                    if (area.getParent() == null) return;
                     courses.put(node.id, list);
-                    fill(holder, list, node);
-                    arrow.setText("▾");
+                    complete.run();
                 });
             } catch (Exception failure) {
                 post(ticket, () -> {
                     loading.remove(node.id);
-                    if (area.getParent() == null) return;
-                    holder.removeAllViews();
                     boolean expired = failure instanceof EduClient.NotSignedIn;
-                    TextView retry = courseNote(expired
-                        ? "登录过期了，点右上角重新读取。"
-                        : "课程没读出来，点这里重试。");
-                    if (!expired) retry.setOnClickListener(v -> {
-                        area.setVisibility(View.GONE);
-                        arrow.setText("▸");
-                        toggle(node, area, holder, arrow);
-                    });
-                    holder.addView(retry);
-                    arrow.setText("▾");
+                    if (expired) expiredGroups.add(node.id);
+                    courseErrors.put(node.id, expired ? "登录过期了，点右上角重新读取。" : "课程没读出来，请重试。");
+                    complete.run();
                 });
             }
         });

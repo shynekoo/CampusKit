@@ -10,10 +10,11 @@ import android.os.Bundle;
  * <p>整篇是打包进 APK 的静态文字，不联网、不用 WebView，断网也能读完。入口有两处：
  * 「更多」页的独立条目，以及「数据与隐私」页末尾的卡片。</p>
  */
-public final class NoticeActivity extends Page {
+public final class NoticeActivity extends SettingsPage {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (showCompose(saved)) return;
         LegalView.Screen screen = LegalView.screen(this, "使用公告", "个人开发的第三方客户端");
         for (String[] section : LegalText.NOTICE) LegalView.section(this, screen.content, section);
         setContentView(screen.root);

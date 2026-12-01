@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -42,11 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -54,68 +51,25 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.ColorUtils
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
-/** Supplies Compose's owners without changing the legacy Page or taking over its back callback. */
 internal class ComposeChangelog(
     activity: ChangelogActivity,
     saved: Bundle?,
     installed: String,
     code: Int,
-) : ChangelogActivity.Renderer, SavedStateRegistryOwner {
-    private val registry = LifecycleRegistry(this)
-    private val state = SavedStateRegistryController.create(this)
-    private val view = ComposeView(activity)
-
-    override val lifecycle: Lifecycle get() = registry
-    override val savedStateRegistry: SavedStateRegistry get() = state.savedStateRegistry
-
-    init {
-        state.performAttach()
-        state.performRestore(saved?.getBundle(STATE_KEY))
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        if (Build.VERSION.SDK_INT >= 30) activity.window.setDecorFitsSystemWindows(false)
-        view.id = R.id.changelog_compose
-        // Page may insert a CardLayer between the ComposeView and the window recomposer.
-        activity.window.decorView.setViewTreeLifecycleOwner(this)
-        activity.window.decorView.setViewTreeSavedStateRegistryOwner(this)
-        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        val entries = AppChangelog.released()
-        val current = AppChangelog.current(installed)
-        view.setContent {
-            val width = LocalConfiguration.current.screenWidthDp
-            val density = LocalDensity.current
-            val side = remember(width, density) { with(density) { AppUi.side(activity, 14).toDp() } }
-            CampusTheme {
-                ChangelogScreen(installed, code, entries, current, activity::finish,
-                    Modifier.padding(horizontal = side))
-            }
+) : ChangelogActivity.Renderer by CampusComposeRenderer(
+    activity, saved, R.id.changelog_compose, "campuskit.changelog.compose", {
+        val width = LocalConfiguration.current.screenWidthDp
+        val density = LocalDensity.current
+        val side = remember(width, density) { with(density) { AppUi.side(activity, 14).toDp() } }
+        val entries = remember { AppChangelog.released() }
+        val current = remember(installed) { AppChangelog.current(installed) }
+        CampusTheme {
+            ChangelogScreen(installed, code, entries, current, activity::finish,
+                Modifier.padding(horizontal = side))
         }
     }
-
-    override fun view(): View = view
-    override fun start() = registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-    override fun resume() = registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-    override fun pause() = registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-    override fun stop() = registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-    override fun destroy() = registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-
-    override fun save(state: Bundle) {
-        val contents = Bundle()
-        this.state.performSave(contents)
-        state.putBundle(STATE_KEY, contents)
-    }
-
-    private companion object {
-        const val STATE_KEY = "campuskit.changelog.compose"
-    }
-}
+)
 
 @Composable
 private fun ChangelogScreen(

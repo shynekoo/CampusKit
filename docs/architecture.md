@@ -1,6 +1,6 @@
 # 架构总览
 
-> 业务和大部分界面使用 Java 与原生 Android View。更新日志在原有 Activity 内使用 Kotlin 与 Compose。默认用 Gradle 的 `:core` 与 `:app` 编译。Python 保留发布辅助、验证和旧构建回退入口。见 [构建与发布](build-and-release.md)。
+> 业务与平台入口使用 Java。主界面、更新日志、K2 设置页、教务原生展示、评价和诊断在原有 Activity 内使用 Kotlin 与 Compose。默认用 Gradle 的 `:core` 与 `:app` 编译。Python 保留发布辅助、验证和旧构建回退入口。见 [构建与发布](build-and-release.md)。
 
 ## 一句话
 
@@ -32,6 +32,9 @@
 - `client/core` 不 import Android 类，可单独在 JVM 上编译测试（`scripts/test_core.py`）。
 - `client/android` 持有 Activity、View、平台 API；需要把规则下沉时加入 `core` 并补断言，不在 Activity 里堆业务状态。
 - 更新日志的 Compose 内容位于 `client/android/src-kotlin`。原 `ChangelogActivity` 继续接收入口和返回事件，页面独立持有 Compose 的生命周期与保存状态，读取原 `AppChangelog`、`Theme` 和 `UiTokens`。
+- K2 的四个 Activity 通过 `SettingsPage` 接入共用的 Compose 生命周期宿主。渠道、预览更新、主题偏好、数据清除与确认由原 Java 入口处理。Compose 订阅界面刷新，首次启动仍调用原 `NoticeDialog`。
+- 主界面复用同一个 Compose 生命周期宿主。`TimetableActivity` 和 `MainNavigator` 持有周次、导航与返回状态，Compose 保存各 Tab 的滚动位置。课表详情、编辑、导入导出和备份通过原 Java 对话框执行，共用 `TimetableStore` 与桌面组件更新路径。
+- K4 的 Compose 页面通过 `K4Page` 读取加载、提示与业务结果。教务请求和评价写入由原 Activity 管理，保留会话、请求代次、确认和回读。诊断页面继续从 `Diag` 读取已脱敏记录，通过原确认与系统文件选择器执行清空、复制或导出。
 - 诊断日志另分三层：`core/DiagRedact`（字段白名单与脱敏）、`core/DiagEvent` / `DiagCatalog`（行格式与文案）、
   `android/Diag`（开关、崩溃兜底、写盘）与 `android/DiagFiles`（轮转）。规则在 core 里由 JVM 断言锁住，
   存储与页面在 android 里。详见 [`diagnostics.md`](diagnostics.md)。

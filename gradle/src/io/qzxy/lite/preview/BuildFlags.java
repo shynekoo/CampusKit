@@ -14,4 +14,14 @@ final class BuildFlags {
     }
 
     private BuildFlags() { }
+
+    static SettingsPage.Renderer settingsRenderer(SettingsPage page, android.os.Bundle saved) {
+        if (page instanceof K4Page) {
+            return BuildConfig.COMPOSE_K4 ? ComposeK4.create((K4Page) page, saved) : null;
+        }
+        if (page instanceof TimetableActivity) {
+            return BuildConfig.COMPOSE_MAIN ? ComposeMain.create((TimetableActivity) page, saved) : null;
+        }
+        return BuildConfig.COMPOSE_SETTINGS ? ComposeSettings.create(page, saved) : null;
+    }
 }

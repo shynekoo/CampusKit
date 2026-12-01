@@ -29,7 +29,8 @@
         android:icon="@mipmap/ic_app" android:roundIcon="@mipmap/ic_app" android:allowBackup="false" android:supportsRtl="true">
         <!-- Declared by the Alipay SDK's own manifest; optional, so devices without it still install. -->
         <uses-library android:name="org.apache.http.legacy" android:required="false" />
-        <activity android:name=".TimetableActivity" android:exported="true" android:configChanges="orientation|screenSize">
+        <activity android:name=".TimetableActivity" android:exported="true" android:configChanges="orientation|screenSize"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

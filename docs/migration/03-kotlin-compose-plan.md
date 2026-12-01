@@ -47,3 +47,26 @@
 - 依赖锁文件曾写入 Gradle 无法解析的 `kotlin-stdlib-common:2.3.10` 条目，干净检出会以「Dependency lock state out of date」失败。该条目已移除；四种形态重新构建通过（JVM 1509 项、诊断文件 6650 项、诊断隐私 692 项、UI 385 锚点、敏感信息守卫通过），`build_gradle.py --offline --channel beta` 输出 2.6.1-beta.4 / 1903，APK 体积与修正前一致。
 - CI 首次实跑暴露两处环境差异，均已修复：Ubuntu 24.04 不再把 `sdkmanager` 放入 PATH，改由 `scripts/bootstrap_android.py` 按主机平台从固定校验和清单下载 SDK；runner 预置的 `ANDROID_SDK_ROOT` 与工作流设置的 `ANDROID_HOME` 指向不同 SDK 会让 Gradle 直接失败，两个变量现统一指向 `tools/android-sdk`。另补齐 `kotlinx-coroutines` 1.8.0 的依赖校验和条目（与 Maven Central 原始文件逐字节核对后写入）。
 - Beta.4 已在干净检出上用发行密钥签名（13,643,508 B，`gate=passed`），上传闸门无上传演练放行。GitHub 已发布 `v2.6.1-beta.4`（APK + 清单 + 构建报告），`preview` 指针上移到 beta.4 且只保留一份清单；国内下载站同步为 beta.4，Gitee 仍为 beta.3。同时清理公开渠道：删除 2.6.0 之前的八条正式 Release 与 beta.2/beta.3 两条预览 Release，tag 与源码归档保留。
+
+## K2 实施记录
+
+- 更多、外观与主题、数据与隐私、使用公告采用统一的 Material 3 页面布局，沿用既有 Activity、主题色及系统栏设置。
+- 主题模式和主题色读取原 `Theme`，保存后刷新 Compose，原 `ColorDialog` 负责选色。课表专用设置继续使用原预览与控件。
+- 更新渠道、预览更新开关及两种清除操作走原 Java 入口和确认流程。隐私与公告继续读取 `LegalText`，首次启动使用原 `NoticeDialog`。
+- Windows 上 `./gradlew.bat --offline --dependency-verification strict :app:assembleCampusBeta` 通过。389 项静态 UI 契约、1509 项 JVM 断言和 APK 安全检查通过。实际主题切换、返回手势、首次启动公告和数据清除留待设备验收。
+
+## K3 实施记录
+
+- Gradle 默认启用 Compose 三 Tab、今日、账号和周课表。`MainNavigator` 继续决定选中项和返回顺序，Compose 分别保存各 Tab 的滚动位置并处理系统栏与键盘 Insets。
+- 今日复用 `RefreshDecision`、`ScheduleInfo`、课程配色和原校园入口。课表支持周次选择、滑动切周、重叠课程详情和指定节次添加，窄屏与大字体切换到按天显示的日程布局。
+- 课程编辑、课表管理、导入导出、备份及恢复继续使用原有对话框与 `TimetableStore`。桌面组件继续由课表偏好变更触发。可用 `-PlegacyMain=true` 一次回退主界面，Python 继续使用旧 View。
+- Windows 上 `./gradlew.bat --offline --dependency-verification strict :app:assembleCampusBeta` 通过。1509 项 JVM 断言、400 项静态 UI 契约、源码敏感信息扫描和 Beta APK 的 Manifest、DEX、assets、JNI 及安全检查通过。
+- 真机待验收项目包括快速切 Tab、返回手势、横竖屏与进程恢复、大字体与深色模式、滑动与点击冲突、编辑与备份回读和桌面组件刷新。
+
+## K4 实施记录
+
+- `AcademicActivity`、`AcademicStatusActivity`、`EduResultActivity` 默认用 Compose 展示成绩、空教室、学分树和学校网页提取结果。平时分沿用已读取的学校表格列，登录、网页、安全策略和数据查询保持原入口。
+- 评价列表继续读取学校分页，Compose 分批显示各状态。答题沿用 `EduEvaluationForm` 的题型和数据，确认与回读留在 Java。无明确结果的提交锁定当前表单，用户可返回刷新列表再检查。未暂存的答案只留在当前 Activity。评语按表单面板索引收集。
+- 诊断列表与故障报告使用 Compose，继续复用原有脱敏记录、日志轮转、清空确认、复制和系统文件选择器。Gradle 用 `-PlegacyK4=true` 可回退七个 Activity 的布局。
+- Windows 离线严格校验下，`:app:assembleCampusBeta` 在全新隔离输出目录通过。默认目录与隔离目录的增量构建遇到 Windows DEX 文件锁。最终构建通过 1509 项 JVM 断言、426 项静态 UI 契约、702 项诊断隐私守卫、6650 项日志文件断言、敏感信息扫描和 Beta APK 形态检查。
+- 真机 UNVERIFIED。待检查教务账号查询、实际平时分和空教室数据、学分树回读、评价分页与所有题型、暂存后重开、已评回看、提交状态核实、诊断复制导出及清空、主题与返回手势。本轮未执行真实评价提交。

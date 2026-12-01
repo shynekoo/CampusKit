@@ -29,7 +29,7 @@ import java.util.function.IntConsumer;
  * <p>分成两页不是分类癖：应用主题影响每一屏，课表外观只影响表格。把它们放在一起，改圆角的人
  * 要先在一屏里读完深色模式。</p>
  */
-public final class AppearanceActivity extends Page implements App.Themed {
+public final class AppearanceActivity extends SettingsPage implements App.Themed {
     private static final int TAB_APP = 0, TAB_SCHEDULE = 1;
     private int tab = TAB_APP;
     /** Live values while a slider is being dragged; the file only hears about it on release. */
@@ -43,7 +43,7 @@ public final class AppearanceActivity extends Page implements App.Themed {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         draftRadius = Theme.radius();
         draftOpacity = Theme.opacity();
-        render();
+        if (!showCompose(saved)) render();
     }
 
     @Override public void onThemeChanged() { render(); }
@@ -96,6 +96,7 @@ public final class AppearanceActivity extends Page implements App.Themed {
         // 窗口自己也要换色。这一页只重画内容，系统栏与窗口背景不会跟着重来——点「深色」以后
         // 内容下面那块仍然是上一套主题的浅色，看上去就像页面从半截开始漏了白。
         Theme.bars(this);
+        if (refreshCompose()) return;
         final int side = AppUi.side(this, 20);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -282,7 +283,24 @@ public final class AppearanceActivity extends Page implements App.Themed {
         return Theme.mix(color, AppUi.SURFACE, amount);
     }
 
-    private void pickAccent() {
+    void setAppMode(int mode) { Theme.setMode(this, mode); render(); }
+    void resetAppAccent() { Theme.setAccent(this, 0); render(); }
+    void setBackAnimation(boolean enabled) {
+        Theme.setSlide(this, enabled);
+        refreshBackMode();
+        render();
+    }
+
+    View scheduleSettings() {
+        draftRadius = Theme.radius();
+        draftOpacity = Theme.opacity();
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        scheduleLook(column);
+        return column;
+    }
+
+    void pickAccent() {
         ColorDialog.show(this, "选择颜色", Theme.accentChoice() == 0 ? Theme.BRAND : Theme.accentChoice(), color -> {
             Theme.setAccent(this, color); render();
         });

@@ -2,4 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <resources>
     <item name="changelog_compose" type="id" />
+    <item name="settings_compose" type="id" />
+    <item name="main_compose" type="id" />
+    <item name="k4_compose" type="id" />
 </resources>

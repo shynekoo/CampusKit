@@ -8,6 +8,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -26,23 +27,25 @@ private val campusTypography = Typography(
 private val campusShapes = Shapes(medium = RoundedCornerShape(UiTokens.CARD_RADIUS.dp))
 
 @Composable
-internal fun CampusTheme(content: @Composable () -> Unit) {
-    val base = if (Theme.dark()) darkColorScheme() else lightColorScheme()
-    val colors = base.copy(
-        primary = Color(AppUi.ACCENT),
-        onPrimary = Color(AppUi.ON_ACCENT),
-        primaryContainer = Color(AppUi.SOFT),
-        onPrimaryContainer = Color(AppUi.INK),
-        background = Color(AppUi.BG),
-        onBackground = Color(AppUi.INK),
-        surface = Color(AppUi.SURFACE),
-        onSurface = Color(AppUi.INK),
-        surfaceVariant = Color(AppUi.SOFT),
-        onSurfaceVariant = Color(AppUi.MUTED),
-        outline = Color(AppUi.LINE),
-        outlineVariant = Color(AppUi.LINE),
-        error = Color(AppUi.DANGER),
-    )
+internal fun CampusTheme(revision: Int = 0, content: @Composable () -> Unit) {
+    val colors = remember(revision) {
+        val base = if (Theme.dark()) darkColorScheme() else lightColorScheme()
+        base.copy(
+            primary = Color(AppUi.ACCENT),
+            onPrimary = Color(AppUi.ON_ACCENT),
+            primaryContainer = Color(AppUi.SOFT),
+            onPrimaryContainer = Color(AppUi.INK),
+            background = Color(AppUi.BG),
+            onBackground = Color(AppUi.INK),
+            surface = Color(AppUi.SURFACE),
+            onSurface = Color(AppUi.INK),
+            surfaceVariant = Color(AppUi.SOFT),
+            onSurfaceVariant = Color(AppUi.MUTED),
+            outline = Color(AppUi.LINE),
+            outlineVariant = Color(AppUi.LINE),
+            error = Color(AppUi.DANGER),
+        )
+    }
     MaterialTheme(colorScheme = colors, typography = campusTypography, shapes = campusShapes,
         content = content)
 }

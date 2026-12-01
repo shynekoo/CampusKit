@@ -74,7 +74,7 @@
 
 | 项 | 情况 |
 | :-- | :-- |
-| 语言与 UI | Java 与原生 Android View；更新日志使用 Kotlin、Compose 与 Material 3 |
+| 语言与 UI | Java 与原生 Android View。更新日志、更多、外观与主题、数据与隐私和使用公告使用 Kotlin、Compose 与 Material 3 |
 | 构建 | Gradle Wrapper 8.13 + Android Gradle Plugin 8.13.2 |
 | 系统要求 | 最低 Android 9.0（API 28），targetSdk 36 |
 | 环境 | JDK 17、Python 3.11、Android SDK API 36 / Build-Tools 36.0.0 |

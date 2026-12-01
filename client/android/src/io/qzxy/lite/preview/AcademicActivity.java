@@ -30,7 +30,7 @@ import java.util.concurrent.Executors;
  * again, so walking back and forth between the timetable and the grades costs one sign-in rather
  * than one per visit — and the account is still not left open in the background.</p>
  */
-public final class AcademicActivity extends Page {
+public final class AcademicActivity extends K4Page {
     private static final String[] WEEKDAYS = {"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"};
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -52,11 +52,21 @@ public final class AcademicActivity extends Page {
         watchdog.postDelayed(() -> {
             if (ticket != generation || !busy) return;
             busy = false;
-            screen.loading(false);
-            status.setText("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
-            results.removeAllViews();
-            results.addView(action("重试", this::reload));
+            setLoading(false);
+            setMessage("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
+            clearRows();
+            if (results != null) results.addView(action("重试", this::reload));
         }, 45000);
+    }
+
+    void setLoading(boolean value) {
+        if (screen != null) screen.loading(value);
+        publishLoading(value);
+    }
+
+    void setMessage(String value) {
+        if (status != null) status.setText(value);
+        publishMessage(value);
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -64,6 +74,7 @@ public final class AcademicActivity extends Page {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         mode = "grades".equals(getIntent().getStringExtra("mode")) ? "grades" : "rooms";
+        if (showCompose(saved)) { load(); return; }
         screen = new DeviceScreen(this, "grades".equals(mode) ? "成绩" : "空教室");
         screen.icon("↻", "重新读取", this::reload);
 
@@ -72,7 +83,7 @@ public final class AcademicActivity extends Page {
         status.setTextSize(12);
         status.setTextColor(AppUi.MUTED);
         status.setPadding(dp(2), 0, dp(2), dp(10));
-        status.setText("正在读取教务系统…");
+        setMessage("正在读取教务系统…");
         screen.root.addView(status);
 
         LinearLayout loginBar = new LinearLayout(this);
@@ -108,10 +119,10 @@ public final class AcademicActivity extends Page {
         return card;
     }
 
-    private void reload() {
+    void reload() {
         if (busy) return;
-        fields.removeAllViews();
-        results.removeAllViews();
+        if (fields != null) fields.removeAllViews();
+        clearRows();
         load();
     }
 
@@ -127,8 +138,8 @@ public final class AcademicActivity extends Page {
             buildFields();
         }
         busy = true;
-        screen.loading(true);
-        status.setText("正在读取教务系统…");
+        setLoading(true);
+        setMessage("正在读取教务系统…");
         final int ticket = ++generation;
         watch(ticket);
         worker.execute(() -> {
@@ -195,10 +206,12 @@ public final class AcademicActivity extends Page {
     private void askLogin() {
         busy = false;
         needsLogin = true;
-        screen.loading(false);
-        status.setText("还没登录教务系统。把学号和密码存一次，以后会自动登录；也可以点「网页登录」手动登一次。");
-        results.removeAllViews();
-        fields.removeAllViews();
+        setLoading(false);
+        setMessage("还没登录教务系统。把学号和密码存一次，以后会自动登录；也可以点「网页登录」手动登一次。");
+        clearRows();
+        if (fields != null) fields.removeAllViews();
+        controls.clear();
+        refreshCompose();
         // Not signed in is the normal first-run state, so open the account screen instead of only
         // describing it — once per visit, or the retry after a wrong password would bounce forever.
         if (!askedLogin) {
@@ -207,30 +220,30 @@ public final class AcademicActivity extends Page {
         }
     }
 
-    private void openLogin() {
+    void openLogin() {
         afterLogin = true;
         handoff = true;
         startActivity(new Intent(this, EduLoginActivity.class));
     }
 
-    private void openAccount() {
+    void openAccount() {
         afterAccount = true;
         handoff = true;
         startActivity(new Intent(this, EduAccountActivity.class));
     }
 
     /** Manual sign-out: the next query signs in again by itself. */
-    private void signOut() {
+    void signOut() {
         EduClient.signOutLater();
-        status.setText("已退出教务登录。下次查询会重新登录一次。");
+        setMessage("已退出教务登录。下次查询会重新登录一次。");
     }
 
     private void fail(String text) {
         busy = false;
-        screen.loading(false);
-        status.setText(text);
-        results.removeAllViews();
-        results.addView(action("重试", this::reload));
+        setLoading(false);
+        setMessage(text);
+        clearRows();
+        if (results != null) results.addView(action("重试", this::reload));
     }
 
     private static String message(Exception failure) {
@@ -257,9 +270,23 @@ public final class AcademicActivity extends Page {
     // ---- filters -------------------------------------------------------------------------
 
     private void buildFields() {
-        fields.removeAllViews();
+        if (fields != null) fields.removeAllViews();
+        controls.clear();
         if ("grades".equals(mode)) {
-            buildSemesterFields();
+            ensure("year", semester == null ? "" : semester.year);
+            ensure("term", semester == null ? "" : semester.term);
+            controls.add(new Control("学年", label(semester == null ? null : semester.years, pick.get("year")), "", () ->
+                ask("学年", labels(semester == null ? null : semester.years),
+                    values(semester == null ? null : semester.years), "year")));
+            controls.add(new Control("学期", label(semester == null ? null : semester.terms, pick.get("term")), "", () ->
+                ask("学期", labels(semester == null ? null : semester.terms),
+                    values(semester == null ? null : semester.terms), "term")));
+            if (fields != null) {
+                LinearLayout row = new LinearLayout(this);
+                for (Control c : controls) addCell(row, c.label, c.value, c.action);
+                fields.addView(row);
+            }
+            refreshCompose();
             return;
         }
         ensure("week", defaultWeek());
@@ -267,32 +294,32 @@ public final class AcademicActivity extends Page {
         ensure("section", defaultSection());
         ensure("building", "");
         ensure("type", defaultType());
-
-        // Week, weekday and period decide the answer; 教学楼 / 场地类型 / 校区 stay on a sensible
-        // default for most queries. The three get filled, accent-coloured blocks with a caret; the
-        // rest stay quiet single-line cells, so the eye knows which ones are worth touching.
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
         int week = number(pick.get("week"), 1);
         boolean current = week == EduClient.currentWeek(campus);
-        addPickCell(row, "周次", "第 " + week + " 周", current ? "本周" : "", this::openWeek);
-        addPickCell(row, "星期", weekdayLabel(pick.get("weekday")), "", () ->
-            ask("星期", WEEKDAYS, weekdayValues(), "weekday"));
-        addPickCell(row, "节次", io.qzxy.lite.core.EduSite.sectionLabel(periods()), sectionTimes(), this::openSections);
-        fields.addView(row);
-        View spacer = new View(this);
-        fields.addView(spacer, new LinearLayout.LayoutParams(-1, dp(6)));
-        row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        addQuietCell(row, "教学楼", buildingLabel(pick.get("building")), () ->
-            ask("教学楼", buildingLabels(), buildingValues(), "building"));
-        addQuietCell(row, "场地类型", typeLabel(pick.get("type")), () ->
-            ask("场地类型", typeLabels(), typeValues(), "type"));
+        controls.add(new Control("周次", "第 " + week + " 周", current ? "本周" : "", this::openWeek));
+        controls.add(new Control("星期", weekdayLabel(pick.get("weekday")), "", () ->
+            ask("星期", WEEKDAYS, weekdayValues(), "weekday")));
+        controls.add(new Control("节次", io.qzxy.lite.core.EduSite.sectionLabel(periods()), sectionTimes(), this::openSections));
+        controls.add(new Control("教学楼", buildingLabel(pick.get("building")), "", () ->
+            ask("教学楼", buildingLabels(), buildingValues(), "building")));
+        controls.add(new Control("场地类型", typeLabel(pick.get("type")), "", () ->
+            ask("场地类型", typeLabels(), typeValues(), "type")));
         if (page != null && page.campuses.size() > 1) {
-            addQuietCell(row, "校区", campusLabel(pick.get("campus")), () ->
-                ask("校区", campusLabels(), campusValues(), "campus"));
+            controls.add(new Control("校区", campusLabel(pick.get("campus")), "", () ->
+                ask("校区", campusLabels(), campusValues(), "campus")));
         }
-        fields.addView(row);
+        if (fields != null) {
+            LinearLayout primary = new LinearLayout(this);
+            LinearLayout secondary = new LinearLayout(this);
+            for (int index=0; index<controls.size(); index++) {
+                Control c=controls.get(index);
+                if (index<3) addPickCell(primary,c.label,c.value,c.note,c.action);
+                else addQuietCell(secondary,c.label,c.value,c.action);
+            }
+            fields.addView(primary);
+            fields.addView(secondary);
+        }
+        refreshCompose();
     }
 
     /** The three filters that decide the answer: filled block, accent value, caret on the right. */
@@ -378,20 +405,6 @@ public final class AcademicActivity extends Page {
         return contiguous ? times(chosen[0], chosen[chosen.length - 1]) : "";
     }
 
-    private void buildSemesterFields() {
-        ensure("year", semester == null ? "" : semester.year);
-        ensure("term", semester == null ? "" : semester.term);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        addCell(row, "学年", label(semester == null ? null : semester.years, pick.get("year")), () ->
-            ask("学年", labels(semester == null ? null : semester.years),
-                values(semester == null ? null : semester.years), "year"));
-        addCell(row, "学期", label(semester == null ? null : semester.terms, pick.get("term")), () ->
-            ask("学期", labels(semester == null ? null : semester.terms),
-                values(semester == null ? null : semester.terms), "term"));
-        fields.addView(row);
-    }
-
     private void ensure(String key, String value) {
         String current = pick.get(key);
         if (current == null || current.isEmpty()) pick.put(key, value == null ? "" : value);
@@ -472,7 +485,7 @@ public final class AcademicActivity extends Page {
             .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
             .setPositiveButton("确定", (dialog, which) -> {
                 String value = io.qzxy.lite.core.EduSite.pairValue(pairs, checked);
-                if (value.isEmpty()) { status.setText("至少要选一节课。"); return; }
+                if (value.isEmpty()) { setMessage("至少要选一节课。"); return; }
                 String previous = pick.get("section");
                 pick.put("section", value);
                 buildFields();
@@ -487,8 +500,8 @@ public final class AcademicActivity extends Page {
         if (page == null) return;
         EduClient.capture();
         busy = true;
-        screen.loading(true);
-        status.setText("正在读取该校区…");
+        setLoading(true);
+        setMessage("正在读取该校区…");
         final int ticket = ++generation;
         watch(ticket);
         final String campusId = pick.get("campus");
@@ -519,8 +532,8 @@ public final class AcademicActivity extends Page {
         if (busy) return;
         EduClient.capture();
         busy = true;
-        screen.loading(true);
-        status.setText("正在查询…");
+        setLoading(true);
+        setMessage("正在查询…");
         final int ticket = ++generation;
         watch(ticket);
         if ("grades".equals(mode)) {
@@ -547,7 +560,7 @@ public final class AcademicActivity extends Page {
             });
             return;
         }
-        if (campus == null) { busy = false; screen.loading(false); return; }
+        if (campus == null) { busy = false; setLoading(false); return; }
         final String campusId = pick.get("campus"), building = pick.get("building"), type = pick.get("type");
         final int week = number(pick.get("week"), 1), weekday = number(pick.get("weekday"), today());
         final int[] chosen = periods();
@@ -568,18 +581,18 @@ public final class AcademicActivity extends Page {
     private void showRooms(List<EduClient.Room> rooms, int week, int weekday, int[] section) {
         busy = false;
         needsLogin = false;
-        screen.loading(false);
-        results.removeAllViews();
+        setLoading(false);
+        clearRows();
         String where = typeLabel(pick.get("type"));
         boolean everyType = where.equals("全部教室");
         String when = "第 " + week + " 周 · " + WEEKDAYS[Math.max(0, Math.min(6, weekday - 1))]
             + " · " + io.qzxy.lite.core.EduSite.sectionLabel(section);
         if (rooms.isEmpty()) {
-            status.setText(when + " 没有空教室。");
-            results.addView(hint("这个时间没有查到空教室，换个节次或教学楼再看看。"));
+            setMessage(when + " 没有空教室。");
+            if (results != null) results.addView(hint("这个时间没有查到空教室，换个节次或教学楼再看看。"));
             return;
         }
-        status.setText(when + " · " + rooms.size() + " 间空教室");
+        setMessage(when + " · " + rooms.size() + " 间空教室");
         for (EduClient.Room room : rooms) {
             StringBuilder detail = new StringBuilder();
             if (!room.building.isEmpty()) detail.append(room.building);
@@ -592,22 +605,22 @@ public final class AcademicActivity extends Page {
                 if (detail.length() > 0) detail.append(" · ");
                 detail.append(room.seats).append(" 座");
             }
-            results.addView(line(room.name, detail.toString(), ""));
+            addRow(room.name, detail.toString(), "");
         }
     }
 
     private void showGrades(List<EduClient.Course> courses) {
         busy = false;
         needsLogin = false;
-        screen.loading(false);
-        results.removeAllViews();
+        setLoading(false);
+        clearRows();
         if (courses.isEmpty()) {
             String when = semesterText();
-            status.setText(when.isEmpty() ? "这次查询没有成绩。" : when + " 没有查到成绩。");
-            results.addView(hint("学校返回了空列表。可以换上面的学年、学期再试一次，或选「全部学年 / 全部学期」。"));
+            setMessage(when.isEmpty() ? "这次查询没有成绩。" : when + " 没有查到成绩。");
+            if (results != null) results.addView(hint("学校返回了空列表。可以换上面的学年、学期再试一次，或选「全部学年 / 全部学期」。"));
             return;
         }
-        status.setText("已显示 " + courses.size() + " 门课程");
+        setMessage("已显示 " + courses.size() + " 门课程");
         for (EduClient.Course course : courses) {
             StringBuilder detail = new StringBuilder();
             if (!course.credit.isEmpty()) detail.append("学分 ").append(course.credit);
@@ -615,8 +628,48 @@ public final class AcademicActivity extends Page {
                 if (detail.length() > 0) detail.append(" · ");
                 detail.append("绩点 ").append(course.gpa);
             }
-            results.addView(line(course.name, detail.toString(), course.score));
+            addRow(course.name, detail.toString(), course.score);
         }
+    }
+
+    final List<Control> controls = new ArrayList<>();
+    final List<ResultRow> resultRows = new ArrayList<>();
+
+    static final class Control {
+        final String label, value, note;
+        final Runnable action;
+        Control(String label, String value, String note, Runnable action) {
+            this.label = label;
+            this.value = value;
+            this.note = note;
+            this.action = action;
+        }
+    }
+
+    static final class ResultRow {
+        final String title, detail, value;
+        ResultRow(String title, String detail, String value) {
+            this.title = title;
+            this.detail = detail;
+            this.value = value;
+        }
+    }
+
+    private void clearRows() {
+        resultRows.clear();
+        if (results != null) results.removeAllViews();
+        refreshCompose();
+    }
+
+    private void addRow(String title, String detail, String value) {
+        resultRows.add(new ResultRow(title, detail, value));
+        if (results != null) results.addView(line(title, detail, value));
+        refreshCompose();
+    }
+
+    boolean showsGrades() { return "grades".equals(mode); }
+    void openWebQuery() {
+        startActivity(new Intent(this, EduQueryActivity.class).putExtra("mode", mode));
     }
 
     // ---- small views ---------------------------------------------------------------------

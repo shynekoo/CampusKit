@@ -19,7 +19,9 @@ import java.util.List;
  * every other table is shown row by row so 空教室 results keep their original columns. When the
  * page could not be identified the screen says so instead of showing an empty list.</p>
  */
-public final class EduResultActivity extends Page {
+public final class EduResultActivity extends K4Page {
+    EduTables.Page resultPage;
+    String resultError = "";
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
     @Override public void onCreate(Bundle saved) {
@@ -30,9 +32,12 @@ public final class EduResultActivity extends Page {
             page = EduTables.parse(json);
         } catch (Exception failure) {
             page = null;
-            showError(failure.getMessage());
+            resultError = failure.getMessage();
+            if (!showCompose(saved)) showError(resultError);
             return;
         }
+        resultPage = page;
+        if (showCompose(saved)) return;
         DeviceScreen screen = new DeviceScreen(this, page.title.isEmpty() ? "教务查询结果" : page.title);
         TextView source = screen.note(host(page.url));
         source.setPadding(0, dp(2), 0, dp(10));
@@ -52,7 +57,7 @@ public final class EduResultActivity extends Page {
         screen.note("请在教务页面自行进入查询结果，然后回到上一页点“读取本页”。");
     }
 
-    private static String host(String url) {
+    static String host(String url) {
         try {
             String value = java.net.URI.create(url).getHost();
             return value == null ? "" : "来源：" + value;
@@ -120,7 +125,7 @@ public final class EduResultActivity extends Page {
         }
     }
 
-    private String details(String[] row, int[] columns) {
+    String details(String[] row, int[] columns) {
         List<String> parts = new ArrayList<>();
         if (columns[EduTableColumns.CREDIT] >= 0) {
             String credit = cell(row, columns[EduTableColumns.CREDIT]);
@@ -175,7 +180,7 @@ public final class EduResultActivity extends Page {
         return out.toString();
     }
 
-    private static String cell(String[] row, int index) {
+    static String cell(String[] row, int index) {
         return index >= 0 && index < row.length && row[index] != null ? row[index] : "";
     }
 }

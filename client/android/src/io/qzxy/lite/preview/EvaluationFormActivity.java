@@ -32,7 +32,7 @@ import java.util.concurrent.Executors;
  * parser could not recognise is reported instead of being drawn, and blocks 提交 — a control that
  * silently posts the wrong parameter would be worse than an honest "这一项要在学校页面上填".</p>
  */
-public final class EvaluationFormActivity extends Page {
+public final class EvaluationFormActivity extends K4Page {
     static final String EXTRA_CLASS = "eval.class";
     static final String EXTRA_COURSE = "eval.course";
     static final String EXTRA_TEACHER_ID = "eval.teacher_id";
@@ -52,13 +52,24 @@ public final class EvaluationFormActivity extends Page {
     private int generation;
     private boolean busy;
 
-    private EduEvaluationForm.Form form;
+    EduEvaluationForm.Form form;
+    private boolean confirming, writing, submissionLocked;
     private List<EduEvaluationForm.Answer> answers = new ArrayList<EduEvaluationForm.Answer>();
     private final List<Item> items = new ArrayList<Item>();
     private final List<Comment> comments = new ArrayList<Comment>();
     /** 已提交: the school no longer accepts changes, so the sheet is shown without its buttons. */
-    private boolean readOnly;
+    boolean readOnly;
     private final android.os.Handler watchdog = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void setLoading(boolean value) {
+        if (screen != null) screen.loading(value);
+        publishLoading(value);
+    }
+
+    private void setMessage(String value) {
+        if (status != null) status.setText(value);
+        publishMessage(value);
+    }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
@@ -88,6 +99,7 @@ public final class EvaluationFormActivity extends Page {
         super.onCreate(saved);
         String title = value(EXTRA_TITLE);
         readOnly = "1".equals(value(EXTRA_STATUS));
+        if (showCompose(saved)) { load(); return; }
         screen = new DeviceScreen(this, title.isEmpty() ? "学生评价" : title);
         screen.icon("↻", "重新读取", this::reload);
 
@@ -95,7 +107,7 @@ public final class EvaluationFormActivity extends Page {
         status.setTextSize(12);
         status.setTextColor(AppUi.MUTED);
         status.setPadding(dp(2), 0, dp(2), dp(10));
-        status.setText("正在读取这份评价…");
+        setMessage("正在读取这份评价…");
         screen.root.addView(status);
 
         body = new LinearLayout(this);
@@ -109,17 +121,18 @@ public final class EvaluationFormActivity extends Page {
         load();
     }
 
-    private String value(String key) {
+    String value(String key) {
         String text = getIntent() == null ? null : getIntent().getStringExtra(key);
         return text == null ? "" : text;
     }
 
     // ---- loading ---------------------------------------------------------------------------
 
-    private void reload() {
-        if (busy) return;
-        body.removeAllViews();
-        actions.removeAllViews();
+    void reload() {
+        if (busy || confirming || submissionLocked) return;
+        form = null;
+        if (body != null) body.removeAllViews();
+        if (actions != null) actions.removeAllViews();
         items.clear();
         comments.clear();
         load();
@@ -129,16 +142,16 @@ public final class EvaluationFormActivity extends Page {
         if (busy) return;
         EduClient.capture();
         busy = true;
-        screen.loading(true);
-        status.setText("正在读取这份评价…");
+        setLoading(true);
+        setMessage("正在读取这份评价…");
         Diag.event(Diag.INFO, "EVAL", "sheet.start", "stage", "read");
         final int ticket = ++generation;
         watchdog.removeCallbacksAndMessages(null);
         watchdog.postDelayed(() -> {
             if (ticket != generation || !busy) return;
             busy = false;
-            screen.loading(false);
-            status.setText("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
+            setLoading(false);
+            setMessage("读取超时了。教学系统可能没响应，请检查网络后点右上角重新读取。");
         }, 45000);
         worker.execute(() -> {
             try {
@@ -164,44 +177,64 @@ public final class EvaluationFormActivity extends Page {
     }
 
     private void askLogin() {
+        form = null;
         busy = false;
-        screen.loading(false);
-        status.setText("登录过期了。回到上一页点「网页登录」重新登一次，再进来就能评。");
-        body.removeAllViews();
-        body.addView(hint("这份评价要先登录教务系统才能读。"));
+        endWrite();
+        setLoading(false);
+        setMessage("登录过期了。回到上一页点「网页登录」重新登一次，再进来就能评。");
+        if (body != null) body.removeAllViews();
+        if (body != null) body.addView(hint("这份评价要先登录教务系统才能读。"));
     }
 
     private void fail(String message) {
         busy = false;
-        screen.loading(false);
+        setLoading(false);
         Diag.event(Diag.WARN, "EVAL", "sheet.failed", "stage", "read");
-        status.setText(message == null || message.isEmpty() ? "这份评价没读出来。" : message);
-        body.removeAllViews();
-        body.addView(hint("可以点右上角「重新读取」再试一次。如果提示还没开放，等评教窗口开了再来。"));
+        setMessage(message == null || message.isEmpty() ? "这份评价没读出来。" : message);
+        if (body != null) body.removeAllViews();
+        if (body != null) body.addView(hint("可以点右上角「重新读取」再试一次。如果提示还没开放，等评教窗口开了再来。"));
     }
 
     // ---- rendering -------------------------------------------------------------------------
 
     private void show(EduEvaluationForm.Form parsed) {
         busy = false;
-        screen.loading(false);
+        setLoading(false);
         form = parsed;
         answers = parsed.answers();
-        body.removeAllViews();
+        if (body != null) body.removeAllViews();
         items.clear();
         comments.clear();
 
         if (parsed.empty()) {
+            form = null;
             Diag.event(Diag.WARN, "EVAL", "sheet.empty", "count", 0);
-            status.setText("学校这次没有下发评价项。");
-            body.addView(hint("这门课可能还没开放评教，或者学校把题目留到了评教窗口内。稍后再来。"));
+            setMessage("学校这次没有下发评价项。");
+            if (body != null) body.addView(hint("这门课可能还没开放评教，或者学校把题目留到了评教窗口内。稍后再来。"));
             return;
         }
         Diag.event(Diag.INFO, "EVAL", "sheet.ready", "count", parsed.count());
         carryOver(parsed);
-        status.setText(readOnly
+        setMessage(readOnly
             ? "共 " + parsed.count() + " 个评价项 · 已提交，这里只显示当时的选择"
             : "共 " + parsed.count() + " 个评价项");
+
+        if (refreshCompose()) {
+            int index = 0;
+            for (EduEvaluationForm.Panel panel : parsed.panels) {
+                for (List<EduEvaluationForm.Question> group : panel.groups) {
+                    for (EduEvaluationForm.Question question : group) {
+                        Item item = new Item();
+                        item.question = question;
+                        item.answer = answers.get(index++);
+                        items.add(item);
+                    }
+                }
+                comments.add(new Comment());
+            }
+            refreshCompose();
+            return;
+        }
 
         int index = 0;
         for (EduEvaluationForm.Panel panel : parsed.panels) {
@@ -259,6 +292,7 @@ public final class EvaluationFormActivity extends Page {
             }
         }
         if (panel.comment) card.addView(commentBlock());
+        else comments.add(new Comment());
         addCard(card);
     }
 
@@ -296,7 +330,7 @@ public final class EvaluationFormActivity extends Page {
                 TextView row = optionRow(option.label);
                 row.setContentDescription(option.label);
                 row.setOnClickListener(v -> {
-                    if (readOnly || busy) return;
+                    if (!editable() || question.readOnly) return;
                     if (question.kind == EduEvaluationForm.MULTI) answer.toggle(option.value);
                     else answer.pick = option.value;
                     item.paint();
@@ -406,7 +440,7 @@ public final class EvaluationFormActivity extends Page {
     }
 
     private void buttons() {
-        actions.removeAllViews();
+        if (actions != null) actions.removeAllViews();
         TextView save = button("暂存", false);
         save.setContentDescription("暂存这份评价，之后可以继续评");
         save.setOnClickListener(v -> write(false));
@@ -446,12 +480,12 @@ public final class EvaluationFormActivity extends Page {
      * unsupported, then asks once more — the school accepts a submission only once, so a mis-tap
      * here would cost the reader a course.
      */
-    private void write(boolean submit) {
-        if (busy || form == null) return;
+    void write(boolean submit) {
+        if (!editable() || confirming) return;
         if (submit) {
             String blocked = blockers();
             if (!blocked.isEmpty()) {
-                status.setText(blocked);
+                setMessage(blocked);
                 return;
             }
             int missing = missing();
@@ -491,12 +525,14 @@ public final class EvaluationFormActivity extends Page {
     private void confirm() {
         int answered = 0;
         for (Item item : items) if (item.question.answered(item.answer)) answered++;
+        confirming = true;
         Theme.dialog(this)
             .setTitle("确认提交这份评价？")
             .setMessage("共 " + items.size() + " 个评价项，已选 " + answered + " 个。\n\n"
                 + "提交后学校不再接收修改，这门课会记为已评。")
             .setNegativeButton("再看看", null)
             .setPositiveButton("确认提交", (dialog, which) -> send(true))
+            .setOnDismissListener(dialog -> confirming = false)
             .show();
     }
 
@@ -505,18 +541,20 @@ public final class EvaluationFormActivity extends Page {
         for (Item item : items) {
             if (item.input != null) item.answer.text = item.input.getText().toString();
         }
-        for (Comment comment : comments) comment.text = comment.field.getText().toString();
+        for (Comment comment : comments) if (comment.field != null) comment.text = comment.field.getText().toString();
     }
 
     private void send(boolean submit) {
-        if (busy || form == null) return;
+        if (!editable()) return;
         collect();
         List<String> notes = new ArrayList<String>();
         for (Comment comment : comments) notes.add(comment.text);
         final String payload = EduEvaluationForm.body(form, answers, notes, submit);
         busy = true;
-        screen.loading(true);
-        status.setText(submit ? "正在提交…" : "正在暂存…");
+        writing = true;
+        refreshBackMode();
+        setLoading(true);
+        setMessage(submit ? "正在提交…" : "正在暂存…");
         setButtonsEnabled(false);
         final int ticket = generation;
         // 列表行的 jgh_id 与表单 HTML 的 data-jgh_id 是两个不同的 256 字符值（同一会话实测：
@@ -575,8 +613,10 @@ public final class EvaluationFormActivity extends Page {
 
     private void done(boolean submit, int outcome, String words, int state, String trouble) {
         busy = false;
-        screen.loading(false);
-        setButtonsEnabled(true);
+        endWrite();
+        setLoading(false);
+        submissionLocked = outcome == EduEvaluationForm.OK || (submit && outcome != EduEvaluationForm.FAILED);
+        setButtonsEnabled(!submissionLocked);
         Diag.event(outcome == EduEvaluationForm.OK ? Diag.INFO : Diag.WARN, "EVAL",
             outcome == EduEvaluationForm.OK
                 ? (submit ? "write.sent" : "write.saved")
@@ -591,29 +631,46 @@ public final class EvaluationFormActivity extends Page {
             return;
         }
         if (outcome == EduEvaluationForm.FAILED) {
-            status.setText("学校没有接受：" + (words.isEmpty() ? "请检查必填项后再试。" : words));
+            setMessage("学校没有接受：" + (words.isEmpty() ? "请检查必填项后再试。" : words));
             return;
         }
         if (state == EduEvaluation.SAVED && submit) {
-            status.setText("学校收了，但这份评价仍是暂存状态、没有记成已评。"
+            setMessage("学校收了，但这份评价仍是暂存状态、没有记成已评。"
                 + (words.isEmpty() ? "" : "学校说：" + words));
             return;
         }
         if (!words.isEmpty()) {
-            status.setText("学校回了这句话，但状态还没变更：" + words);
+            setMessage("学校回了这句话，但状态还没变更：" + words);
             return;
         }
-        status.setText(trouble != null
+        setMessage(trouble != null
             ? "这次没能完成：" + trouble + "。已去学校查过状态，没有重复提交，可以稍后再看。"
             : "学校没有回话，状态也还没变更。稍后再看一次，不要重复提交。");
     }
 
     private void setButtonsEnabled(boolean enabled) {
+        if (actions == null) { refreshCompose(); return; }
         for (int i = 0; i < actions.getChildCount(); i++) {
             View child = actions.getChildAt(i);
             child.setEnabled(enabled);
             child.setAlpha(enabled ? 1f : 0.5f);
         }
+    }
+
+    private void endWrite() {
+        if (!writing) return;
+        writing = false;
+        refreshBackMode();
+    }
+
+    @Override protected boolean backMayStay() { return writing; }
+
+    @Override public void onBackPressed() {
+        if (writing) {
+            toast("正在核实评价状态，请稍候。");
+            return;
+        }
+        super.onBackPressed();
     }
 
     /** 飘字反馈：toast 是系统窗口，finish 之后仍会显示完，返回列表不会吞掉提示。 */
@@ -627,6 +684,40 @@ public final class EvaluationFormActivity extends Page {
         watchdog.postDelayed(() -> {
             if (!isFinishing() && !isDestroyed()) finish();
         }, 600);
+    }
+
+    boolean editable() { return !readOnly && !busy && !submissionLocked && form != null && !form.empty(); }
+    boolean canReload() { return !submissionLocked; }
+    EduEvaluationForm.Answer answerAt(int index) { return answers.get(index); }
+    String commentAt(int index) { return comments.get(index).text; }
+
+    void chooseOption(int index, int optionIndex) {
+        if (!editable() || confirming) return;
+        Item item = items.get(index);
+        if (item.question.readOnly) return;
+        String value = item.question.options.get(optionIndex).value;
+        if (item.question.kind == EduEvaluationForm.MULTI) item.answer.toggle(value);
+        else if (item.question.kind == EduEvaluationForm.CHOICE) item.answer.pick = value;
+        refreshCompose();
+    }
+
+    void changeAnswer(int index, String value) {
+        if (!editable() || confirming) return;
+        Item item = items.get(index);
+        if (item.question.kind != EduEvaluationForm.TEXT || item.question.readOnly) return;
+        if (!EduEvaluationForm.FIELD_TEXT.equals(item.question.field) && !value.matches("[0-9]*(\\.[0-9]*)?")) return;
+        item.answer.text = limit(value);
+        refreshCompose();
+    }
+
+    void changeComment(int index, String value) {
+        if (!editable() || confirming) return;
+        comments.get(index).text = limit(value);
+        refreshCompose();
+    }
+
+    private static String limit(String value) {
+        return value.length() > MAX_TEXT ? value.substring(0, MAX_TEXT) : value;
     }
 
     // ---- plumbing --------------------------------------------------------------------------
