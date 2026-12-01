@@ -75,6 +75,7 @@ Workers Scripts:Edit + D1:Edit + Account Read）：
 | 用水真实出水/关水/账单、进程被杀恢复 | 未对生产服务测试（安全约束禁止） |
 | 支付宝 SDK 与 MobSF 扫描 | 未做；扫描结果也需人工复核 |
 | 签名轮换、Android 9（API 28）最低机型、异常 APK、FLAG_SECURE 真机效果 | 未实测 |
+| GitHub Release 公网直链（`release-assets.githubusercontent.com`） | 本机代理下 TLS 握手超时，**未实测**；已用 API 服务端摘要核对字节一致 |
 
 ## 隐私文案的发布信息（已定）
 

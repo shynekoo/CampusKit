@@ -20,7 +20,7 @@
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：发布回落 `SITES_ACCOUNT_MISMATCH`——`delivery/update/` 绑定的应用属另一个账号。切回原发布账号后重发布即可；在此之前国内站点的清单停在旧版本。
+1. **WorkBuddy 下载站**：2026-12-01 发布 `2.6.1-beta.2` 成功，`SITES_ACCOUNT_MISMATCH` 未再出现，页面 / `beta.json` / APK 直链均 200。若日后又切到别的账号，该错误会复现，届时按本文记录处理。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -45,6 +45,12 @@
 ## 三、验证状态（如实）
 
 **已执行**：见下方命令与计数；`2.6.0` APK 已构建并通过 v2+v3 验签；产物级 DEX 路由边界扫描通过；Gitee 与 GitHub 的清单与 APK 已用匿名链路回读核对。
+
+**`2.6.1-beta.2` 发布核对（2026-12-01）**：国内下载站 `beta.json`、`update.json` 与 APK 直链实测 200，
+清单里的 `bytes` / `sha256` 与实际文件一致；GitHub 侧用 API 读到的资产服务端摘要
+（`sha256:c51ee3aa…`）与本地逐字节一致，`preview` 的 `beta.json` 摘要（`5355afd3…`）与本地一致；
+tag `v2.6.1-beta.2` 指向提交 `af81046`。**本机到 `release-assets.githubusercontent.com` 的 TLS 握手超时
+（代理受限），公网 CDN 直链未实测**——这一项要在真机上或正常网络里复核。
 
 **未执行（不得标记通过）**：
 

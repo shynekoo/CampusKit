@@ -25,6 +25,20 @@
 三处发布限制（WorkBuddy 站点账号不匹配、预览清单按渠道各一份、预览通道默认关闭）与各问题的历史结论见
 [`docs/agent-handoff.md`](docs/agent-handoff.md)。安全边界与已知残留风险见 [`docs/security.md`](docs/security.md)。
 
+### 本轮发布（2026-12-01）
+
+| 项 | 值 |
+| :-- | :-- |
+| 版本 / tag | `2.6.1-beta.2` / `v2.6.1-beta.2`（预发布） |
+| 源码提交 | `af81046`（tag 直接指向该提交，非分支 tip 的移动引用） |
+| APK | `campuskit-2.6.1-beta.2.apk` · 6,203,327 B · `sha256 c51ee3aa…30ed7c1` |
+| 构建形态 | `--field-water --beta`，`mode=campus_release`，`gate=passed`，`minSdk 28`，无实验探测、无统计、无内部诊断 |
+| 渠道 | 国内下载站（已发布，页面与清单 200）；GitHub（版本 tag 的 Release + `preview` 清单入口） |
+| 核对 | 下载站 `beta.json` 与 APK 直链实测 200、字节数一致；GitHub 资产以 API 服务端摘要核对，`sha256` 与本地逐字节一致 |
+| 未核对 | 本机到 `release-assets.githubusercontent.com` 的 TLS 握手超时（代理受限），**公网 CDN 直链未实测**，需在真机或正常网络复核 |
+
+闸门命令（可复现）：`python scripts/publish.py --channel beta --version 2.6.1-beta.2 --defer beta-gitee.json --defer-reason "Gitee 本轮不处理"`。
+
 ## 三、发版前必做（用户明确要求，缺一不可）
 
 1. 构建 APK 并跑断言；写 `delivery/update/update.json`（`version` / `versionCode` / `notes` / `url` / `bytes` / `sha256`）。

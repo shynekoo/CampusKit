@@ -130,7 +130,9 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 2. GitHub 同步：`git push`、`tag vX.Y.Z`、建 Release 上传 APK、更新 README（版本表 / 下载链接 / SHA-256 / 更新日志）。
    - **Release 说明必须写明该版本的源码**：`源码：https://github.com/shynekoo/CampusKit/tree/vX.Y.Z`。这是 MPL-2.0 第 3.2 节对分发可执行形式的要求，也是 README「每个版本都能拿到对应源码」这句的依据；App 内「更多 → 开源许可」弹窗会显示同样的地址与本机版本号。**不再写 `…/tree/preview`**——`preview` 的源码归档是最后一次上传时的提交，会与分发的 APK 脱节。
 3. 下载站同步：新 APK 复制到 `delivery/update/`，`update.json` 更新为新版本，重新发布 sites 站点（目录 `delivery/update`；每次重发布需用户当次明确同意）。
-4. 发布后核对线上页面与 APK 直链均返回 200。
+4. 发布后核对线上页面与 APK 直链均返回 200。若本机网络到 `release-assets.githubusercontent.com` 不通（TLS 超时），
+   用 `gh release view <tag> --json assets` 读资产的服务端 `digest` 与本地比对，并**在文档与汇报里写明「公网直链未实测」**——
+   拿 API 摘要代替直链实测可以，但不能说成「直链已核对」。
 5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与 `update.json` 不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
 6. 同步更新 `CHANGELOG.md` 与 [`agent-handoff.md`](agent-handoff.md)；核对版本号与对应 Git Commit；检查无敏感信息写入文档。
 7. **预览版另走一条**：`python scripts/build_preview.py --beta --field-water --version-name X.Y.Z-beta.N --version-code <新号>` → 把 APK 放进 `delivery/update/` → 写清单 → 建该版本的**独立 tag**（`vX.Y.Z-beta.N`）并在其上建预发布 Release 上传 APK 与 `beta.json`，再覆盖 `preview` tag 的 `beta.json` → 上传后再一次核对线上两个直链。`update.json` 与下载站首页的正式版信息此时**不动**。
