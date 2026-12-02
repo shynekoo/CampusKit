@@ -1,11 +1,11 @@
 {
-  "version": "2.6.1-beta.10",
-  "versionCode": 1927,
+  "version": "2.6.1-beta.12",
+  "versionCode": 1935,
   "notes": [
-    "趣智校园和慧生活账号页在右上角显示刷新图标。",
-    "周课表按屏幕高度显示完整节次。周次栏使用定位图标回到本周，移除空周提示。"
+    "课表外观新增海盐蓝绿和落日橘粉两套配色，保留课程原有颜色编号。",
+    "应用主题新增贴底与悬浮底栏，切换时保留三个 Tab 的导航与页面状态。"
   ],
   "bytes": 13823732,
-  "sha256": "4edf078ff90bae23af40d016ef5cd3e65a859990179762a5d38383fe158c762c",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.10/campuskit-2.6.1-beta.10.apk"
+  "sha256": "7c9fceec9dc4ca1f14f8f10af9ea6934f396513bfddb31ef1ca210ab2687a63c",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.12/campuskit-2.6.1-beta.12.apk"
 }
