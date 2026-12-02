@@ -3,7 +3,7 @@
 
 import shutil
 
-from check_release import DELIVERY, UPDATE_DIR, download, load_manifest, sha256_file
+from check_release import DELIVERY, UPDATE_DIR, fetch, load_manifest, sha256_file
 
 
 def prepare_apk(manifest, target):
@@ -19,7 +19,7 @@ def prepare_apk(manifest, target):
         else:
             url = ("https://github.com/shynekoo/CampusKit/releases/download/"
                    f"v{version}/campuskit-{version}.apk")
-        error = download(url, target, timeout=90)
+        error = fetch(url, target, timeout=90)
         if error:
             raise RuntimeError(f"无法取得公开发布的测试 APK {version}：{error}")
     if target.stat().st_size != manifest["bytes"] or sha256_file(target) != manifest["sha256"]:

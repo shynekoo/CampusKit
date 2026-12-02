@@ -277,6 +277,16 @@ class ChannelTests(TestCase):
             remote.verify.assert_called_once_with(preview, desired, self.manifest, self.directory)
             remote.request.assert_called_once_with("releases/4/attach_files/1", "DELETE")
 
+    def test_gitee_release_targets_the_verified_version_tag(self):
+        remote = channels.Gitee("test-token")
+        notes = self.directory / "notes.md"
+        notes.write_text("preview", encoding="utf-8")
+        with patch.object(remote, "request", return_value={"id": 6}) as request:
+            self.assertEqual(remote.create("v2.6.1-beta.5", notes), {"id": 6})
+        path, method, payload = request.call_args.args
+        self.assertEqual((path, method), ("releases", "POST"))
+        self.assertEqual(json.loads(payload)["target_commitish"], "v2.6.1-beta.5")
+
     def test_github_reuses_staged_pointer_when_rename_was_interrupted(self):
         remote = channels.GitHub()
         pending = {"id": 9, "name": "beta.pending.json"}

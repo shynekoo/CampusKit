@@ -263,8 +263,10 @@ class Gitee:
         return self.request(f"releases/tags/{tag}", missing=True)
 
     def create(self, tag, notes):
+        # Gitee refuses a release without target_commitish; the tag itself is enough of a
+        # target once the source tag has been pushed, and the API resolves it to that commit.
         data = {"tag_name": tag, "name": tag, "body": notes.read_text(encoding="utf-8"),
-                "prerelease": True}
+                "prerelease": True, "target_commitish": tag}
         return self.request("releases", "POST", json.dumps(data).encode("utf-8"))
 
     def assets(self, release, name):

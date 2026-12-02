@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import os
 import zipfile
@@ -380,6 +381,60 @@ def download(url, target, timeout=20):
         return "下载失败：%s" % type(error).__name__
 
 
+GITHUB_ASSET = re.compile(
+    r"https://github\.com/([^/]+)/([^/]+)/releases/download/([^/?#]+)/([^/?#]+)")
+
+
+def github_asset(url, target):
+    """Save a release asset through the GitHub API when the CDN read fails.
+
+    The public {@code releases/download} route answers through a CDN that some networks
+    cannot reach or reach only very slowly, while {@code gh api} uses the API host. Both
+    paths return the same bytes, and the caller still checks the size and SHA-256 against
+    the manifest, so this is a transport fallback, not a weaker check. Returns whether the
+    file was written.
+    """
+    match = GITHUB_ASSET.fullmatch(url)
+    if not match:
+        return False
+    owner, repo, tag, name = match.groups()
+    try:
+        listing = subprocess.run(
+            ["gh", "api", f"repos/{owner}/{repo}/releases/tags/{urllib.parse.unquote(tag)}",
+             "--jq", '.assets[] | "\\(.id) \\(.name)"'],
+            capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if listing.returncode:
+        return False
+    asset_id = next((line.split(" ", 1)[0] for line in listing.stdout.splitlines()
+                     if line.endswith(" " + name)), None)
+    if not asset_id:
+        return False
+    try:
+        with target.open("wb") as sink:
+            saved = subprocess.run(
+                ["gh", "api", f"repos/{owner}/{repo}/releases/assets/{asset_id}",
+                 "-H", "Accept: application/octet-stream"],
+                stdout=sink, stderr=subprocess.PIPE, timeout=900)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return not saved.returncode and target.stat().st_size > 0
+
+
+def fetch(url, target, timeout=20):
+    """Read an address, preferring the GitHub API for release assets.
+
+    {@code releases/download} answers through a CDN that is unreachable or very slow on
+    some networks, and it can also serve a stale generation of a rewritten asset. The API
+    route returns the same bytes, so it is tried first and the public URL stays the
+    fallback for every other host.
+    """
+    if github_asset(url, target):
+        return ""
+    return download(url, target, timeout=timeout)
+
+
 def update_urls():
     source = ROOT / "client/core/src/io/qzxy/lite/core/UpdateSources.java"
     return dict(re.findall(r'\b((?:WORKBUDDY|GITHUB|GITEE)_(?:RELEASE|BETA))\s*=\s*"([^"]+)"',
@@ -389,7 +444,7 @@ def update_urls():
 def require_new_github_version(version, code, path):
     urls = update_urls()
     for key in ("GITHUB_RELEASE", "GITHUB_BETA"):
-        error = download(urls[key], path)
+        error = fetch(urls[key], path)
         if error:
             raise RuntimeError(f"{key} 线上版本无法核实：{error}")
         published, error = load_manifest(path)
@@ -412,7 +467,7 @@ def verify_remote(report, channel, loaded, tmp):
 def verify_remote_manifest(report, name, url, local, tmp):
     check = f"remote:{name}"
     path = tmp / ("remote-" + name)
-    error = download(url, path)
+    error = fetch(url, path)
     if error:
         report.note(check + ":manifest", error)
         return
@@ -426,7 +481,7 @@ def verify_remote_manifest(report, name, url, local, tmp):
         return
     report.ok(check + ":manifest")
     apk = tmp / (name + ".apk")
-    error = download(remote["url"], apk, timeout=45)
+    error = fetch(remote["url"], apk, timeout=45)
     if error:
         report.note(check + ":apk", error + "（不能据此判定 PASS）")
         return

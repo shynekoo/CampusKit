@@ -92,7 +92,8 @@ def check_remote_channels(temp):
         return ""
 
     report = check_release.Report("beta")
-    with patch.object(check_release, "download", side_effect=download) as calls:
+    with patch.object(check_release, "download", side_effect=download) as calls, \
+            patch.object(check_release, "github_asset", return_value=False):
         check_release.verify_remote(report, "beta", manifests, temp)
     assert calls.call_count == 4
     assertions = {item["check"]: item["status"] for item in report.checks}

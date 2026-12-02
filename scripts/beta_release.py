@@ -39,7 +39,7 @@ RELEASE_TOOL_PATHS = {
     "scripts/test_beta_release.py", "scripts/build_gradle.py",
     # Release plumbing: changing it cannot alter the already-approved APK.
     "scripts/publish.py", "scripts/publish_gate.py", "scripts/publish_beta.py",
-    "scripts/check_release.py",
+    "scripts/check_release.py", "scripts/release_test_fixture.py", "scripts/test_release_check.py",
 }
 
 
