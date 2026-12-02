@@ -1,11 +1,11 @@
 {
-  "version": "2.6.1-beta.8",
-  "versionCode": 1919,
+  "version": "2.6.1-beta.10",
+  "versionCode": 1927,
   "notes": [
-    "账号页左滑回到课表页，与今日页右滑成对；横向滑动超过 72dp 才切换，纵向滚动不受影响。",
-    "成绩查询去掉网页成绩入口；空教室把周次、星期、节次放大为主条件，教学楼、场地类型、校区收为次要入口。学业情况节点展开加入动画。"
+    "趣智校园和慧生活账号页在右上角显示刷新图标。",
+    "周课表按屏幕高度显示完整节次。周次栏使用定位图标回到本周，移除空周提示。"
   ],
-  "bytes": 13807348,
-  "sha256": "f003defb0b8416741e93d3ac843b5f4cdff2e1c6852afed6f10c9762bdc80803",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.8/campuskit-2.6.1-beta.8.apk"
+  "bytes": 13823732,
+  "sha256": "4edf078ff90bae23af40d016ef5cd3e65a859990179762a5d38383fe158c762c",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.10/campuskit-2.6.1-beta.10.apk"
 }
