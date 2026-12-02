@@ -62,7 +62,7 @@ tag `v2.6.1-beta.2` 指向提交 `af81046`。**本机到 `release-assets.githubu
 
 开始时用 `git status` 确认已有改动并保留它们。**不要**执行 `git checkout .` 或 `git reset --hard`。从下方索引按任务查阅相关章节，再按 [开发工作流](../AGENTS.md#1-开发工作流) 直接执行。收尾集中检查 diff、文档和测试，验证范围见 [测试与 CI](../AGENTS.md#4-测试与-ci)。
 
-提交、推送、建 tag、建 Release 和发布由用户确认。发布遵循 [构建与发布](build-and-release.md)，真机验收未完成不得发布。
+日常 Beta 使用 [一次授权发布入口](build-and-release.md#日常-beta-快速发布)。签名和闸门通过后发布到可用渠道，真机验收在下载后进行。正式版仍须提前完成完整真机验收。
 
 Gradle 默认构建和 Beta 自动化的启用状态见 [G3 验证记录](migration/08-g3-result.md)。Beta.3 真机验收以维护者确认和 [G2.1 记录](migration/07-beta3-acceptance.md) 为依据。
 

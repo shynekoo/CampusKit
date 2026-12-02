@@ -1,5 +1,14 @@
 # 构建与发布
 
+## 日常 Beta 快速发布
+
+说「发布 Beta.X」即授权该版本的一次完整发布。Agent 在干净检出运行 `python scripts/beta_release.py release <完整Beta版本> --authorized`。首次登记新版本时以 `--notes` 提供更新日志。已有同批签名产物时用 `--delivery <交付目录>` 导入。保留 `prepare` 和 `publish` 命令供签名候选与无上传模拟使用。
+
+- 构建、原发行证书 v2/v3 验签、敏感信息扫描、APK 构建形态、版本和发布闸门通过后即可发布 Beta。真机验收在下载后进行，未完成记为 UNVERIFIED。正式版继续要求完整真机验收。
+- Windows 优先读取凭据管理器中的普通凭据 `CampusKit/ReleaseKeystore` 和 `CampusKit/GiteeToken`。签名时仍需指定本机仓库外的密钥库位置。无可用签名口令时只在本机无回显输入一次；Gitee 无可用认证时可延期。
+- GitHub 与 Gitee 独立核验线上版本。每个渠道先上传并校验同一份签名 APK，再更新自己的 `preview/beta.json`。另一渠道失败时，已核验渠道照常同步本地清单。失败渠道标为 DEFERRED，国内站保持现有清单。
+- 用同一条命令续传，保留 `build/beta-publish/<完整Beta版本>/plan.json`、`state.json` 及签名包。脚本按远端实际附件判断进度，同名不同内容会阻断。确认没有发布进程后再处理残留的 `.active` 锁。
+
 ## 工具链（实际）
 
 - 默认使用 Gradle Wrapper 8.13、AGP 8.13.2、JDK 17 和 Android SDK 36 / Build-Tools 36.0.0。Java 和 Kotlin 的 JVM 字节码目标为 8。Compose 页面使用 Kotlin/Compose Compiler 2.3.10 和 Compose BOM 2025.10.01。Gradle 可用 `-PlegacyChangelog=true` 回退更新日志，用 `-PlegacySettings=true` 回退 K2 四页，用 `-PlegacyMain=true` 回退 K3 主界面，用 `-PlegacyK4=true` 回退教务、评价和诊断页面。Python 回退使用旧 View。
@@ -135,7 +144,7 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 - 已安装旧版 App 不会自动识别 GitHub / Gitee 渠道（旧包只有 WorkBuddy 地址）。若 WorkBuddy 站点不可发布，用户需手动安装一次带「更新渠道」设置的新版本。
 
 
-## GitHub Beta 自动发布
+## 维护参考 · GitHub 受保护的 tag 工作流
 
 - 普通分支推送和 PR 只运行无签名 CI。手动运行 `Gradle Beta Release` 只做版本预检与 Ubuntu 构建演练。真实发布由主仓库推送符合 `vX.Y.Z-beta.N` 的版本 tag 触发。tag 必须与版本文件相同，指向 `main` 上已有成功 Security Scan 的提交，且本次 Ubuntu 构建及测试通过。
 - 首次启用前先完成无上传演练并取得用户批准。已配置有审批保护且只接受 Beta tag 的 `campuskit-beta` 环境，并保护 Beta tag 的更新及删除。签名 runner 必须限制到受信任的发布工作流，公用 Runner 和 PR 作业不得访问该主机。当前公开个人仓库缺少这项隔离能力，保持开关关闭，签名主机隔离方案见 [G3 记录](migration/08-g3-result.md)。
@@ -156,8 +165,8 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与 `update.json` 不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
 6. 同步更新 `CHANGELOG.md` 与 [`agent-handoff.md`](agent-handoff.md)；核对版本号与对应 Git Commit；检查无敏感信息写入文档。
 7. GitHub Beta 走独立工作流。其余 Beta 渠道获准后可用同一批签名产物补发，通过闸门后再按以下惯例上传。
-   - **一份 `beta.json` 服务不了三个渠道**：清单里的 `url` 必须指向该渠道自己的下载地址，所以按渠道各写一份——`delivery/update/beta.json`（WorkBuddy，带 `sharecode`）、`beta-github.json`（`github.com/shynekoo/CampusKit/releases/download/v<version>/campuskit-<version>.apk`，固定版本 tag）、`beta-gitee.json`（`gitee.com/sun-heyue/CampusKit/releases/download/preview/<ASCII 名>.apk`）。三者除 `url` 外字段完全相同，`bytes` / `sha256` 取自同一次构建的 `.build.json`。本轮确实发不了的渠道用 `--defer` 声明，不改成新版本假装已上传。
-   - 上传时文件必须**叫 `beta.json`**（GitHub / Gitee 的固定资产名）：版本 tag 的 Release 里放「APK + `beta.json`」作为该版本的完整归档，再把同一份 `beta.json` 覆盖到 `preview` Release（`gh release upload preview beta.json --clobber`）。Gitee 先 `DELETE …/releases/{release_id}/attach_files/{attach_file_id}` 删旧附件（`204` 才算删掉，不要用不带 `release_id` 的路径，那会 404），再 `POST …/releases/{release_id}/attach_files` 传 APK 和 `beta.json`。
+   - `delivery/update/beta.json` 归国内站，`beta-github.json` 和 `beta-gitee.json` 分别指向各自的固定版本 Release。参与同次发布的清单除 `url` 外字段一致，`bytes` 与 `sha256` 来自同一次构建。延期渠道继续保留已上线版本的清单。
+   - 固定入口的资产名为 `beta.json`。版本 Release 归档 APK、报告和渠道清单。归档与公开下载校验通过后才切换固定入口。Gitee 在删除旧清单前，按附件 ID 核验新清单。
    - 只传 APK 不传清单 = 用户端永远看不到更新：客户端读的是清单里的 `versionCode`，线上清单停在旧版就等于「已是最新」。
    - WorkBuddy 站点若因发布账号不匹配（`SITES_ACCOUNT_MISMATCH`）发不出去，预览版就先只发 GitHub + Gitee，并告知用户把「更多 → 更新渠道」切到这两个之一、同时打开「接收预览版更新」；等切回原发布账号再补发 WorkBuddy 的 `beta.json`。
 

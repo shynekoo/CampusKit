@@ -2,6 +2,12 @@
 
 适用于所有在本仓库工作的 Coding Agent。**本文件是开发流程约定，不是架构说明书**。架构见 [`docs/architecture.md`](docs/architecture.md)，交接见 [`docs/agent-handoff.md`](docs/agent-handoff.md)。
 
+## 日常 Beta 快速发布
+
+- 用户说「发布 Beta.X」即授权该版本的一次完整发布，涵盖提交、签名、推送、版本 tag、Release、APK 和清单。使用 `scripts/beta_release.py release <完整Beta版本> --authorized`。
+- Beta 通过构建、发行签名、安全扫描与发布闸门即可发布。真机验收在下载后进行，未完成记为 UNVERIFIED。GitHub 与 Gitee 独立处理，失败渠道记为 DEFERRED。
+- 续传使用同一版本、签名 APK、源码提交及发布授权，按线上实际附件核对。操作命令及状态含义见 [构建与发布](docs/build-and-release.md#日常-beta-快速发布)。
+
 ## 0. 技术事实（禁止套用其他栈）
 
 - 业务和多数页面使用 **Java + 原生 Android View**。主界面的今日、课表、账号及底栏，以及更新日志、更多、外观与主题、数据与隐私、使用公告，使用 **Kotlin + Jetpack Compose + Material 3**，沿用原有 `Page` 入口和主题设置。
@@ -64,6 +70,7 @@ python scripts/check_release.py --channel beta --local   # 发布一致性：APK
 python scripts/test_release_check.py   # 一致性校验的正常与异常注入
 python scripts/test_publish_gate.py    # 上传前闸门的放行与阻断验证
 python scripts/test_gradle_release.py  # Gradle Beta 入口与阻断验证
+python scripts/test_beta_release.py    # 日常 Beta 准备、模拟、阻断与续传
 ```
 
 普通 CI 在 `.github/workflows/docs-ci.yml`，分支推送与 PR 在 Ubuntu 上执行回归、构建四种未签名形态并验证 APK。作业无发行密钥与发布权限。
@@ -78,9 +85,9 @@ python scripts/test_gradle_release.py  # Gradle Beta 入口与阻断验证
 - 发版按项目发版清单执行（构建 → `delivery/update/update.json` → GitHub 同步 → 下载站 → 线上核对）；详见 [`docs/build-and-release.md`](docs/build-and-release.md)。
 - 只分发通过 release gate 的同批 v2/v3 签名 APK。Gradle 发行脚本在新交付目录生成 APK、报告和更新日志。普通 Wrapper 产物用于本地或 CI 验证。
 - 正式和 Beta 分别使用 `campusRelease`、`campusBeta`，两者都含正常用水控制。Python 回退时两者均须带 `--field-water`。
-- **所有 Git 提交与推送必须由用户明确确认**；Agent 不自行 `git commit` / `git push` / 建 tag / 建 Release。
+- **所有 Git 提交与推送必须由用户明确确认**。日常 Beta 按上方约定集中授权，一次发布授权涵盖已呈示批次的提交、推送、版本 tag 和两个渠道的 Release。
 - **提交前跑一次 `python scripts/test_secrets.py --staged`**：它按「材料该不该入库」判断，而不是只查敏感词——实验产物、签名材料、本机绝对路径、凭据文件与工具调用特征都在提交前拦下；工作区全量由出包流程与 CI 跑。
-- 真机验收清单 [`docs/real-device-acceptance.md`](docs/real-device-acceptance.md) 未全部勾选前不得发布。
+- 正式版须先完成完整的 [真机验收清单](docs/real-device-acceptance.md)。
 
 ## 6. 许可证维护
 

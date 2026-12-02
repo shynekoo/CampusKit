@@ -69,12 +69,15 @@ def verify_signature(apk, android_tools):
         raise RuntimeError("APK 签名证书与发行基线不一致")
 
 
-def build(channel, output, sign, offline=False):
+def build(channel, output, sign, offline=False, *, beta_candidate=False):
+    if beta_candidate and channel != "beta":
+        raise RuntimeError("分渠道版本复核仅用于日常 Beta 签名候选")
     entry = release_versions()[channel]
     version, code = entry["version"], entry["versionCode"]
     check_version_code(code, allowed_lower=False, existing_version=None if sign else version)
     key = signing_inputs() if sign else None
-    if sign:
+    # Daily Beta candidates recheck each official online channel before its first write.
+    if sign and not beta_candidate:
         with tempfile.TemporaryDirectory(prefix="campuskit-version-") as staging:
             require_new_github_version(version, code, Path(staging) / "remote.json")
     commit = git("rev-parse", "HEAD")
