@@ -57,6 +57,8 @@ private fun K5Screen(page: K5Page, revision: Int) {
     val title = page.k5Heading()
     val refresh = page.k5ToolbarRefresh()
     val items = remember(root, refresh) { snapshot(root, refresh).children }
+    val devicePresentation = page is AccountInfoActivity || page is ScanActivity ||
+        page is LifeDeviceActivity || page is QzxyAlipayActivity
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
@@ -83,11 +85,15 @@ private fun K5Screen(page: K5Page, revision: Int) {
                     }
                 }
                 key(root) {
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items.forEach { K5Item(it, title, revision, topLevel = true) }
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        val top = if (devicePresentation && maxHeight >= 480.dp) 40.dp else 16.dp
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, top = top, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items.forEach { K5Item(it, title, revision, topLevel = true) }
+                        }
                     }
                 }
             }

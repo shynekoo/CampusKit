@@ -30,19 +30,29 @@ internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
                 if (controls.isNotEmpty()) {
                     if (grades) {
                         K4Title("查询条件")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             controls.forEach { control ->
-                                FilterChip(
-                                    selected = false,
+                                Surface(
                                     onClick = { control.action.run() },
                                     enabled = !loading,
-                                    label = {
-                                        Column {
-                                            Text(control.label, style = MaterialTheme.typography.labelMedium)
-                                            Text(control.value + if (control.note.isBlank()) "" else " · ${control.note}")
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            MainCaption(control.label)
+                                            Text(control.value, style = MaterialTheme.typography.titleMedium)
+                                            if (control.note.isNotBlank()) MainCaption(control.note)
                                         }
-                                    },
-                                )
+                                        MainIcon("down")
+                                    }
+                                }
                             }
                         }
                     } else {

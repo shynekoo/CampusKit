@@ -25,6 +25,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.abs
@@ -158,14 +160,20 @@ internal fun MainCaption(value: String) {
 }
 
 @Composable
-internal fun MainHeading(title: String, subtitle: String, action: @Composable (() -> Unit)? = null) {
+internal fun MainHeading(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
+    action: @Composable (() -> Unit)? = null,
+) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Text(title, Modifier.semantics { heading() }, style = titleStyle)
             MainCaption(subtitle)
         }
         action?.invoke()
@@ -176,7 +184,10 @@ internal fun MainHeading(title: String, subtitle: String, action: @Composable ((
 private fun CampusAccountScreen(page: TimetableActivity, revision: Int) {
     val entries = remember(page) { page.campusEntries() }
     val showBack = remember(revision) { page.inCampusDetail() }
-    MainHeading("账号", "校园服务账号") {
+    MainHeading(
+        "账号", "校园服务账号", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        titleStyle = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+    ) {
         if (showBack) TextButton(onClick = page::leaveCampusDetail) { Text("返回") }
     }
     Column(

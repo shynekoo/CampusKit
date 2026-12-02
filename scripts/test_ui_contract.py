@@ -127,6 +127,9 @@ def main():
     require(compose_week, "maxHeight.roundToPx() / sections", "ComposeWeek",
             "size the grid from its measured viewport on first layout")
     require(compose_week, "onClick = page::goCurrentWeek", "ComposeWeek", "locate icon reuses the week jump")
+    require(compose_week, "onClick = page::manage, enabled = !unreadable && !importing", "ComposeWeek",
+            "toolbar menu keeps the timetable management action and its import guard")
+    require(compose_week, 'MainIcon("menu"', "ComposeWeek", "the toolbar uses a three-line menu icon")
     require(compose_week, 'MainIcon("current-week"', "ComposeWeek", "show a labelled icon instead of a second button row")
     require(compose_week, "page.shiftWeek(if (drag < 0) 1 else -1)", "ComposeWeek", "swipe commits a single week")
     require(compose_week, "page.showCourses(block.courses)", "ComposeWeek", "course details retain conflict resolution")

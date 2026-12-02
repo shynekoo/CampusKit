@@ -98,6 +98,7 @@ final class AppUi {
      line(c,21.2f,8.6f,21.2f,14.4f);break;
     // 更多：三个实心点。同样是以前缺一个画法。
     case "more":p.setStyle(Paint.Style.FILL);c.drawCircle(12,5.8f,1.3f,p);c.drawCircle(12,12,1.3f,p);c.drawCircle(12,18.2f,1.3f,p);break;
+    case "menu":line(c,4,6,20,6);line(c,4,12,20,12);line(c,4,18,20,18);break;
     // 接收预览版更新：一只锥形瓶。实验性构建的通用记号，也不会和「更新日志」的刷新箭头看成一个东西。
     case "beaker":Path beaker=new Path();beaker.moveTo(9.2f,3.6f);beaker.lineTo(14.8f,3.6f);
      beaker.moveTo(10.6f,3.6f);beaker.lineTo(10.6f,9.6f);beaker.lineTo(5.6f,18.2f);

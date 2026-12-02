@@ -84,8 +84,16 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int) {
                 }
             }
             Spacer(Modifier.width(4.dp))
-            OutlinedButton(onClick = page::manage, enabled = !unreadable && !importing) {
-                Text(if (importing) "识别中…" else "管理")
+            IconButton(
+                onClick = page::manage, enabled = !unreadable && !importing,
+                modifier = Modifier.semantics { contentDescription = if (importing) "正在识别课表" else "课表管理" },
+            ) {
+                if (importing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else {
+                    val tint = if (unreadable) MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                    else MaterialTheme.colorScheme.primary
+                    MainIcon("menu", tint.toArgb())
+                }
             }
         }
         if (page.hasTermStart()) {

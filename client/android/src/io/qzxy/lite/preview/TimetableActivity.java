@@ -839,7 +839,15 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         TextView caption=text(subtitle,UiTokens.BODY_SMALL);caption.setTextColor(AppUi.MUTED);caption.setPadding(0,0,0,dp(6));heading.addView(caption);
         if(nav.tab()==1&&monday.isEmpty()&&!unreadable)caption.setOnClickListener(v->semester());
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        if(nav.tab()==1){Button settings=weekAction(importing?"识别中…":"管理",this::manage);settings.setEnabled(!unreadable&&!importing);header.addView(settings,new LinearLayout.LayoutParams(dp(76),dp(48)));}
+        if(nav.tab()==1){
+            Button settings=weekAction("",this::manage);
+            settings.setContentDescription(importing?"正在识别课表":"课表管理");
+            settings.setTooltipText(settings.getContentDescription());
+            settings.setCompoundDrawables(AppUi.icon(this,"menu",unreadable||importing?AppUi.MUTED:AppUi.ACCENT,24),null,null,null);
+            settings.setPadding(dp(12),0,dp(12),0);
+            settings.setEnabled(!unreadable&&!importing);
+            header.addView(settings,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        }
         else if(nav.tab()==2&&nav.campusView()==1){TextView back=text("‹ 返回",14);back.setTextColor(AppUi.ACCENT);back.setPadding(dp(10),dp(10),0,dp(10));back.setOnClickListener(v->{nav.openCampusList();render();});header.addView(back);}
         shell.headerHost.addView(header,new FrameLayout.LayoutParams(-1,-2));
     }
