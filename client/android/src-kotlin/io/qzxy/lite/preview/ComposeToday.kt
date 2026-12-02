@@ -6,6 +6,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -39,7 +41,16 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int) {
     val academic = remember(page) { page.academicEntries() }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize()
+            .pointerInput(page) {
+                var travel = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { travel = 0f },
+                    onDragCancel = { travel = 0f },
+                    onDragEnd = { if (travel >= 48.dp.toPx()) page.showCurrentSchedule() },
+                ) { _, distance -> travel += distance }
+            }
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         MainHeading(
@@ -50,6 +61,7 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int) {
             Modifier.padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            TodayEntries("校园生活", shortcuts)
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -86,7 +98,6 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int) {
                     }
                 }
             }
-            TodayEntries("校园生活", shortcuts)
             TodayEntries("教务", academic)
             Spacer(Modifier.height(4.dp))
         }

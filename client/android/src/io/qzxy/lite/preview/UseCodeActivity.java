@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
  * 有效期，所以领取后必须当场确认「使用此码」，否则下一次进来还得重领——这一点与扫码不同，
  * 不写清楚会让人以为码可以一直用下去。</p>
  */
-public final class UseCodeActivity extends Page {
+public final class UseCodeActivity extends K5Page {
     private static final int VALID_SECONDS = 180;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private AccountSession session;
@@ -63,7 +63,7 @@ public final class UseCodeActivity extends Page {
     }
 
     private Button button(LinearLayout parent, String label, Runnable action) {
-        Button b = new Button(this);
+        Button b = k5Button();
         b.setText(label); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(AppUi.ACCENT);
         b.setMinHeight(screen.dp(48)); b.setBackground(AppUi.shape(this, AppUi.SOFT, 12));
         b.setOnClickListener(v -> action.run());

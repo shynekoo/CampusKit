@@ -18,7 +18,7 @@ import org.json.*;
  * <p>失败时把服务端原话显示出来，而不是一律「请求未完成」：读者需要知道是没装支付宝、
  * 授权被拒绝，还是网络不通——这三种情况的下一步完全不同。</p>
  */
-public final class LifeLoginActivity extends Page {
+public final class LifeLoginActivity extends K5Page {
     private final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private TextView status;private Button alipay,clear,verify;
     private boolean busy;
@@ -27,11 +27,12 @@ public final class LifeLoginActivity extends Page {
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void gap(LinearLayout form,int n){form.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(n)));}
-    private TextView text(String value,int size){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);return v;}
+    private TextView text(String value,int size){TextView v=k5Text();v.setText(value);v.setTextSize(size);return v;}
     private TextView muted(String value,int size){TextView v=text(value,size);v.setTextColor(AppUi.MUTED);v.setLineSpacing(dp(3),1f);return v;}
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        k5Heading("登录慧生活798");
         Diag.install(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
@@ -85,12 +86,12 @@ public final class LifeLoginActivity extends Page {
         Diag.event(Diag.INFO,"LIFE","login.start","stage","page");
     }
     private Button primary(LinearLayout form,String label,Runnable action){
-        Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(16);b.setTextColor(AppUi.ON_ACCENT);
+        Button b=k5Button();b.setText(label);b.setAllCaps(false);b.setTextSize(16);b.setTextColor(AppUi.ON_ACCENT);
         b.setBackground(AppUi.shape(this,AppUi.ACCENT,12));b.setOnClickListener(v->action.run());
         form.addView(b,new LinearLayout.LayoutParams(-1,dp(48)));return b;
     }
     private Button quiet(LinearLayout form,String label,Runnable action){
-        Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(AppUi.ACCENT);
+        Button b=k5Button();b.setText(label);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(AppUi.ACCENT);
         AppUi.press(b,0x00ffffff,10);b.setOnClickListener(v->action.run());
         form.addView(b,new LinearLayout.LayoutParams(-1,dp(44)));return b;
     }

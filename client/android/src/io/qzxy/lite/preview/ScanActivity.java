@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Camera frames are decoded locally; identifying a device does not start it. */
 @SuppressWarnings("deprecation")
-public final class ScanActivity extends Page implements SurfaceHolder.Callback {
+public final class ScanActivity extends K5Page implements SurfaceHolder.Callback {
     private static final int CAMERA_PERMISSION = 10;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -64,21 +64,22 @@ public final class ScanActivity extends Page implements SurfaceHolder.Callback {
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private TextView label(String value, int size) {
-        TextView text = new TextView(this); text.setText(value); text.setTextSize(size); text.setTextColor(AppUi.INK);
+        TextView text = k5Text(); text.setText(value); text.setTextSize(size); text.setTextColor(AppUi.INK);
         text.setPadding(0, dp(8), 0, dp(8)); return text;
     }
     private TextView heading(String value) {
-        TextView text = new TextView(this); text.setText(value); text.setTextSize(20); text.setTextColor(AppUi.INK);
+        TextView text = k5Text(); text.setText(value); text.setTextSize(20); text.setTextColor(AppUi.INK);
         text.setTypeface(null, android.graphics.Typeface.BOLD); return text;
     }
     private Button button(String title, Runnable action) {
-        Button button = new Button(this); button.setText(title); button.setAllCaps(false); button.setMinHeight(dp(48));
+        Button button = k5Button(); button.setText(title); button.setAllCaps(false); button.setMinHeight(dp(48));
         button.setOnClickListener(v -> action.run()); return button;
     }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         life798=getIntent().getBooleanExtra("life798",false);
+        k5Heading("扫一扫");
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(AppUi.BG);
         final int side = AppUi.side(this, 16);
         root.setPadding(side, dp(8), side, dp(12));
@@ -98,7 +99,7 @@ public final class ScanActivity extends Page implements SurfaceHolder.Callback {
         LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(0, dp(2), 0, dp(6));
         titles.addView(heading("扫一扫"));
-        TextView mode = new TextView(this);
+        TextView mode = k5Text();
         mode.setText(life798 ? "慧生活798 · 对准设备上的二维码" : "趣智校园 · 对准设备上的二维码");
         mode.setTextSize(12); mode.setTextColor(AppUi.MUTED); mode.setPadding(0, dp(1), 0, 0);
         titles.addView(mode); header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
@@ -113,7 +114,7 @@ public final class ScanActivity extends Page implements SurfaceHolder.Callback {
         viewport.addView(new ScanFrame(this), new FrameLayout.LayoutParams(-1, -1));
         preview.setOnClickListener(v -> focusCamera());
 
-        hint = new TextView(this);
+        hint = k5Text();
         hint.setText(life798 ? "把设备码放进框内" : "把趣智校园设备码放进框内");
         hint.setTextSize(12); hint.setTextColor(0xffffffff);
         hint.setBackground(AppUi.shape(this, 0x59000000, 14));
@@ -136,7 +137,7 @@ public final class ScanActivity extends Page implements SurfaceHolder.Callback {
         viewport.setMinimumHeight(dp(200));
 
         // Only shown when the sensor actually zooms; a dead slider was pure clutter.
-        zoomRow = new LinearLayout(this); zoomRow.setGravity(Gravity.CENTER_VERTICAL);
+        zoomRow = k5Section(); zoomRow.setGravity(Gravity.CENTER_VERTICAL);
         zoomRow.setPadding(dp(2), dp(6), dp(2), 0); zoomRow.setVisibility(View.GONE);
         zoomLabel = label("1.0×", 12); zoomLabel.setTextColor(AppUi.MUTED);
         zoomRow.addView(zoomLabel, new LinearLayout.LayoutParams(dp(44), -2));

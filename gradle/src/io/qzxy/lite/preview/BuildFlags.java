@@ -16,6 +16,9 @@ final class BuildFlags {
     private BuildFlags() { }
 
     static SettingsPage.Renderer settingsRenderer(SettingsPage page, android.os.Bundle saved) {
+        if (page instanceof K5Page) {
+            return BuildConfig.COMPOSE_K5 ? ComposeK5.create((K5Page) page, saved) : null;
+        }
         if (page instanceof K4Page) {
             return BuildConfig.COMPOSE_K4 ? ComposeK4.create((K4Page) page, saved) : null;
         }

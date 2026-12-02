@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
  * person is still looking at the field rather than later behind a spinner. The password is sealed by
  * {@link EduVault}; this screen never writes it anywhere else and never logs it.</p>
  */
-public final class EduAccountActivity extends Page {
+public final class EduAccountActivity extends K5Page {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private DeviceScreen screen;
     private EditText user, password;
@@ -47,7 +47,7 @@ public final class EduAccountActivity extends Page {
             return false;
         });
 
-        status = new TextView(this);
+        status = k5Text();
         status.setTextSize(12);
         status.setTextColor(AppUi.MUTED);
         status.setPadding(dp(2), dp(10), dp(2), dp(2));
@@ -56,7 +56,7 @@ public final class EduAccountActivity extends Page {
 
         save = screen.primary("保存并登录", this::start);
 
-        Button clear = new Button(this);
+        Button clear = k5Button();
         clear.setText("清除已保存的账号");
         clear.setAllCaps(false);
         clear.setTextSize(13);
@@ -65,7 +65,7 @@ public final class EduAccountActivity extends Page {
         clear.setOnClickListener(v -> clearAccount());
         screen.root.addView(clear, new LinearLayout.LayoutParams(-1, dp(44)));
 
-        TextView web = new TextView(this);
+        TextView web = k5Text();
         web.setText("学校要求验证码时改用网页登录 →");
         web.setTextSize(13);
         web.setTextColor(AppUi.MUTED);
@@ -79,7 +79,7 @@ public final class EduAccountActivity extends Page {
     }
 
     private EditText field(String label, boolean secret) {
-        TextView caption = new TextView(this);
+        TextView caption = k5Text();
         caption.setText(label);
         caption.setTextSize(12);
         caption.setTextColor(AppUi.MUTED);

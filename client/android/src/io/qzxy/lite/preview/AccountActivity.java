@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** User-triggered SMS account integration; never triggers device or payment operations. */
-public final class AccountActivity extends Page {
+public final class AccountActivity extends K5Page {
     /** Set by the 余额 entry so the balance query starts on its own once the session is loaded. */
     static final String EXTRA_ACTION = "io.qzxy.lite.preview.action";
     static final String ACTION_BALANCE = "balance";
@@ -46,6 +46,7 @@ public final class AccountActivity extends Page {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        k5Heading("趣智校园账号");
         vault = new AccountVault(getApplicationContext());
         balanceOnOpen = getIntent() != null && ACTION_BALANCE.equals(getIntent().getStringExtra(EXTRA_ACTION));
         nextSendAt = getPreferences(MODE_PRIVATE).getLong("nextSendAt", 0);
@@ -65,7 +66,7 @@ public final class AccountActivity extends Page {
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private TextView text(String value, int size, int color) {
-        TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
+        TextView view = k5Text(); view.setText(value); view.setTextSize(size); view.setTextColor(color);
         view.setLineSpacing(dp(3), 1); return view;
     }
     private void gap(LinearLayout panel, int size) { panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(size))); }
@@ -87,7 +88,7 @@ public final class AccountActivity extends Page {
         return panel;
     }
     private Button button(String label, Runnable action) {
-        Button button = new Button(this); button.setText(label); button.setAllCaps(false);
+        Button button = k5Button(); button.setText(label); button.setAllCaps(false);
         button.setTextSize(16); button.setTextColor(AppUi.ON_ACCENT); button.setMinHeight(dp(54));
         GradientDrawable background = new GradientDrawable(); background.setColor(BLUE); background.setCornerRadius(dp(16));
         button.setBackground(background); button.setOnClickListener(v -> action.run()); return button;
@@ -214,7 +215,7 @@ public final class AccountActivity extends Page {
         });
         add(panel, logout);
         // Arriving from the 余额 entry: run the query without making the user tap again.
-        if (balanceOnOpen) { balanceOnOpen = false; refresh.post(refresh::performClick); }
+        if (balanceOnOpen) { balanceOnOpen = false; update(refresh::performClick); }
     }
     @Override protected void onDestroy() {
         destroyed = true; cancelled.set(true); handler.removeCallbacksAndMessages(null);

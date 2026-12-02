@@ -7,7 +7,7 @@ import android.view.*;
 import android.widget.*;
 import org.json.*;
 import java.util.*;
-public final class LifeWaterActivity extends Activity {
+public final class LifeWaterActivity extends K5Page {
  private final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
  private DeviceScreen screen;private String deviceDetails="正在读取设备…";
  private String did,qrId,uid="";private boolean busy,closed,askedLogin;private TextView info,status;private Button start,stop,refresh;private List<Integer> pays=Collections.emptyList();

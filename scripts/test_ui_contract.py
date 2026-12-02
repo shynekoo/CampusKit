@@ -113,6 +113,25 @@ def main():
     require(compose_week, "page.edit(null, day, section)", "ComposeWeek", "empty cells keep their add target")
     require(compose_week, "page.edit(null, day, free[index])", "ComposeWeek", "agenda keeps empty section selection")
 
+    compose_k5 = (compose_dir / "ComposeK5.kt").read_text(encoding="utf-8")
+    for activity_name in ("AccountActivity", "AccountInfoActivity", "EduAccountActivity",
+                          "LifeLoginActivity", "ScanActivity", "LifeDeviceActivity",
+                          "QzxyAlipayActivity", "UseCodeActivity"):
+        screen = (PREVIEW / f"{activity_name}.java").read_text(encoding="utf-8")
+        require(screen, f"class {activity_name} extends K5Page", activity_name,
+                "the existing Activity hosts K5")
+    water_page = ROOT / "client/fieldtest/src/io/qzxy/lite/preview/LifeWaterActivity.java"
+    require(water_page.read_text(encoding="utf-8"), "class LifeWaterActivity extends K5Page",
+            "LifeWaterActivity", "water UI remains inside the controlled source set")
+    require(compose_k5, "view.isEnabled && view.visibility == View.VISIBLE", "ComposeK5",
+            "blocked legacy actions must not be dispatched by Compose")
+    require(compose_k5, "view.performClick()", "ComposeK5", "reuse the original action listeners")
+    require(compose_k5, "view is EditText || view is CompoundButton", "ComposeK5",
+            "retain input filters and consent controls")
+    require(compose_k5, "view is FrameLayout -> NativeControl(", "ComposeK5",
+            "camera SurfaceView stays in the native preview")
+    require(compose_k5, "page::onBackPressed", "ComposeK5", "return to the original Activity callback")
+
     compose_k4 = (compose_dir / "ComposeK4.kt").read_text(encoding="utf-8")
     for activity_name, screen_name in (
         ("AcademicActivity", "AcademicScreen"), ("AcademicStatusActivity", "AcademicStatusScreen"),

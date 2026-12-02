@@ -5,11 +5,11 @@ import android.content.Intent;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
-public final class LifeDeviceActivity extends Page {
+public final class LifeDeviceActivity extends K5Page {
     private final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private TextView info,status;private Button query,water;private String code;private boolean direct;private LifeDeviceProfile profile;private boolean busy,askedLogin,awaitingLogin;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    @Override public void onCreate(Bundle saved){super.onCreate(saved);
+    @Override public void onCreate(Bundle saved){super.onCreate(saved);k5Heading("慧生活 · 设备");
         // "did" is a device id already; "qrId" is a sticker ticket that /qr/use must redeem.
         String deviceId=getIntent().getStringExtra("did"),ticket=getIntent().getStringExtra("qrId");
         if(deviceId!=null&&deviceId.matches("[A-Za-z0-9_-]{1,128}")){code=deviceId;direct=true;}
@@ -23,8 +23,8 @@ public final class LifeDeviceActivity extends Page {
         status=text(form,"先读取设备资料，再进入独立用水。读取资料不会开启用水。",14);
         button(form,"在慧生活原版使用",()->handoff());
     }
-    private TextView text(LinearLayout parent,String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(AppUi.INK);t.setPadding(0,dp(10),0,dp(10));parent.addView(t);return t;}
-    private Button button(LinearLayout parent,String value,Runnable action){Button b=new Button(this);b.setText(value);b.setOnClickListener(v->action.run());parent.addView(b);return b;}
+    private TextView text(LinearLayout parent,String value,int size){TextView t=k5Text();t.setText(value);t.setTextSize(size);t.setTextColor(AppUi.INK);t.setPadding(0,dp(10),0,dp(10));parent.addView(t);return t;}
+    private Button button(LinearLayout parent,String value,Runnable action){Button b=k5Button();b.setText(value);b.setOnClickListener(v->action.run());parent.addView(b);return b;}
     private void query(){if(busy)return;busy=true;query.setEnabled(false);status.setText("正在读取设备信息…");final LifeDeviceProfile previous=profile;
         worker.execute(()->{String stage="读取本机账号";try{org.json.JSONObject session=new LifeSessionVault(this).load();if(session==null){result(null,"已打开慧生活登录页，完成后再读取设备资料。");if(!askedLogin){askedLogin=true;awaitingLogin=true;startActivity(new Intent(this,LifeLoginActivity.class));}return;}
             String id;

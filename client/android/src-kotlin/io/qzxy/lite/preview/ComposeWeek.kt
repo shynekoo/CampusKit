@@ -74,11 +74,13 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = page::chooseTable, modifier = Modifier.weight(1f, fill = false)) {
-                Text(
-                    "$title ▾", Modifier.semantics { heading() }, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
-                )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                TextButton(onClick = page::chooseTable) {
+                    Text(
+                        "$title ▾", Modifier.semantics { heading() }, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
+                    )
+                }
             }
             Spacer(Modifier.width(4.dp))
             OutlinedButton(onClick = page::manage, enabled = !unreadable && !importing) {

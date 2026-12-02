@@ -35,6 +35,7 @@
 - K2 的四个 Activity 通过 `SettingsPage` 接入共用的 Compose 生命周期宿主。渠道、预览更新、主题偏好、数据清除与确认由原 Java 入口处理。Compose 订阅界面刷新，首次启动仍调用原 `NoticeDialog`。
 - 主界面复用同一个 Compose 生命周期宿主。`TimetableActivity` 和 `MainNavigator` 持有周次、导航与返回状态，Compose 保存各 Tab 的滚动位置。课表详情、编辑、导入导出和备份通过原 Java 对话框执行，共用 `TimetableStore` 与桌面组件更新路径。
 - K4 的 Compose 页面通过 `K4Page` 读取加载、提示与业务结果。教务请求和评价写入由原 Activity 管理，保留会话、请求代次、确认和回读。诊断页面继续从 `Diag` 读取已脱敏记录，通过原确认与系统文件选择器执行清空、复制或导出。
+- `K5Page` 在现有账号、扫码、设备和授权 Activity 中提供 Compose 布局。Compose 读取显示状态并调用原操作监听器。相机 Surface、敏感表单输入和系统确认仍由原组件处理。
 - 诊断日志另分三层：`core/DiagRedact`（字段白名单与脱敏）、`core/DiagEvent` / `DiagCatalog`（行格式与文案）、
   `android/Diag`（开关、崩溃兜底、写盘）与 `android/DiagFiles`（轮转）。规则在 core 里由 JVM 断言锁住，
   存储与页面在 android 里。详见 [`diagnostics.md`](diagnostics.md)。

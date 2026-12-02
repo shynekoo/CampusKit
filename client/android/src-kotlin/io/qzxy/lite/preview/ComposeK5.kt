@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.qzxy.lite.preview
+
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+
+internal object ComposeK5 {
+    @JvmStatic
+    fun create(page: K5Page, saved: Bundle?): SettingsPage.Renderer =
+        CampusComposeRenderer(page, saved, R.id.k5_compose, "k5ComposeState") { revision ->
+            CampusTheme(revision) { K5Screen(page, revision) }
+        }
+}
+
+private data class K5Content(val view: View, val children: List<K5Content> = emptyList())
+
+private fun snapshot(view: View): K5Content = when {
+    view is LinearLayout && (0 until view.childCount).none { view.getChildAt(it) is SeekBar } ->
+        K5Content(view, (0 until view.childCount).map { snapshot(view.getChildAt(it)) })
+    view is ScrollView -> K5Content(view, (0 until view.childCount).map { snapshot(view.getChildAt(it)) })
+    else -> K5Content(view)
+}
+
+@Composable
+private fun K5Screen(page: K5Page, revision: Int) {
+    val root = page.presentation()
+    val heading = page.k5Heading()
+    val items = remember(root) { snapshot(root).children }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = page::onBackPressed) { Text("返回") }
+                    Text(heading, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge)
+                }
+                key(root) {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items.forEach { K5Item(it, heading, revision, topLevel = true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun K5Item(item: K5Content, heading: String, revision: Int, topLevel: Boolean = false) {
+    val view = item.view
+    val visible = remember(item, revision) { view.visibility == View.VISIBLE }
+    if (!visible) return
+    when {
+        item.children.isNotEmpty() -> {
+            val components = @Composable {
+                item.children.forEach { K5Item(it, heading, revision) }
+            }
+            if (view is LinearLayout && view.orientation == LinearLayout.HORIZONTAL) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = { components() })
+            } else if (topLevel && view !is ScrollView) {
+                K4Card { components() }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { components() }
+            }
+        }
+        view is EditText || view is CompoundButton || view is LinearLayout -> {
+            // Keep Android input filters, autofill and controller-bound consent/zoom widgets.
+            NativeControl(view, Modifier.fillMaxWidth())
+        }
+        view is FrameLayout -> NativeControl(
+            view,
+            Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 480.dp).aspectRatio(.96f),
+        )
+        view is ProgressBar -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        view is Button -> {
+            val label = remember(item, revision) { view.text.toString().ifBlank { view.contentDescription?.toString().orEmpty() } }
+            val enabled = remember(item, revision) { view.isEnabled }
+            if (label != "返回" && !label.startsWith("‹ 返回") && label.isNotBlank()) {
+                val action = { if (view.isEnabled && view.visibility == View.VISIBLE) view.performClick() else false }
+                if (topLevel) Button(onClick = { action() }, modifier = Modifier.fillMaxWidth(), enabled = enabled) {
+                    Text(label)
+                } else OutlinedButton(onClick = { action() }, enabled = enabled) { Text(label) }
+            }
+        }
+        view is TextView -> {
+            val value = remember(item, revision) { view.text.toString() }
+            if (value.isBlank() || value == heading || value.startsWith("‹ 返回")) return
+            if (view.isClickable && !view.isTextSelectable) {
+                TextButton(onClick = { if (view.isEnabled && view.visibility == View.VISIBLE) view.performClick() }) {
+                    Text(value)
+                }
+            } else {
+                val large = view.textSize / view.resources.displayMetrics.scaledDensity >= 18f
+                val style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
+                if (view.isTextSelectable) {
+                    Surface(
+                        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        SelectionContainer(Modifier.padding(12.dp)) {
+                            Text(value, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = style)
+                        }
+                    }
+                } else Text(value, style = style)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeControl(view: View, modifier: Modifier) {
+    AndroidView(
+        factory = {
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            view
+        },
+        modifier = modifier,
+    )
+}
