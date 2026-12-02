@@ -3,6 +3,11 @@ package io.qzxy.lite.preview
 
 import android.os.Bundle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,8 +101,14 @@ internal fun K4Title(text: String) {
 
 @Composable
 internal fun K4Disclosure(expanded: Boolean, content: @Composable () -> Unit) {
-    if (MotionSpec.shouldAnimate(LocalContext.current)) AnimatedVisibility(expanded) { content() }
-    else if (expanded) content()
+    if (MotionSpec.shouldAnimate(LocalContext.current)) {
+        val duration = MotionSpec.LIST_TOGGLE_DURATION.toInt()
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = tween(duration)) + fadeIn(animationSpec = tween(duration)),
+            exit = shrinkVertically(animationSpec = tween(duration)) + fadeOut(animationSpec = tween(duration)),
+        ) { content() }
+    } else if (expanded) content()
 }
 
 @Composable

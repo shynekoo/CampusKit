@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.qzxy.lite.core.EduAcademic
 import io.qzxy.lite.core.EduTableColumns
@@ -16,35 +21,100 @@ import io.qzxy.lite.core.EduTableColumns
 internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
     val controls = remember(revision) { page.controls.toList() }
     val rows = remember(revision) { page.resultRows.toList() }
-    K4Screen(if (page.showsGrades()) "成绩查询" else "空教室查询", page,
-        page.message, page.screenLoading, page::reload) {
+    val grades = page.showsGrades()
+    val loading = page.screenLoading
+    K4Screen(if (grades) "成绩查询" else "空教室查询", page,
+        page.message, loading, page::reload) {
         item("filters") {
             K4Card {
                 if (controls.isNotEmpty()) {
-                    K4Title("查询条件")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        controls.forEach { control ->
-                            FilterChip(
-                                selected = false,
-                                onClick = { control.action.run() },
-                                enabled = !page.screenLoading,
-                                label = {
-                                    Column {
-                                        Text(control.label, style = MaterialTheme.typography.labelMedium)
-                                        Text(control.value + if (control.note.isBlank()) "" else " · ${control.note}")
-                                    }
-                                },
-                            )
+                    if (grades) {
+                        K4Title("查询条件")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            controls.forEach { control ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { control.action.run() },
+                                    enabled = !loading,
+                                    label = {
+                                        Column {
+                                            Text(control.label, style = MaterialTheme.typography.labelMedium)
+                                            Text(control.value + if (control.note.isBlank()) "" else " · ${control.note}")
+                                        }
+                                    },
+                                )
+                            }
                         }
+                    } else {
+                        ClassroomFilters(controls, loading)
                     }
                 }
                 EduAccountActions(page::openAccount, page::openLogin, page::signOut)
-                TextButton(onClick = page::openWebQuery) {
-                    Text(if (page.showsGrades()) "网页成绩与平时分" else "在教务网页查询")
-                }
+                if (!grades) TextButton(onClick = page::openWebQuery) { Text("在教务网页查询") }
             }
         }
         itemsIndexed(rows) { _, row -> K4Card { K4Value(row.title, row.detail, row.value) } }
+    }
+}
+
+/** 空教室查询的主条件：周次、星期、节次决定结果，其余是缩小范围的可选项。 */
+private val PRIMARY_ROOM_FILTERS = listOf("周次", "星期", "节次")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClassroomFilters(controls: List<AcademicActivity.Control>, loading: Boolean) {
+    val primary = PRIMARY_ROOM_FILTERS.mapNotNull { name -> controls.firstOrNull { it.label == name } }
+    val secondary = controls.filter { it.label !in PRIMARY_ROOM_FILTERS }
+    K4Title("查询条件")
+    if (primary.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            primary.forEach { control ->
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 84.dp)
+                        .clickable(enabled = !loading) { control.action.run() },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(control.label, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            control.value,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                        )
+                        if (control.note.isNotBlank()) {
+                            Text(control.note, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (secondary.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            secondary.forEach { control ->
+                Text(
+                    control.label + " " + control.value,
+                    modifier = Modifier
+                        .clickable(enabled = !loading) { control.action.run() }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -90,7 +160,11 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
         itemsIndexed(visible, key = { _, row -> "credit-${row.index}" }) { _, row ->
             val node = row.node
             val expanded = if (row.hasChildren) row.index !in collapsed else row.index in opened
-            Box(Modifier.padding(start = ((node.depth - 1).coerceIn(0, 4) * 10).dp)) {
+            Box(
+                Modifier
+                    .padding(start = ((node.depth - 1).coerceIn(0, 4) * 10).dp)
+                    .animateItem(),
+            ) {
                 K4Card {
                     TextButton(onClick = {
                         if (row.hasChildren) {
