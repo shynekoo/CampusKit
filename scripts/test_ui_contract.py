@@ -105,6 +105,11 @@ def main():
     require(compose_main, "stateHolder.SaveableStateProvider(tab)", "ComposeMain", "save scroll separately per tab")
     require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
     require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
+    require(compose_main, "detectHorizontalDragGestures", "ComposeMain", "edge tabs swipe back to the timetable")
+    require(compose_main, "tab == 0 && dragged > swipeThreshold", "ComposeMain",
+            "today page swipes right into the timetable")
+    require(compose_main, "tab == 2 && dragged < -swipeThreshold", "ComposeMain",
+            "account page swipes left into the timetable")
     require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
     require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
     require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")

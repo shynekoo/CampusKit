@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,12 +43,31 @@ internal object ComposeMain {
 private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tab = remember(revision) { page.selectedTab() }
     val stateHolder = rememberSaveableStateHolder()
+    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    var dragged by remember { mutableFloatStateOf(0f) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f)) {
+            Box(
+                Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f).pointerInput(tab) {
+                    // Today sits left of the timetable and the account page sits right of it,
+                    // so both edge tabs return to the timetable with an outward-free swipe.
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onHorizontalDrag = { _, amount -> dragged += amount },
+                        onDragEnd = {
+                            when {
+                                tab == 0 && dragged > swipeThreshold -> page.openTab(1)
+                                tab == 2 && dragged < -swipeThreshold -> page.openTab(1)
+                            }
+                            dragged = 0f
+                        },
+                        onDragCancel = { dragged = 0f },
+                    )
+                },
+            ) {
                 stateHolder.SaveableStateProvider(tab) {
                     val progress = remember { Animatable(1f) }
                     LaunchedEffect(tab) {
