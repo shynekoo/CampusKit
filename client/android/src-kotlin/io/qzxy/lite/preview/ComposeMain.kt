@@ -8,7 +8,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,13 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.abs
 
 internal val campusDays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 private val tabNames = listOf("今日", "课表", "账号")
@@ -43,27 +45,14 @@ internal object ComposeMain {
 private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tab = remember(revision) { page.selectedTab() }
     val stateHolder = rememberSaveableStateHolder()
-    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
     var previousTab by remember { mutableIntStateOf(tab) }
-    val edgeSwipe = if (tab == 1) Modifier else Modifier.pointerInput(tab, swipeThreshold) {
-        var dragged = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { dragged = 0f },
-            onHorizontalDrag = { _, amount -> dragged += amount },
-            onDragEnd = {
-                if ((tab == 0 && dragged > swipeThreshold) || (tab == 2 && dragged < -swipeThreshold)) {
-                    page.openTab(1)
-                }
-            },
-        )
-    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f).then(edgeSwipe),
+                Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f).swipeIntoTimetable(page, tab),
             ) {
                 stateHolder.SaveableStateProvider(tab) {
                     val progress = remember { Animatable(1f) }
@@ -109,6 +98,42 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private fun Modifier.swipeIntoTimetable(page: TimetableActivity, tab: Int): Modifier {
+    val direction = when (tab) {
+        0 -> 1 // Today: swipe right to open the current week.
+        2 -> -1 // Account: swipe left to reopen the selected week.
+        else -> return this
+    }
+    return pointerInput(page, tab) {
+        val distance = 48.dp.toPx()
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var horizontal = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pointer = event.changes.singleOrNull() ?: break
+                if (pointer.id != down.id || pointer.isConsumed) break
+                val delta = pointer.position - down.position
+                val travel = direction * delta.x
+                if (!pointer.pressed) {
+                    if (horizontal && travel >= distance && travel > abs(delta.y)) {
+                        pointer.consume()
+                        if (tab == 0) page.showCurrentSchedule() else page.openTab(1)
+                    }
+                    break
+                }
+                // Claim the drag before a child tap or scroller, after the axis is clear.
+                if (!horizontal) {
+                    if (travel <= -slop || (abs(delta.y) >= slop && abs(delta.y) >= abs(delta.x))) break
+                    horizontal = travel >= slop && travel > abs(delta.y)
+                }
+                if (horizontal) pointer.consume()
             }
         }
     }

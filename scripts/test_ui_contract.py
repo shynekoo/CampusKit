@@ -105,15 +105,22 @@ def main():
     require(compose_main, "stateHolder.SaveableStateProvider(tab)", "ComposeMain", "save scroll separately per tab")
     require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
     require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
-    require(compose_main, "detectHorizontalDragGestures", "ComposeMain", "edge tabs swipe back to the timetable")
-    require(compose_main, "if (tab == 1) Modifier else Modifier.pointerInput", "ComposeMain",
-            "week paging owns horizontal gestures on the schedule tab")
+    require(compose_main, "weight(1f).swipeIntoTimetable(page, tab)", "ComposeMain",
+            "both swipes are handled by the shared tab content")
+    require(compose_main, "awaitPointerEvent(PointerEventPass.Initial)", "ComposeMain",
+            "the parent resolves horizontal movement before child click and scroll handlers")
+    require(compose_main, "else -> return this", "ComposeMain", "week paging keeps its own gestures")
     require(compose_main, "switched && MotionSpec.shouldAnimate(page)", "ComposeMain",
             "startup and restored tabs remain visible without replaying the tab animation")
-    require(compose_main, "tab == 0 && dragged > swipeThreshold", "ComposeMain",
+    require(compose_main, "0 -> 1 // Today", "ComposeMain",
             "today page swipes right into the timetable")
-    require(compose_main, "tab == 2 && dragged < -swipeThreshold", "ComposeMain",
+    require(compose_main, "2 -> -1 // Account", "ComposeMain",
             "account page swipes left into the timetable")
+    require(compose_main, "abs(delta.y) >= slop && abs(delta.y) >= abs(delta.x)", "ComposeMain",
+            "allow vertically dominant gestures to scroll without switching tabs")
+    require(compose_main, "if (tab == 0) page.showCurrentSchedule() else page.openTab(1)", "ComposeMain",
+            "preserve the current-week entry from Today and the selected-week entry from Account")
+    forbid(compose_today, ".pointerInput(", "ComposeToday", "do not install a second horizontal gesture handler")
     require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
     require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
     require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")
