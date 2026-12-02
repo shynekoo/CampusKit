@@ -11,12 +11,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 import warnings
 from contextlib import contextmanager
 from pathlib import Path
 
-from beta_channels import GITEE_GIT, GITEE_REPO, Gitee, GitHub, publish_channel, read_pointer
+from beta_channels import (GITEE_GIT, GITEE_REPO, Gitee, GitHub, RetryableReleaseError,
+                           publish_channel, read_pointer)
 from build_gradle import ROOT, build, git, release_versions, verify_signature, write_json
 from build_preview import check_version_code, check_version_name
 from check_release import SDK_TOOLS, sha256_file, update_urls
@@ -126,16 +128,23 @@ def configure_version(version, args):
 
 def build_signed(delivery):
     previous = os.environ.get("QZXY_KS_PASS")
+    previous_key = os.environ.get("CAMPUSKIT_KEYSTORE")
     try:
-        if not previous:
-            os.environ["QZXY_KS_PASS"] = (read_credential("CampusKit/ReleaseKeystore")
-                                            or secret("原发行密钥库口令："))
+        if not previous_key:
+            key = Path.home() / ".campuskit/preview.p12"
+            if not key.is_file():
+                raise RuntimeError("未找到本机发行密钥库，请设置 CAMPUSKIT_KEYSTORE")
+            os.environ["CAMPUSKIT_KEYSTORE"] = str(key)
+        os.environ["QZXY_KS_PASS"] = (read_credential("CampusKit/ReleaseKeystore") or previous
+                                        or secret("原发行密钥库口令："))
         build("beta", delivery, True, offline=True, beta_candidate=True)
     finally:
         if previous is None:
             os.environ.pop("QZXY_KS_PASS", None)
         else:
             os.environ["QZXY_KS_PASS"] = previous
+        if previous_key is None:
+            os.environ.pop("CAMPUSKIT_KEYSTORE", None)
 
 
 def stage_artifacts(session, delivery, beta, source, branch, sdk_tools):
@@ -273,6 +282,14 @@ def validate_checkout(plan, manifests):
             raise RuntimeError("工作区清单与该候选不一致")
 
 
+def archive_with_retry(*args):
+    try:
+        publish_channel(*args)
+    except RetryableReleaseError:
+        time.sleep(3)
+        publish_channel(*args)
+
+
 def publish(args, session):
     saved = read_json(session / "plan.json")
     wanted = saved["plan"]
@@ -374,8 +391,8 @@ def publish(args, session):
                                  f"\n\n源码 {source_url}\n提交 {plan['source']}\n"
                                  f"版本代码 {plan['versionCode']}\nSHA-256 {plan['sha256']}\n"
                                  "真机验收 UNVERIFIED\n", encoding="utf-8")
-                publish_channel(selected, tag, notes, (release_apk, release_report, beta_json),
-                                beta_json, data, pointer_url, temp, lambda phase: record(name, phase))
+                archive_with_retry(selected, tag, notes, (release_apk, release_report, beta_json),
+                                   beta_json, data, pointer_url, temp, lambda phase: record(name, phase))
                 gate(args.version, delivery, manifests, remote=True, channels=(name,))
                 record(name, "PASS")
         except (OSError, EOFError, RuntimeError, ValueError, KeyError, getpass.GetPassWarning,
@@ -409,7 +426,7 @@ def main(argv=None):
     parser.add_argument("--authorize-signing", action="store_true")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--approve")
-    parser.add_argument("--authorized", action="store_true", help="已获得本版本的一次完整发布授权")
+    parser.add_argument("--authorized", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         if check_version_name(args.version, True) != args.version:
@@ -417,8 +434,6 @@ def main(argv=None):
         session = ROOT / "build/beta-publish" / args.version
         with lock_session():
             if args.phase == "release":
-                if not args.authorized:
-                    raise RuntimeError("需要本版本的一次完整发布授权")
                 if not (session / "plan.json").is_file():
                     args.authorize_local_commit = args.authorize_signing = True
                     prepare(args, session)

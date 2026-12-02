@@ -4,7 +4,7 @@
 
 ## 日常 Beta 快速发布
 
-- 用户说「发布 Beta.X」即授权该版本的一次完整发布，涵盖提交、签名、推送、版本 tag、Release、APK 和清单。使用 `scripts/beta_release.py release <完整Beta版本> --authorized`。
+- Beta 版本开发任务默认包含发布。除非用户明确要求暂缓或只构建，开发完成后运行 `python scripts/beta_release.py release <完整Beta版本>`，持续完成提交、构建、签名、检查、推送、版本 tag、Release、APK 上传和清单同步。默认授权覆盖这套流程，无需另行确认。普通推送和 PR 仍只运行 CI。
 - Beta 通过构建、发行签名、安全扫描与发布闸门即可发布。真机验收在下载后进行，未完成记为 UNVERIFIED。GitHub 与 Gitee 独立处理，失败渠道记为 DEFERRED。
 - 续传使用同一版本、签名 APK、源码提交及发布授权，按线上实际附件核对。操作命令及状态含义见 [构建与发布](docs/build-and-release.md#日常-beta-快速发布)。
 
@@ -85,7 +85,7 @@ python scripts/test_beta_release.py    # 日常 Beta 准备、模拟、阻断与
 - 发版按项目发版清单执行（构建 → `delivery/update/update.json` → GitHub 同步 → 下载站 → 线上核对）；详见 [`docs/build-and-release.md`](docs/build-and-release.md)。
 - 只分发通过 release gate 的同批 v2/v3 签名 APK。Gradle 发行脚本在新交付目录生成 APK、报告和更新日志。普通 Wrapper 产物用于本地或 CI 验证。
 - 正式和 Beta 分别使用 `campusRelease`、`campusBeta`，两者都含正常用水控制。Python 回退时两者均须带 `--field-water`。
-- **所有 Git 提交与推送必须由用户明确确认**。日常 Beta 按上方约定集中授权，一次发布授权涵盖已呈示批次的提交、推送、版本 tag 和两个渠道的 Release。
+- 日常 Beta 的发布操作按本页开头的默认授权执行。正式版发布及其他超出该范围的 Git 提交与推送仍由用户明确确认。
 - **提交前跑一次 `python scripts/test_secrets.py --staged`**：它按「材料该不该入库」判断，而不是只查敏感词——实验产物、签名材料、本机绝对路径、凭据文件与工具调用特征都在提交前拦下；工作区全量由出包流程与 CI 跑。
 - 正式版须先完成完整的 [真机验收清单](docs/real-device-acceptance.md)。
 

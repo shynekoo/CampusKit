@@ -4,6 +4,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -18,10 +19,16 @@ GITEE_GIT = f"https://gitee.com/{GITEE_REPO}.git"
 GITEE_API = f"https://gitee.com/api/v5/repos/{GITEE_REPO}"
 
 
+class RetryableReleaseError(RuntimeError):
+    """A transient remote failure that can be retried by rereading the release."""
+
+
 def remote_file(url, path):
     if not url.startswith("https://"):
         raise RuntimeError("附件下载地址必须使用 HTTPS")
     error = download(url, path, timeout=90)
+    if error and re.search(r"HTTP (?:429|5\d\d)|URLError|TimeoutError", error):
+        error = download(url, path, timeout=90)
     if error:
         raise RuntimeError(error)
 
@@ -171,7 +178,10 @@ class Gitee:
         except urllib.error.HTTPError as error:
             if missing and error.code == 404:
                 return None
-            raise RuntimeError(f"Gitee API {method} 返回 HTTP {error.code}") from None
+            failure = RetryableReleaseError if error.code == 429 or error.code >= 500 else RuntimeError
+            raise failure(f"Gitee API {method} 返回 HTTP {error.code}") from None
+        except (TimeoutError, urllib.error.URLError) as error:
+            raise RetryableReleaseError(f"Gitee API {method} 未完成：{type(error).__name__}") from None
         except (OSError, ValueError) as error:
             raise RuntimeError(f"Gitee API {method} 未完成：{type(error).__name__}") from None
 

@@ -2,10 +2,10 @@
 
 ## 日常 Beta 快速发布
 
-说「发布 Beta.X」即授权该版本的一次完整发布。Agent 在干净检出运行 `python scripts/beta_release.py release <完整Beta版本> --authorized`。首次登记新版本时以 `--notes` 提供更新日志。已有同批签名产物时用 `--delivery <交付目录>` 导入。保留 `prepare` 和 `publish` 命令供签名候选与无上传模拟使用。
+Beta 版本开发任务默认包含发布，只有用户明确要求暂缓时才停在开发或构建阶段。Agent 在干净检出运行 `python scripts/beta_release.py release <完整Beta版本>`，自动完成本次发布所需的提交、构建、签名、推送、版本 tag、Release 和清单同步。首次登记新版本时以 `--notes` 提供更新日志。已有同批签名产物时用 `--delivery <交付目录>` 导入。保留 `prepare` 和 `publish` 供单独构建或无上传模拟。普通分支推送和 PR 继续只运行 CI。
 
 - 构建、原发行证书 v2/v3 验签、敏感信息扫描、APK 构建形态、版本和发布闸门通过后即可发布 Beta。真机验收在下载后进行，未完成记为 UNVERIFIED。正式版继续要求完整真机验收。
-- Windows 优先读取凭据管理器中的普通凭据 `CampusKit/ReleaseKeystore` 和 `CampusKit/GiteeToken`。签名时仍需指定本机仓库外的密钥库位置。无可用签名口令时只在本机无回显输入一次；Gitee 无可用认证时可延期。
+- Windows 优先读取凭据管理器中的普通凭据 `CampusKit/ReleaseKeystore` 和 `CampusKit/GiteeToken`。签名使用受控主机的现有密钥库，也可通过 `CAMPUSKIT_KEYSTORE` 指定仓库外的位置。已有签名任务时等待其交付再导入。缺少口令时在本机无回显输入一次，Gitee 无可用认证时可延期。
 - GitHub 与 Gitee 独立核验线上版本。每个渠道先上传并校验同一份签名 APK，再更新自己的 `preview/beta.json`。另一渠道失败时，已核验渠道照常同步本地清单。失败渠道标为 DEFERRED，国内站保持现有清单。
 - 用同一条命令续传，保留 `build/beta-publish/<完整Beta版本>/plan.json`、`state.json` 及签名包。脚本按远端实际附件判断进度，同名不同内容会阻断。确认没有发布进程后再处理残留的 `.active` 锁。
 

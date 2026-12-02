@@ -94,12 +94,35 @@ class WorkflowTests(TestCase):
             beta.origin.assert_not_called()
 
     def test_windows_vault_is_used_instead_of_prompt(self):
-        with patch.dict(beta.os.environ, {"QZXY_KS_PASS": ""}), \
+        with patch.dict(beta.os.environ, {"QZXY_KS_PASS": "", "CAMPUSKIT_KEYSTORE": "fixture-path"}), \
                 patch.multiple(beta, read_credential=Mock(return_value="fixture"), secret=Mock(), build=Mock()):
             beta.build_signed(self.delivery)
             beta.read_credential.assert_called_once_with("CampusKit/ReleaseKeystore")
             beta.secret.assert_not_called()
             beta.build.assert_called_once_with("beta", self.delivery, True, offline=True, beta_candidate=True)
+
+    def test_release_prepares_and_publishes_without_an_approval_flag(self):
+        def finish_prepare(args, session):
+            session.mkdir()
+            beta.write_json(session / "plan.json", {"approval": "same-candidate"})
+            self.assertTrue(args.authorize_local_commit and args.authorize_signing)
+
+        def verify_publication(args, _session):
+            self.assertTrue(args.execute)
+            self.assertEqual(args.approve, "same-candidate")
+
+        with patch.multiple(beta, ROOT=self.root, prepare=Mock(side_effect=finish_prepare),
+                            publish=Mock(side_effect=verify_publication)):
+            self.assertEqual(beta.main(["release", self.args.version]), 0)
+            beta.prepare.assert_called_once()
+            beta.publish.assert_called_once()
+
+    def test_transient_archive_failure_rechecks_the_same_candidate(self):
+        with patch.object(beta, "publish_channel", side_effect=[channels.RetryableReleaseError("timeout"), None]) as run, \
+                patch.object(beta.time, "sleep"):
+            beta.archive_with_retry("same candidate")
+            self.assertEqual(run.call_count, 2)
+            run.assert_called_with("same candidate")
 
     def test_artifact_change_invalidates_approval(self):
         self.plan_file()
