@@ -97,16 +97,27 @@ class GitHub:
 
     def get(self, tag):
         info = self.api("releases/tags/" + tag)
-        if info.returncode:
-            if "HTTP 404" in info.stderr:
-                return None
+        if not info.returncode:
+            return json.loads(info.stdout)
+        if "HTTP 404" not in info.stderr:
             raise RuntimeError("GitHub Release 查询失败")
-        return json.loads(info.stdout)
+        # The by-tag endpoint does not resolve unpublished drafts.
+        drafts = self.api("releases", "--paginate", "--jq",
+                          ".[] | select(.tag_name == " + json.dumps(tag) + ")")
+        if drafts.returncode:
+            raise RuntimeError("GitHub Release 草稿查询失败")
+        matches = [json.loads(line) for line in drafts.stdout.splitlines() if line.strip()]
+        if len(matches) > 1:
+            raise RuntimeError("GitHub 存在多个同版本 Release")
+        return matches[0] if matches else None
 
     def create(self, tag, notes):
         self.command("create", tag, "--verify-tag", "--prerelease", "--draft",
                      "--latest=false", "--title", tag[1:], "--notes-file", str(notes))
-        return self.get(tag)
+        release = self.get(tag)
+        if release is None:
+            raise RetryableReleaseError("GitHub 新草稿尚未可见")
+        return release
 
     def asset(self, release, name):
         matches = [asset for asset in release["assets"] if asset["name"] == name]

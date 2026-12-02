@@ -264,6 +264,16 @@ class ChannelTests(TestCase):
             remote.verify.assert_called_once()
             remote.api.assert_called_once_with("releases/assets/9", "--method", "PATCH", "-f", "name=beta.json")
 
+    def test_github_finds_existing_draft_when_lookup_by_tag_returns_404(self):
+        remote = channels.GitHub()
+        draft = {"id": 32, "tag_name": "v2.6.1-beta.5", "draft": True, "assets": []}
+        with patch.object(remote, "api", side_effect=[
+            SimpleNamespace(returncode=1, stderr="HTTP 404"),
+            SimpleNamespace(returncode=0, stdout=json.dumps(draft) + "\n"),
+        ]) as api:
+            self.assertEqual(remote.get(draft["tag_name"]), draft)
+            self.assertEqual(api.call_args.args[:2], ("releases", "--paginate"))
+
 
 if __name__ == "__main__":
     main()
