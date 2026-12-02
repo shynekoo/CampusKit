@@ -217,6 +217,12 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
         add(column, row);
         caption(column, chosen == 0 ? "默认 #275DAD" : "自定义 " + hex(chosen) + "，长按任一卡片恢复默认。");
 
+        heading(column, "底栏样式");
+        LinearLayout bottomBar = card();
+        add(bottomBar, segmented(new String[]{"贴底", "悬浮"}, Theme.floatingBottomBar() ? 1 : 0,
+            value -> setFloatingBottomBar(value == 1)));
+        add(column, bottomBar);
+
         heading(column, "交互");
         LinearLayout motion = card();
         toggleRow(motion, "返回手势动画", "系统支持时跟手缩成卡片", Theme.slide(), value -> {
@@ -285,6 +291,7 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
     void setAppMode(int mode) { Theme.setMode(this, mode); render(); }
     void resetAppAccent() { Theme.setAccent(this, 0); render(); }
+    void setFloatingBottomBar(boolean enabled) { Theme.setFloatingBottomBar(this, enabled); render(); }
     void setBackAnimation(boolean enabled) {
         Theme.setSlide(this, enabled);
         refreshBackMode();
@@ -319,12 +326,16 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
         heading(column, "课程配色");
         LinearLayout palette = card();
-        add(palette, segmented(new String[]{"默认", "自定义"}, Theme.palette(), value -> {
-            if (value == Theme.BUILT_IN) Theme.resetCustomFills(this);
-            else Theme.setPalette(this, Theme.PICKED);
+        add(palette, segmented(new String[]{"默认", "自定义"}, Theme.palette() <= Theme.PICKED ? Theme.palette() : -1, value -> {
+            Theme.setPalette(this, value);
             render();
         }));
-        caption(palette, Theme.palette() == Theme.PICKED ? "点一格改一个颜色，恢复默认会把整组还原。" : "内置 18 色，按课程名分配，两门课不会撞色。");
+        gap(palette, 8);
+        add(palette, segmented(new String[]{"海盐蓝绿", "落日橘粉"}, Theme.palette() - Theme.OCEAN, value -> {
+            Theme.setPalette(this, Theme.OCEAN + value);
+            render();
+        }));
+        caption(palette, Theme.palette() == Theme.PICKED ? "点一格改一个颜色。切换配色会保留已选的自定义颜色。" : "每套 18 色。切换配色时沿用课程的颜色位置。");
         if (Theme.palette() == Theme.PICKED) {
             gap(palette, 10);
             LinearLayout slots = new LinearLayout(this);

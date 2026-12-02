@@ -1013,6 +1013,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         renderHeader();
         renderContent(false, 0);
         navBar.refreshPalette();           // 主题换色后胶囊底色/文字取新的 AppUi 调色板
+        shell.refreshNavStyle();
         navBar.select(nav.tab(), false);   // keep capsule in sync without animating
         if (Diag.DETAIL) Diag.event(Diag.INFO, "UI", "render.done", "stage", "timetable",
             "courses", courses.size(), "week", week);

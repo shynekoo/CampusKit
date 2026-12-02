@@ -29,6 +29,8 @@ final class Theme {
     static final int AUTO = 0, LIGHT = 1, DARK = 2;
     /** 课程配色 / 文字颜色：0 用内置，1 用读者挑的。 */
     static final int BUILT_IN = 0, PICKED = 1;
+    static final int OCEAN = io.qzxy.lite.core.TimetablePalette.OCEAN;
+    static final int SUNSET = io.qzxy.lite.core.TimetablePalette.SUNSET;
 
     /** 品牌蓝，也是主题色「默认」的那一档。 */
     static final int BRAND = 0xff275dad;
@@ -47,7 +49,7 @@ final class Theme {
 
     private static int mode = AUTO, accent = 0, palette = BUILT_IN, ink = 0,
         radius = DEFAULT_RADIUS, opacity = DEFAULT_OPACITY;
-    private static boolean slide = true, grid = false, dark;
+    private static boolean slide = true, grid = false, dark, floatingBottomBar;
     private static int[] fills = new int[SLOTS];
     /** Bumped on every save: a page that rendered under an older look knows to draw again. */
     private static int revision;
@@ -60,7 +62,9 @@ final class Theme {
         mode = prefs.getInt("mode", AUTO);
         accent = prefs.getInt("accent", 0);
         slide = prefs.getBoolean("slide", true);
-        palette = prefs.getInt("palette", BUILT_IN);
+        int savedPalette = prefs.getInt("palette", BUILT_IN);
+        palette = savedPalette >= BUILT_IN && savedPalette <= SUNSET ? savedPalette : BUILT_IN;
+        floatingBottomBar = prefs.getBoolean("floatingBottomBar", false);
         ink = prefs.getInt("ink", 0);
         radius = clamp(prefs.getInt("radius", DEFAULT_RADIUS), MIN_RADIUS, MAX_RADIUS);
         opacity = clamp(prefs.getInt("opacity", DEFAULT_OPACITY), 0, 100);
@@ -130,6 +134,7 @@ final class Theme {
     /** The chosen accent, or 0 when the reader left it at 默认. */
     static int accentChoice() { return accent; }
     static boolean slide() { return slide; }
+    static boolean floatingBottomBar() { return floatingBottomBar; }
     static int palette() { return palette; }
     static int inkChoice() { return ink; }
     static int radius() { return radius; }
@@ -146,7 +151,7 @@ final class Theme {
     static int fill(int slot) {
         int custom = customFill(slot);
         if (custom != 0) return custom;
-        return io.qzxy.lite.core.TimetablePalette.fill(slot + 1);
+        return io.qzxy.lite.core.TimetablePalette.fill(slot + 1, palette);
     }
 
     static int customFill(int slot) {
@@ -163,6 +168,7 @@ final class Theme {
         if (ink != 0) return ink;
         int custom = customFill(slot);
         if (custom != 0) return readableOn(custom);
+        if (palette == OCEAN || palette == SUNSET) return readableOn(fill(slot));
         return io.qzxy.lite.core.TimetablePalette.ink(slot + 1);
     }
 
@@ -181,6 +187,7 @@ final class Theme {
     static void setMode(Context context, int value) { save(context, p -> p.putInt("mode", value)); }
     static void setAccent(Context context, int color) { save(context, p -> p.putInt("accent", color)); }
     static void setSlide(Context context, boolean value) { save(context, p -> p.putBoolean("slide", value)); }
+    static void setFloatingBottomBar(Context context, boolean value) { save(context, p -> p.putBoolean("floatingBottomBar", value)); }
     static void setPalette(Context context, int value) { save(context, p -> p.putInt("palette", value)); }
     static void setInk(Context context, int color) { save(context, p -> p.putInt("ink", color)); }
     static void setRadius(Context context, int value) { save(context, p -> p.putInt("radius", clamp(value, MIN_RADIUS, MAX_RADIUS))); }

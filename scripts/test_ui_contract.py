@@ -104,6 +104,7 @@ def main():
     require(activity, "showCompose(saved);", "TimetableActivity", "restore Compose before the initial render")
     require(compose_main, "stateHolder.SaveableStateProvider(tab)", "ComposeMain", "save scroll separately per tab")
     require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
+    require(compose_main, "Theme.floatingBottomBar()", "ComposeMain", "apply the shared saved bottom bar style")
     require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
     require(compose_main, "weight(1f).swipeIntoTimetable(page, tab)", "ComposeMain",
             "both swipes are handled by the shared tab content")
@@ -966,6 +967,7 @@ def main():
             "点弹窗外或返回键取消，开关也要拨回关闭")
     require(more_src, "() -> revert(moved, settling)", "MoreActivity", "旧 View 的取消回调复位开关")
     compose_settings = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeSettings.kt").read_text(encoding="utf-8")
+    require(compose_settings, "page.setFloatingBottomBar(floating)", "ComposeSettings", "save the selected style through the existing theme settings")
     require(compose_settings, "page.changePreview(enabled", "ComposeSettings", "Compose 预览开关走共同确认入口")
     require(compose_settings, "page.confirm(true)", "ComposeSettings", "清除全部数据走原有确认入口")
     require(compose_settings, "page.confirm(false)", "ComposeSettings", "清除登录状态走原有确认入口")

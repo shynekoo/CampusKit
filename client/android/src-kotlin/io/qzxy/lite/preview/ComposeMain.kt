@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +48,7 @@ internal object ComposeMain {
 @Composable
 private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tab = remember(revision) { page.selectedTab() }
+    val floatingBar = remember(revision) { Theme.floatingBottomBar() }
     val stateHolder = rememberSaveableStateHolder()
     var previousTab by remember { mutableIntStateOf(tab) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -76,11 +79,16 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                 }
             }
             Surface(
+                modifier = if (floatingBar) Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp) else Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+                shape = if (floatingBar) RoundedCornerShape(28.dp) else RectangleShape,
+                border = if (floatingBar) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp,
+                shadowElevation = if (floatingBar) 6.dp else 0.dp,
             ) {
                 NavigationBar(
-                    modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.surface,
                     windowInsets = WindowInsets(0, 0, 0, 0),
                 ) {

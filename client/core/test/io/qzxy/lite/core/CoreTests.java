@@ -588,6 +588,15 @@ public final class CoreTests {
         equal(18, TimetablePalette.SIZE);
         equal(0xffeef1ef, TimetablePalette.fill(0)); equal(0xff6b778c, TimetablePalette.ink(0));
         equal(0xffeef1ef, TimetablePalette.fill(-3)); equal(0xff6b778c, TimetablePalette.ink(99));
+        for (int preset : new int[]{TimetablePalette.OCEAN, TimetablePalette.SUNSET}) {
+            java.util.Set<Integer> fills = new java.util.HashSet<>();
+            for (int choice = 1; choice <= TimetablePalette.SIZE; choice++) {
+                fills.add(TimetablePalette.fill(choice, preset));
+                equal(TimetablePalette.fill(choice), TimetablePalette.fill(choice, 0));
+            }
+            equal(TimetablePalette.SIZE, fills.size());
+            equal(TimetablePalette.AUTO_FILL, TimetablePalette.fill(0, preset));
+        }
         for (int i = 1; i <= TimetablePalette.SIZE; i++) {
             for (int j = i + 1; j <= TimetablePalette.SIZE; j++)
                 if (TimetablePalette.fill(i) == TimetablePalette.fill(j)) throw new AssertionError("Palette fills must be distinct");

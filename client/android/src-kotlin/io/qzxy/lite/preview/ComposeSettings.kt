@@ -224,6 +224,7 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
             val mode = remember(revision) { Theme.mode() }
             val accent = remember(revision) { Theme.accentChoice() }
             val slide = remember(revision) { Theme.slide() }
+            val floatingBottomBar = remember(revision) { Theme.floatingBottomBar() }
             Section("明暗模式") {
                 Column(Modifier.selectableGroup()) {
                     listOf(Theme.AUTO to "跟随系统", Theme.LIGHT to "浅色", Theme.DARK to "深色")
@@ -243,6 +244,23 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
                     if (accent == 0) "默认 #275DAD" else String.format("#%06X", accent and 0xffffff),
                     page::pickAccent)
                 if (accent != 0) TextButton(page::resetAppAccent) { Text("恢复默认主题色") }
+            }
+            Section("底栏样式") {
+                Column(Modifier.selectableGroup()) {
+                    listOf(false to "贴底", true to "悬浮").forEach { (floating, label) ->
+                        val selected = floating == floatingBottomBar
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = UiTokens.MIN_TOUCH.dp)
+                                .selectable(selected, role = Role.RadioButton, onClick = { page.setFloatingBottomBar(floating) })
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(label)
+                        }
+                    }
+                }
             }
             Section("交互") {
                 SwitchRow("info", "返回手势动画", "系统支持时跟手缩成卡片", slide, page::setBackAnimation)
