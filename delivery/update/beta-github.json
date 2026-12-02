@@ -1,10 +1,12 @@
 {
-  "version": "2.6.1-beta.4",
-  "versionCode": 1903,
+  "version": "2.6.1-beta.5",
+  "versionCode": 1907,
   "notes": [
-    "「更多 → 更新日志」采用新版页面，保留离线历史记录、展开操作和现有主题设置。"
+    "更多、外观与主题、隐私及公告页采用统一布局，沿用现有设置和确认流程。",
+    "新版今日、账号和底部导航，课表支持滑动切周、窄屏及大字体日程。",
+    "成绩、学业情况、学生评价及诊断页面更新。评价保留暂存、已评回看和提交确认，诊断保留脱敏与导出。"
   ],
-  "bytes": 13643508,
-  "sha256": "b591a9691aec42c131f2bfdb0225ca9ec9885d0c7208da16af90592cd7226692",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.4/campuskit-2.6.1-beta.4.apk"
+  "bytes": 13790964,
+  "sha256": "3519f2d61fb9a99df6e6ca9c3a51f26c63f7906f12cc49a6984b326129900259",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.5/campuskit-2.6.1-beta.5.apk"
 }
