@@ -392,7 +392,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def github_asset_ranges(endpoint, size, target):
-    """Use bounded reads when an authenticated GitHub APK stream is too slow."""
+    """Read an authenticated GitHub asset using bounded CDN requests."""
     token = subprocess.check_output(["gh", "auth", "token", "--hostname", "github.com"],
                                     stderr=subprocess.DEVNULL, text=True, timeout=15).strip()
     opener = urllib.request.build_opener(NoRedirect)
@@ -422,7 +422,10 @@ def github_asset_ranges(endpoint, size, target):
             try:
                 with opener.open(part, timeout=35) as response:
                     expected = end - start + 1
-                    if response.status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{end}/{size}":
+                    full_response = response.status == 200 and expected == size
+                    matching_range = (response.status == 206 and
+                                      response.headers.get("Content-Range") == f"bytes {start}-{end}/{size}")
+                    if not (full_response or matching_range):
                         raise ValueError("GitHub 返回的分段范围不符")
                     data = response.read(expected + 1)
                     if len(data) != expected:
@@ -440,7 +443,7 @@ def github_asset_ranges(endpoint, size, target):
 
 def download_github_asset(owner, repo, asset_id, size, target):
     endpoint = f"repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/releases/assets/{int(asset_id)}"
-    if 2 * 1024 * 1024 <= size <= 128 * 1024 * 1024:
+    if 0 < size <= 128 * 1024 * 1024:
         try:
             if github_asset_ranges(endpoint, size, target):
                 return True
