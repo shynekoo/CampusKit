@@ -36,6 +36,9 @@ RELEASE_TOOL_PATHS = {
     ".github/workflows/docs-ci.yml",
     "scripts/beta_release.py", "scripts/beta_channels.py", "scripts/release_credentials.py",
     "scripts/test_beta_release.py", "scripts/build_gradle.py",
+    # Release plumbing: changing it cannot alter the already-approved APK.
+    "scripts/publish.py", "scripts/publish_gate.py", "scripts/publish_beta.py",
+    "scripts/check_release.py",
 }
 
 
