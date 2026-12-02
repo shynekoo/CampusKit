@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import time
 import uuid
 import warnings
@@ -448,6 +449,8 @@ def publish(args, session):
             if re.search(r"清单|API 读取|RemoteDisconnected|Timeout|超时", str(error)):
                 hint = "（重跑同一命令即可复核：这类错误也可能是 CDN 缓存滞后）"
             print(f"{name}: DEFERRED: {error}{hint}", file=sys.stderr)
+            if os.environ.get("CAMPUSKIT_RELEASE_TRACE"):
+                traceback.print_exc()
 
     successful = [name for name in CHANNELS if status[name] == "PASS"]
     if successful:
