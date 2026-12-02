@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -17,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -41,6 +41,7 @@ internal object ComposeK4 {
         }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun K4Screen(
     title: String,
@@ -57,15 +58,23 @@ internal fun K4Screen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = page::onBackPressed) { Text("返回") }
-                    Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
-                    if (reload != null) TextButton(onClick = reload, enabled = !loading) { Text("重新读取") }
-                    extra()
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    val compact = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.3f
+                    val actions: @Composable () -> Unit = {
+                        if (reload != null) TextButton(onClick = reload, enabled = !loading) { Text("重新读取") }
+                        extra()
+                    }
+                    Column {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = page::onBackPressed) { Text("返回") }
+                            Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+                                style = MaterialTheme.typography.titleLarge)
+                            if (!compact) actions()
+                        }
+                        if (compact) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { actions() }
+                        }
+                    }
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(
@@ -81,16 +90,6 @@ internal fun K4Screen(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun K4Card(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp), content = content)
     }
 }
 

@@ -106,6 +106,10 @@ def main():
     require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
     require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
     require(compose_main, "detectHorizontalDragGestures", "ComposeMain", "edge tabs swipe back to the timetable")
+    require(compose_main, "if (tab == 1) Modifier else Modifier.pointerInput", "ComposeMain",
+            "week paging owns horizontal gestures on the schedule tab")
+    require(compose_main, "switched && MotionSpec.shouldAnimate(page)", "ComposeMain",
+            "startup and restored tabs remain visible without replaying the tab animation")
     require(compose_main, "tab == 0 && dragged > swipeThreshold", "ComposeMain",
             "today page swipes right into the timetable")
     require(compose_main, "tab == 2 && dragged < -swipeThreshold", "ComposeMain",

@@ -26,7 +26,7 @@ internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
     K4Screen(if (grades) "成绩查询" else "空教室查询", page,
         page.message, loading, page::reload) {
         item("filters") {
-            K4Card {
+            CampusCard {
                 if (controls.isNotEmpty()) {
                     if (grades) {
                         K4Title("查询条件")
@@ -53,7 +53,7 @@ internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
                 if (!grades) TextButton(onClick = page::openWebQuery) { Text("在教务网页查询") }
             }
         }
-        itemsIndexed(rows) { _, row -> K4Card { K4Value(row.title, row.detail, row.value) } }
+        itemsIndexed(rows) { _, row -> CampusCard { K4Value(row.title, row.detail, row.value) } }
     }
 }
 
@@ -145,7 +145,7 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
             EduAccountActions(page::openAccount, page::openLogin, page::signOut)
         }
         if (report != null) item("summary") {
-            K4Card {
+            CampusCard {
                 K4Title("课程修读情况")
                 K4Value("平均学分绩点", "数据来自学校教务系统", report.gpa.ifBlank { "—" })
                 report.nodes.firstOrNull { it.depth <= 1 && (it.required.toFloatOrNull() ?: 0f) > 0f }
@@ -165,7 +165,7 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
                     .padding(start = ((node.depth - 1).coerceIn(0, 4) * 10).dp)
                     .animateItem(),
             ) {
-                K4Card {
+                CampusCard {
                     TextButton(onClick = {
                         if (row.hasChildren) {
                             collapsed = if (expanded) ArrayList(collapsed + row.index)
@@ -236,7 +236,7 @@ internal fun EduResultScreen(page: EduResultActivity) {
                 K4Title(table.caption.ifBlank { if (grades) "成绩（${table.rows.size} 门）" else "查询结果（${table.rows.size} 行）" })
             }
             itemsIndexed(if (grades) table.rows else table.rows.take(200)) { _, row ->
-                K4Card {
+                CampusCard {
                     if (grades) K4Value(EduResultActivity.cell(row, columns[EduTableColumns.NAME]),
                         page.details(row, columns), EduResultActivity.cell(row, columns[EduTableColumns.SCORE]))
                     row.forEachIndexed { index, cell ->

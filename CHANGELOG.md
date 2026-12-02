@@ -8,10 +8,10 @@
 | :-- | :-- |
 | 当前正式版 | **2.6.0**（versionCode `236`，2026-11-21） |
 | 上一版正式版 | 2.5.9（`210`，2026-11-20） |
-| 最新预览版 | **2.6.1-beta.7**（`1915`，tag `v2.6.1-beta.7`；GitHub 已发布，Gitee 缺令牌延期，国内下载站仍为 beta.4） |
+| 最新预览版 | 见 [GitHub 清单](delivery/update/beta-github.json)与 [Gitee 清单](delivery/update/beta-gitee.json) |
 | 后续构建 | 见 [版本配置](release-versions.json) |
 | 当前产物 | `delivery/科信小助手-2.6.0.apk` · 5,486,527 B · `sha256 8658a047…f589b7` |
-| 最新预览产物 | 2.6.1-beta.7 · 13,807,348 B · `sha256 79071e44…b35f4a`（GitHub `v2.6.1-beta.7`） |
+| 最新预览产物 | 下载地址、文件大小和 SHA-256 见对应渠道清单 |
 | 更新清单 | 正式 `update.json` / `update-github.json` / `update-gitee.json`；预览 `beta.json` / `beta-github.json` / `beta-gitee.json` |
 | 版本规则 | 正式 `X.Y.Z`、预览 `X.Y.Z-beta.N`；`versionCode` 全局递增且不复用 |
 
@@ -24,6 +24,8 @@
 ---
 
 ## [未发布]
+
+- K6 清理主界面的闲置 View 辅助代码。Tab 首次打开或状态恢复时直接显示，课表独占左右切周手势。教务、评价、诊断和账号设备页复用 Material 3 卡片，窄屏与大字体下教务和诊断的工具栏允许换行。保留仍可调用的旧 View 回退。
 
 - 统一 Beta 发布入口。`beta_release.py` 一条命令覆盖提交、构建、签名、闸门、推送、tag、Release 上传与清单同步，并支持 `prepare` / `publish` 两阶段（授权短语为版本名）。远端资产校验优先走渠道 API，清单比对在 CDN 滞后时自动重试，不再把缓存旧内容当成发布失败；已同步清单的版本重跑入口不再被自身记录阻断。
 - 账号页左滑回到课表页，与今日页右滑成对；横向滑动超过 72dp 才切换，纵向滚动不受影响。

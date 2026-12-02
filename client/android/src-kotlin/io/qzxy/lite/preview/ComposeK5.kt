@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ private fun snapshot(view: View): K5Content = when {
 @Composable
 private fun K5Screen(page: K5Page, revision: Int) {
     val root = page.presentation()
-    val heading = page.k5Heading()
+    val title = page.k5Heading()
     val items = remember(root) { snapshot(root).children }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -63,14 +64,15 @@ private fun K5Screen(page: K5Page, revision: Int) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(onClick = page::onBackPressed) { Text("返回") }
-                    Text(heading, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge)
+                    Text(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
                 }
                 key(root) {
                     Column(
                         Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items.forEach { K5Item(it, heading, revision, topLevel = true) }
+                        items.forEach { K5Item(it, title, revision, topLevel = true) }
                     }
                 }
             }
@@ -90,9 +92,10 @@ private fun K5Item(item: K5Content, heading: String, revision: Int, topLevel: Bo
                 item.children.forEach { K5Item(it, heading, revision) }
             }
             if (view is LinearLayout && view.orientation == LinearLayout.HORIZONTAL) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = { components() })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp), content = { components() })
             } else if (topLevel && view !is ScrollView) {
-                K4Card { components() }
+                CampusCard { components() }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { components() }
             }

@@ -44,34 +44,33 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tab = remember(revision) { page.selectedTab() }
     val stateHolder = rememberSaveableStateHolder()
     val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
-    var dragged by remember { mutableFloatStateOf(0f) }
+    var previousTab by remember { mutableIntStateOf(tab) }
+    val edgeSwipe = if (tab == 1) Modifier else Modifier.pointerInput(tab, swipeThreshold) {
+        var dragged = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { dragged = 0f },
+            onHorizontalDrag = { _, amount -> dragged += amount },
+            onDragEnd = {
+                if ((tab == 0 && dragged > swipeThreshold) || (tab == 2 && dragged < -swipeThreshold)) {
+                    page.openTab(1)
+                }
+            },
+        )
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f).pointerInput(tab) {
-                    // Today sits left of the timetable and the account page sits right of it,
-                    // so both edge tabs return to the timetable with an outward-free swipe.
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragged = 0f },
-                        onHorizontalDrag = { _, amount -> dragged += amount },
-                        onDragEnd = {
-                            when {
-                                tab == 0 && dragged > swipeThreshold -> page.openTab(1)
-                                tab == 2 && dragged < -swipeThreshold -> page.openTab(1)
-                            }
-                            dragged = 0f
-                        },
-                        onDragCancel = { dragged = 0f },
-                    )
-                },
+                Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f).then(edgeSwipe),
             ) {
                 stateHolder.SaveableStateProvider(tab) {
                     val progress = remember { Animatable(1f) }
                     LaunchedEffect(tab) {
-                        if (MotionSpec.shouldAnimate(page)) {
+                        val switched = previousTab != tab
+                        previousTab = tab
+                        if (switched && MotionSpec.shouldAnimate(page)) {
                             progress.snapTo(.82f)
                             progress.animateTo(1f, tween(MotionSpec.TAB_ENTER_DURATION.toInt()))
                         }
@@ -168,7 +167,8 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int) {
                     group.forEachIndexed { index, entry ->
                         if (index > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
                         Row(
-                            Modifier.fillMaxWidth().clickable { entry.action.run() }.padding(14.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable { entry.action.run() }.padding(14.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

@@ -51,6 +51,7 @@ abstract class K5Page extends SettingsPage {
             }
 
             @Override public void setVisibility(int value) {
+                if (getVisibility() == value) return;
                 super.setVisibility(value);
                 refreshCompose();
             }
@@ -65,11 +66,13 @@ abstract class K5Page extends SettingsPage {
             }
 
             @Override public void setEnabled(boolean value) {
+                if (isEnabled() == value) return;
                 super.setEnabled(value);
                 refreshCompose();
             }
 
             @Override public void setVisibility(int value) {
+                if (getVisibility() == value) return;
                 super.setVisibility(value);
                 refreshCompose();
             }
@@ -79,6 +82,7 @@ abstract class K5Page extends SettingsPage {
     final LinearLayout k5Section() {
         return new LinearLayout(this) {
             @Override public void setVisibility(int value) {
+                if (getVisibility() == value) return;
                 super.setVisibility(value);
                 refreshCompose();
             }

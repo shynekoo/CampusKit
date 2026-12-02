@@ -17,11 +17,8 @@ import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import io.qzxy.lite.core.MainNavigator;
-import io.qzxy.lite.core.PendingUse;
 import io.qzxy.lite.core.TimetableIndex;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -128,8 +125,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     private WeekBoard.Pager pager;
     /** Navigation state lives in core so the back order is unit-tested; views read it via nav. */
     private MainNavigator nav = new MainNavigator();
-    private String pendingNote;
-    private boolean signedIn;
     private boolean accountVisible;
     /** De-dupes onResume checks, caches a good result briefly, and keeps network errors distinct
      * from a real logout. Time source is monotonic elapsedRealtime, not the wall clock. */
@@ -180,7 +175,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
                 else if(failed)sessionCheck.finishNetworkError(at);
                 else sessionCheck.finishValid(at);
                 if(isDestroyed()||isFinishing())return;
-                if(invalid){signedIn=false;showExpiredNotice();}
+                if(invalid)showExpiredNotice();
             });
         });
     }
@@ -194,33 +189,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     @Override public void onBackPressed() {
         if (nav.consumeBack()) { render(); return; }
         super.onBackPressed();
-    }
-
-    /**
-     * Reads the two local facts 趣智校园 shows: whether an account session is stored, and whether a past
-     * query left an unverified record. A record that cannot be read is reported as unreadable rather
-     * than hidden, and the view is only rebuilt when something actually changed.
-     */
-    private void loadLocalState() {
-        backgroundWorker.execute(() -> {
-            boolean signed = false;
-            try { signed = new AccountVault(getApplicationContext()).load() != null; }
-            catch (Exception unreadableSession) { /* Shown as "not signed in"; the account screen says more. */ }
-            String note = "";
-            try {
-                PendingUse record = new PendingUseVault(getApplicationContext()).load();
-                if (record != null) note = record.describe();
-            } catch (Exception unreadableRecord) {
-                note = "本机存在一条无法读取的用水记录。请重新扫码核对设备与订单，不要直接开水。";
-            }
-            final boolean loadedSignedIn = signed; final String loadedNote = note;
-            runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
-                boolean changed = signedIn != loadedSignedIn || !loadedNote.equals(pendingNote == null ? "" : pendingNote);
-                signedIn = loadedSignedIn; pendingNote = loadedNote;
-                if (changed && (nav.tab() == 2 || nav.tab() == 0)) render();
-            });
-        });
     }
 
     /**
@@ -457,7 +425,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         week = saved == null ? Math.max(1, Math.min(CoursePickers.LAST_WEEK, current)) : Math.max(1, Math.min(CoursePickers.LAST_WEEK, saved.getInt("week", 1)));
         if (saved != null) {
             nav = new MainNavigator(saved.getInt("tab"), saved.getInt("campusView"));
-            pendingNote = saved.getString("pendingNote");
         }
         showCompose(saved);
         render();
@@ -471,7 +438,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putString("lastDay",lastDay);
         out.putInt("week", week); out.putInt("tab", nav.tab()); out.putInt("campusView", nav.campusView());
-        out.putString("pendingNote", pendingNote);
         super.onSaveInstanceState(out);
     }
     /**
@@ -807,10 +773,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         String detail=DAYS[c.optInt("day")]+"  ·  第 "+c.optInt("first")+"—"+c.optInt("last")+" 节\n\n"+c.optString("room")+"\n"+c.optString("teacher")+"\n\n"+CourseWeeks.label(c);
         Theme.dialog(this).setTitle(c.optString("name")).setMessage(detail).setPositiveButton("编辑课程",(d,w)->edit(c)).setNegativeButton("关闭",null).show();
     }
-    private android.graphics.drawable.GradientDrawable rounded(int color,int radius) {
-        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
-        shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
-    }
     private void gap(LinearLayout parent,int height){parent.addView(new View(this),new LinearLayout.LayoutParams(1,dp(height)));}
     private TextView bold(String value,int size){TextView view=text(value,size);view.setTypeface(null,android.graphics.Typeface.BOLD);return view;}
 
@@ -1134,33 +1096,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         view.setMinWidth(0);view.setMinimumWidth(0);view.setPadding(dp(8),0,dp(8),0);
         AppUi.press(view,0x00ffffff,8);return view;
     }
-    private void openQzxy(){
-        Intent intent=getPackageManager().getLaunchIntentForPackage("com.klcxkj.zqxy");
-        if(intent==null){notice("请先安装趣智校园原版应用。");return;}
-        try{startActivity(intent);}catch(Exception e){notice("无法打开趣智校园，请检查原版是否已安装并启用。");}
-    }
-    private void records(LinearLayout parent) {
-        if(pendingNote!=null&&!pendingNote.isEmpty()) {
-            // A warning keeps its warm tint in both themes, but the tint itself has to be the dark
-            // theme's idea of warm — the light one is a cream box that glows on a dark page.
-            boolean dark=Theme.dark();
-            LinearLayout panel=column();panel.setPadding(dp(16),dp(14),dp(16),dp(14));
-            panel.setBackground(rounded(dark?0xff2a2318:0xfffff7ed,14));
-            TextView headline=bold("待核实的用水记录",16);
-            if(dark)headline.setTextColor(0xffe8c793);
-            panel.addView(headline);gap(panel,8);
-            TextView detail=text("这条记录来自上一次没有查清的订单。它描述的是过去，不是现在，必须重新扫码联网核对才能判断。",12);
-            detail.setTextColor(dark?0xffcfae7c:0xff7c4a12);panel.addView(detail);
-            parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));gap(parent,14);
-        }
-        LinearLayout panel=column();panel.setPadding(dp(16),dp(14),dp(16),dp(14));panel.setBackground(rounded(AppUi.SURFACE,14));
-        panel.addView(bold("消费记录尚未接入",16));gap(panel,8);
-        TextView body=text("读取趣智校园账单需要先确认账单接口的真实返回结构。接入后这里会按时间列出每次用水的时长与扣费。",12);
-        body.setTextColor(AppUi.MUTED);panel.addView(body);gap(panel,10);
-        TextView more=text("当前可用的是扫码页的只读订单查询，它会告诉你设备是否空闲、是否是你的订单。",12);
-        more.setTextColor(AppUi.MUTED);panel.addView(more);
-        parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-    }
     /**
      * A row of colour swatches for the course editor. Index 0 is "自动", which keeps the colour derived
      * from the course name; 1..PALETTE pin an explicit colour. Each swatch previews its own ink, so a
@@ -1206,12 +1141,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         parent.addView(text(title, 14)); EditText field = new EditText(this); field.setSingleLine(true); field.setText(value);
         field.setInputType(number ? android.text.InputType.TYPE_CLASS_NUMBER : android.text.InputType.TYPE_CLASS_TEXT);
         parent.addView(field); return field;
-    }
-    private Spinner choices(LinearLayout parent, String[] values, int selected) {
-        Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, values);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter); spinner.setSelection(selected); parent.addView(spinner); return spinner;
     }
     private void edit(JSONObject original) { edit(original, -1, -1); }
     /**
