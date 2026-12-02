@@ -4,9 +4,10 @@
 
 ## 日常 Beta 快速发布
 
-- Beta 版本开发任务默认包含发布。除非用户明确要求暂缓或只构建，开发完成后运行 `python scripts/beta_release.py release <完整Beta版本>`，持续完成提交、构建、签名、检查、推送、版本 tag、Release、APK 上传和清单同步。默认授权覆盖这套流程，无需另行确认。普通推送和 PR 仍只运行 CI。
-- Beta 通过构建、发行签名、安全扫描与发布闸门即可发布。真机验收在下载后进行，未完成记为 UNVERIFIED。GitHub 与 Gitee 独立处理，失败渠道记为 DEFERRED。
-- 续传使用同一版本、签名 APK、源码提交及发布授权，按线上实际附件核对。操作命令及状态含义见 [构建与发布](docs/build-and-release.md#日常-beta-快速发布)。
+- Beta 只有一条发布入口。除非用户明确要求暂缓或只构建，开发完成后运行 `python scripts/beta_release.py release <完整Beta版本> --notes "…"`，由它连续完成提交、构建、签名、检查、推送、版本 tag、Release、APK 上传和清单同步。一次授权覆盖本次版本范围，无需逐项确认。普通推送和 PR 仍只运行 CI。
+- 需要先装机验收时拆成 `prepare` 和 `publish` 两步：`prepare` 只构建、签名并过闸门，打印 APK 路径与 SHA-256；验收通过后 `publish <版本> --approve <版本>`，授权短语就是版本名。两步共用同一份计划和签名包。
+- Beta 通过构建、发行签名、安全扫描与发布闸门即可发布。真机验收在下载后进行，未完成记为 UNVERIFIED。GitHub 与 Gitee 独立处理，失败渠道记为 DEFERRED，不写成 PASS。
+- 续传用同一版本重跑同一条命令：已上传且摘要一致的附件不重传，同名不同内容会阻断。清单类错误可能是 CDN 缓存滞后，脚本会经渠道 API 重读并重试。命令、状态含义与构建环境见 [构建与发布](docs/build-and-release.md#日常-beta-快速发布)。
 
 ## 0. 技术事实（禁止套用其他栈）
 

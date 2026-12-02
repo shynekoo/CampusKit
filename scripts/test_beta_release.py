@@ -111,7 +111,8 @@ class WorkflowTests(TestCase):
             self.assertTrue(args.execute)
             self.assertEqual(args.approve, "same-candidate")
 
-        with patch.multiple(beta, ROOT=self.root, prepare=Mock(side_effect=finish_prepare),
+        with patch.multiple(beta, ROOT=self.root, commit_workspace=Mock(),
+                            prepare=Mock(side_effect=finish_prepare),
                             publish=Mock(side_effect=verify_publication)):
             self.assertEqual(beta.main(["release", self.args.version]), 0)
             beta.prepare.assert_called_once()
@@ -123,6 +124,27 @@ class WorkflowTests(TestCase):
             beta.archive_with_retry("same candidate")
             self.assertEqual(run.call_count, 2)
             run.assert_called_with("same candidate")
+
+    def test_version_name_is_accepted_as_the_approval(self):
+        saved = {"approval": "opaque-hash"}
+        self.assertTrue(beta.approval_matches(saved, "2.6.1-beta.5", "2.6.1-beta.5"))
+        self.assertTrue(beta.approval_matches(saved, "opaque-hash", "2.6.1-beta.5"))
+        self.assertFalse(beta.approval_matches(saved, None, "2.6.1-beta.5"))
+        self.assertFalse(beta.approval_matches(saved, "2.6.1-beta.4", "2.6.1-beta.5"))
+
+    def test_commit_workspace_skips_a_clean_tree(self):
+        with patch.object(beta, "git", Mock(return_value="")), \
+                patch.multiple(beta, run=Mock(), python=Mock()):
+            beta.commit_workspace("2.6.1-beta.5")
+            beta.run.assert_not_called()
+
+    def test_commit_workspace_stages_every_pending_change(self):
+        status = " M client/a.kt\n?? docs/b.md"
+        with patch.object(beta, "git", Mock(side_effect=["dirty", "", status])), \
+                patch.multiple(beta, run=Mock(), python=Mock()):
+            beta.commit_workspace("2.6.1-beta.5")
+            beta.run.assert_any_call("git", "add", "-A")
+            beta.python.assert_called_once_with("test_secrets.py", "--staged")
 
     def test_artifact_change_invalidates_approval(self):
         self.plan_file()
@@ -206,7 +228,9 @@ class ChannelTests(TestCase):
         self.current = self.data
 
     def run_release(self):
-        with patch.multiple(channels, verify_file=Mock(), read_pointer=Mock(side_effect=lambda *a: self.current)):
+        with patch.multiple(channels, verify_url=Mock(),
+                            read_pointer=Mock(side_effect=lambda *a, **k: self.current)), \
+                patch.object(channels.time, "sleep"):
             channels.publish_channel(self.remote, "v2.6.1-beta.5", self.directory / "notes",
                                      (self.apk, self.manifest), self.manifest, self.data,
                                      "https://example.invalid/preview", self.directory, self.mark)
@@ -273,6 +297,41 @@ class ChannelTests(TestCase):
         ]) as api:
             self.assertEqual(remote.get(draft["tag_name"]), draft)
             self.assertEqual(api.call_args.args[:2], ("releases", "--paginate"))
+
+    def test_github_fetch_reads_the_asset_through_the_api(self):
+        remote = channels.GitHub()
+        asset = {"id": 7, "name": "beta.json"}
+        release = {"tag_name": "preview", "assets": [asset]}
+        target = self.directory / "fetched.json"
+        with patch.object(remote, "get", return_value=release), \
+                patch.object(remote, "download_asset") as download:
+            remote.fetch("https://github.com/shynekoo/CampusKit/releases/download/preview/beta.json",
+                         target)
+            download.assert_called_once_with(asset, target)
+
+    def test_github_fetch_rejects_foreign_urls(self):
+        with self.assertRaisesRegex(RuntimeError, "Release 下载地址"):
+            channels.GitHub().fetch("https://example.invalid/beta.json", self.directory / "x")
+
+    def test_fetch_file_falls_back_to_the_public_url(self):
+        remote = Mock()
+        remote.fetch.side_effect = RuntimeError("api down")
+        target = self.directory / "fallback.json"
+        with patch.object(channels, "remote_file") as fallback:
+            channels.fetch_file(remote, "https://example.invalid/x", target)
+            fallback.assert_called_once_with("https://example.invalid/x", target)
+
+    def test_pointer_lag_is_retried_before_failing(self):
+        fresh = {"versionCode": 2, "version": "v2"}
+        stale = {"versionCode": 1, "version": "v1"}
+        with patch.object(channels, "read_pointer", side_effect=[stale, stale, fresh]), \
+                patch.object(channels.time, "sleep"):
+            self.assertTrue(channels.pointer_matches(Mock(), "https://example.invalid", fresh,
+                                                     self.directory))
+        with patch.object(channels, "read_pointer", return_value=stale), \
+                patch.object(channels.time, "sleep"):
+            self.assertFalse(channels.pointer_matches(Mock(), "https://example.invalid", fresh,
+                                                      self.directory))
 
 
 if __name__ == "__main__":

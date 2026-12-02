@@ -6,7 +6,9 @@ import json
 import os
 import re
 import subprocess
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -18,6 +20,9 @@ GITEE_REPO = "sun-heyue/CampusKit"
 GITEE_GIT = f"https://gitee.com/{GITEE_REPO}.git"
 GITEE_API = f"https://gitee.com/api/v5/repos/{GITEE_REPO}"
 
+RELEASE_DOWNLOAD = re.compile(
+    r"https://github\.com/[^/]+/[^/]+/releases/download/([^/?#]+)/([^?#]+)")
+
 
 class RetryableReleaseError(RuntimeError):
     """A transient remote failure that can be retried by rereading the release."""
@@ -26,6 +31,7 @@ class RetryableReleaseError(RuntimeError):
 def remote_file(url, path):
     if not url.startswith("https://"):
         raise RuntimeError("附件下载地址必须使用 HTTPS")
+    path.unlink(missing_ok=True)
     error = download(url, path, timeout=90)
     if error and re.search(r"HTTP (?:429|5\d\d)|URLError|TimeoutError", error):
         error = download(url, path, timeout=90)
@@ -33,10 +39,35 @@ def remote_file(url, path):
         raise RuntimeError(error)
 
 
+def fetch_file(remote, url, path):
+    """Read a release asset, preferring the channel API over the public CDN.
+
+    Public download hosts reject some proxies and keep serving the previous
+    generation of a rewritten asset, so an API read is both more reachable and
+    more accurate. Channels without an API fetch fall back to the plain URL.
+    """
+    fetch = getattr(remote, "fetch", None)
+    if fetch is not None:
+        path.unlink(missing_ok=True)
+        try:
+            fetch(url, path)
+            return
+        except (RuntimeError, OSError):
+            pass
+    remote_file(url, path)
+
+
 def verify_file(url, local, temp):
     remote = temp / "verify-asset"
     remote_file(url, remote)
     if remote.stat().st_size != local.stat().st_size or sha256_file(remote) != sha256_file(local):
+        raise RuntimeError(f"远端附件内容不符：{local.name}")
+
+
+def verify_url(remote, url, local, temp):
+    remote_path = temp / "verify-url"
+    fetch_file(remote, url, remote_path)
+    if remote_path.stat().st_size != local.stat().st_size or sha256_file(remote_path) != sha256_file(local):
         raise RuntimeError(f"远端附件内容不符：{local.name}")
 
 
@@ -56,7 +87,7 @@ def publish_channel(remote, tag, notes, files, manifest, data, pointer_url, temp
         remote.verify(release, existing, path, temp)
     remote.expose(release, tag)
     mark("ARCHIVED")
-    verify_file(data["url"], files[0], temp)
+    verify_url(remote, data["url"], files[0], temp)
 
     preview = remote.get("preview")
     if preview is None:
@@ -64,7 +95,7 @@ def publish_channel(remote, tag, notes, files, manifest, data, pointer_url, temp
     old = remote.pointer_asset(preview, manifest.name)
     if old is not None:
         try:
-            current = read_pointer(pointer_url, temp)
+            current = read_pointer(pointer_url, temp, remote)
         except RuntimeError:
             raise RuntimeError("无法核实现有 preview 清单，保留现有附件") from None
         if current["versionCode"] >= data["versionCode"] or current["version"] == data["version"]:
@@ -73,14 +104,27 @@ def publish_channel(remote, tag, notes, files, manifest, data, pointer_url, temp
             mark("POINTER_UPDATED")
             return
     remote.replace_pointer(preview, old, manifest, pointer_url, temp)
-    if read_pointer(pointer_url, temp) != data:
+    if not pointer_matches(remote, pointer_url, data, temp):
         raise RuntimeError("公开预览清单与本次候选不一致")
     mark("POINTER_UPDATED")
 
 
-def read_pointer(url, temp):
+def pointer_matches(remote, url, data, temp, attempts=3):
+    """Compare the pointer with the candidate, tolerating CDN lag after a rewrite."""
+    for attempt in range(attempts):
+        if read_pointer(url, temp, remote) == data:
+            return True
+        if attempt + 1 < attempts:
+            time.sleep(2)
+    return False
+
+
+def read_pointer(url, temp, remote=None):
     path = temp / "observed-beta.json"
-    remote_file(url, path)
+    if remote is None:
+        remote_file(url, path)
+    else:
+        fetch_file(remote, url, path)
     data, error = load_manifest(path)
     if error:
         raise RuntimeError("远端清单无法解析")
@@ -135,14 +179,33 @@ class GitHub:
         release.update(self.get(release["tag_name"]))
 
     def verify(self, release, asset, path, temp):
-        if release["draft"]:
-            target = temp / path.name
-            target.unlink(missing_ok=True)
-            self.command("download", release["tag_name"], "--dir", str(temp), "--pattern", path.name)
-            if sha256_file(target) != sha256_file(path) or target.stat().st_size != path.stat().st_size:
-                raise RuntimeError(f"GitHub 草稿附件内容不符：{path.name}")
-        else:
-            verify_file(asset["browser_download_url"], path, temp)
+        target = temp / f"{path.name}.remote"
+        self.download_asset(asset, target)
+        if sha256_file(target) != sha256_file(path) or target.stat().st_size != path.stat().st_size:
+            raise RuntimeError(f"GitHub 附件内容不符：{path.name}")
+
+    def download_asset(self, asset, target):
+        """Read the stored bytes through the API, which avoids the release CDN."""
+        target.unlink(missing_ok=True)
+        result = subprocess.run(
+            ["gh", "api", f"repos/{REPOSITORY}/releases/assets/{asset['id']}",
+             "-H", "Accept: application/octet-stream"],
+            cwd=ROOT, capture_output=True)
+        if result.returncode or not result.stdout:
+            raise RuntimeError(f"GitHub 附件经 API 读取失败：{asset.get('name', '')}")
+        target.write_bytes(result.stdout)
+
+    def fetch(self, url, target):
+        """Resolve a release download URL to its asset and read it through the API."""
+        match = RELEASE_DOWNLOAD.fullmatch(url)
+        if match is None:
+            raise RuntimeError("不是本仓库的 Release 下载地址")
+        tag, name = match.group(1), urllib.parse.unquote(match.group(2))
+        release = self.get(tag)
+        asset = self.asset(release, name) if release else None
+        if asset is None:
+            raise RuntimeError(f"{tag} 没有附件 {name}")
+        self.download_asset(asset, target)
 
     def expose(self, release, tag):
         if not release["prerelease"]:

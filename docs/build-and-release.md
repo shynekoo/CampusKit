@@ -2,12 +2,47 @@
 
 ## 日常 Beta 快速发布
 
-Beta 版本开发任务默认包含发布，只有用户明确要求暂缓时才停在开发或构建阶段。Agent 在干净检出运行 `python scripts/beta_release.py release <完整Beta版本>`，自动完成本次发布所需的提交、构建、签名、推送、版本 tag、Release 和清单同步。首次登记新版本时以 `--notes` 提供更新日志。已有同批签名产物时用 `--delivery <交付目录>` 导入。保留 `prepare` 和 `publish` 供单独构建或无上传模拟。普通分支推送和 PR 继续只运行 CI。
+Beta 只有一条发布入口：`scripts/beta_release.py`。它不重复实现构建或上传，而是调用现有的 `build_gradle.py`、`publish.py`、`publish_gate.py` 和 `beta_channels.py`，把版本校验、Gradle 构建、本地签名、APK 验签、安全闸门、Git 提交与推送、版本 tag、Release 上传和清单同步串成一次调用。开发完成后只需一句「发布 Beta.X」，执行：
 
-- 构建、原发行证书 v2/v3 验签、敏感信息扫描、APK 构建形态、版本和发布闸门通过后即可发布 Beta。真机验收在下载后进行，未完成记为 UNVERIFIED。正式版继续要求完整真机验收。
-- Windows 优先读取凭据管理器中的普通凭据 `CampusKit/ReleaseKeystore` 和 `CampusKit/GiteeToken`。签名使用受控主机的现有密钥库，也可通过 `CAMPUSKIT_KEYSTORE` 指定仓库外的位置。已有签名任务时等待其交付再导入。缺少口令时在本机无回显输入一次。无 Gitee 凭据时默认延期，只有明确传入 `--prompt-gitee` 才在交互终端读取令牌。
-- GitHub 与 Gitee 独立核验线上版本。每个渠道先上传并校验同一份签名 APK，再更新自己的 `preview/beta.json`。另一渠道失败时，已核验渠道照常同步本地清单。失败渠道标为 DEFERRED，国内站保持现有清单。
-- 用同一条命令续传，保留 `build/beta-publish/<完整Beta版本>/plan.json`、`state.json` 及签名包。脚本按远端实际附件判断进度，同名不同内容会阻断。确认没有发布进程后再处理残留的 `.active` 锁。
+```bash
+python scripts/beta_release.py release 2.6.1-beta.9 --notes "这一版用户能看到的变化"
+```
+
+这一条命令覆盖提交、构建、签名、推送、tag、Release、APK 上传与清单同步，不再逐项请求确认。工作区有未提交改动时会先列出并提交，再开始构建。首次登记版本用 `--notes` 写更新日志；已有同批签名产物时用 `--delivery <交付目录>` 导入，不重复出包。
+
+### 两个阶段
+
+需要先装机验收时拆成两步，两步共用同一份计划、签名包与授权指纹：
+
+```bash
+python scripts/beta_release.py prepare 2.6.1-beta.9 --notes "…"          # 构建 + 签名 + 闸门
+python scripts/beta_release.py publish 2.6.1-beta.9 --approve 2.6.1-beta.9
+```
+
+- `prepare` 结束时打印安装包路径、SHA-256 和下一步命令，此时没有任何远端写入。
+- `publish` 的授权短语就是版本号，与 `prepare` 打印的一致；版本号或产物摘要变化都会被拒绝。
+- 产物与提交记录在 `build/beta-publish/<版本>/plan.json`，`state.json` 记录各渠道状态。
+
+### 授权边界
+
+一次授权覆盖该版本范围内的本地提交、分支推送、版本 tag 与 Release 上传，不覆盖其他版本、历史 Release 清理或正式版发布。授权前集中展示版本名、版本号、源码提交、渠道地址和 APK 摘要。签名口令只从本机凭据管理器读取，或在本机做一次无回显输入，不写入文件、日志或仓库。
+
+### 渠道与顺序
+
+GitHub 与 Gitee 独立处理。同一版本的两个渠道使用同一份签名 APK，SHA-256 必须一致；每个渠道先上传 APK 与构建报告，再更新自己的 `preview/beta.json`。缺少 Gitee 令牌时该渠道记 DEFERRED，不阻塞已核验渠道。
+
+### 失败与续传
+
+- 状态只有 PASS / DEFERRED / UNVERIFIED，DEFERRED 不等于发布成功，不会写成 PASS。
+- 用同一条命令续传：已上传且摘要一致的附件不重传，同名不同内容会被阻断，不会覆盖已发布的其他内容。
+- 清单类错误可能是 CDN 缓存滞后：脚本优先通过渠道 API 读取资产并重试比对，不必手工改清单。
+- 确认没有发布进程后再清理残留的 `build/beta-publish/.active` 锁。
+
+### 构建环境
+
+Gradle 构建使用仓库自带的 `tools/gradle-g1-jdk/jdk-17.0.12`。系统 PATH 若指向 JDK 24，`:core:check` 在创建 `Test` 任务时会报 `Type T not present`，与代码无关。
+
+以下是逐项手工操作与 Python 回退链，仅在统一入口不可用时作为维护参考。
 
 ## 工具链（实际）
 

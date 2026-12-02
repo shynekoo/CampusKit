@@ -57,6 +57,21 @@ def commit_paths(message, paths):
     run("git", "commit", "-m", message)
 
 
+def commit_workspace(version):
+    """Commit the pending source changes so one `release` call can run end to end."""
+    if not git("status", "--porcelain", "--untracked-files=all"):
+        return
+    if git("diff", "--cached", "--name-only"):
+        raise RuntimeError("已有暂存改动，请先处理")
+    print("本次发布包含的源码改动：")
+    for row in git("status", "--porcelain", "--untracked-files=all").splitlines():
+        print("  " + row)
+    run("git", "add", "-A")
+    python("test_secrets.py", "--staged")
+    run("git", "diff", "--cached", "--check")
+    run("git", "commit", "-m", f"release: {version}")
+
+
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -169,17 +184,41 @@ def stage_artifacts(session, delivery, beta, source, branch, sdk_tools):
     return plan, key, apk, report_path, manifests
 
 
-def gate(version, delivery, manifests, remote=False, channels=CHANNELS):
+def gate(version, delivery, manifests, remote=False, channels=CHANNELS, attempts=2):
     arguments = ["--channel", "beta", "--version", version, "--delivery-dir", delivery,
                  "--manifests", manifests, "--defer",
                  ",".join(["beta.json"] + [f"beta-{name}.json" for name in CHANNELS if name not in channels]),
                  "--defer-reason", "非本次核验的渠道，或该渠道延期", "--dry-run"]
-    python("publish.py", *arguments, *(["--remote"] if remote else []))
+    if remote:
+        arguments.append("--remote")
+    for attempt in range(attempts):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/publish.py"), *map(str, arguments)],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+            env=dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1"))
+        if not result.returncode:
+            return
+        # A remote check that could not read the network is worth one more attempt;
+        # a real FAIL (digest, manifest or signature mismatch) is never retried.
+        unreachable = "UNVERIFIED" in (result.stdout + result.stderr)
+        if unreachable and attempt + 1 < attempts:
+            time.sleep(3)
+            continue
+        print((result.stdout or "")[-1500:], file=sys.stderr)
+        print((result.stderr or "")[-1500:], file=sys.stderr)
+        raise RuntimeError("发布闸门未通过")
+
+
+def approval_matches(saved, approve, version):
+    """The version name doubles as the approval phrase, so no opaque hash is needed."""
+    return approve in (saved.get("approval"), version)
 
 
 def prepare(args, session):
     if git("status", "--porcelain", "--untracked-files=all"):
-        raise RuntimeError("准备签名需要干净的源码检出")
+        if not getattr(args, "authorize_local_commit", False):
+            raise RuntimeError("准备签名需要干净的源码检出")
+        commit_workspace(args.version)
     branch = args.branch or git("symbolic-ref", "--short", "HEAD")
     run("git", "check-ref-format", f"refs/heads/{branch}")
     beta = configure_version(args.version, args)
@@ -210,6 +249,10 @@ def prepare(args, session):
     save_state(session / "plan.json", {"plan": plan, "approval": key, "delivery": str(delivery)})
     print(json.dumps({"state": "PREPARED", "apk": str(apk), "approval": key, **plan},
                      ensure_ascii=False, indent=2))
+    print("\n安装包：" + str(apk))
+    print("摘要：" + plan["sha256"])
+    print("下一步：装到手机上验收，通过后执行")
+    print(f"  python scripts/beta_release.py publish {args.version} --approve {args.version}")
 
 
 def git_url(owner):
@@ -294,7 +337,7 @@ def publish(args, session):
     saved = read_json(session / "plan.json")
     wanted = saved["plan"]
     if args.execute:
-        if args.approve != saved["approval"]:
+        if not approval_matches(saved, args.approve, args.version):
             raise RuntimeError("需要当前候选的发布授权")
     delivery = Path(saved["delivery"])
     beta = release_versions()["beta"]
@@ -398,7 +441,10 @@ def publish(args, session):
         except (OSError, EOFError, RuntimeError, ValueError, KeyError, getpass.GetPassWarning,
                 subprocess.SubprocessError) as error:
             record(name, "DEFERRED")
-            print(f"{name}: DEFERRED: {error}", file=sys.stderr)
+            hint = ""
+            if re.search(r"清单|API 读取|RemoteDisconnected|Timeout|超时", str(error)):
+                hint = "（重跑同一命令即可复核：这类错误也可能是 CDN 缓存滞后）"
+            print(f"{name}: DEFERRED: {error}{hint}", file=sys.stderr)
 
     successful = [name for name in CHANNELS if status[name] == "PASS"]
     if successful:

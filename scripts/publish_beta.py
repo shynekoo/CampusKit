@@ -21,7 +21,9 @@ DEFERRED = "beta.json,beta-gitee.json"
 
 def beta_entry(tag=None):
     beta = release_versions()["beta"]
-    check_version_code(beta["versionCode"], allowed_lower=False)
+    # A manifest already carrying this exact version is the same revision, not a
+    # conflict: without this, resuming after the manifests were synced would block.
+    check_version_code(beta["versionCode"], allowed_lower=False, existing_version=beta["version"])
     if tag is not None and tag != "v" + beta["version"]:
         raise RuntimeError("预览 tag 必须与 release-versions.json 完全一致")
     return beta
