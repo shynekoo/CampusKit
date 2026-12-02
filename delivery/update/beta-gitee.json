@@ -1,11 +1,11 @@
 {
-  "version": "2.6.1-beta.10",
-  "versionCode": 1927,
+  "version": "2.6.1-beta.11",
+  "versionCode": 1931,
   "notes": [
-    "趣智校园和慧生活账号页在右上角显示刷新图标。",
-    "周课表按屏幕高度显示完整节次。周次栏使用定位图标回到本周，移除空周提示。"
+    "修复今日页右滑与账号页左滑进入课表，课表右上角使用三横线管理图标。",
+    "加大账号页标题，调低慧生活和趣智校园账号与扫码页的内容位置，突出成绩查询的学年和学期入口。"
   ],
   "bytes": 13823732,
-  "sha256": "4edf078ff90bae23af40d016ef5cd3e65a859990179762a5d38383fe158c762c",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.10/campuskit-2.6.1-beta.10.apk"
+  "sha256": "d240f4b9c7f25ee7c5415ab72256b097cdf002a5fac7c32befead83f994ab744",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.11/campuskit-2.6.1-beta.11.apk"
 }
