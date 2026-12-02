@@ -1,12 +1,11 @@
 {
-  "version": "2.6.1-beta.5",
-  "versionCode": 1907,
+  "version": "2.6.1-beta.6",
+  "versionCode": 1911,
   "notes": [
-    "更多、外观与主题、隐私及公告页采用统一布局，沿用现有设置和确认流程。",
-    "新版今日、账号和底部导航，课表支持滑动切周、窄屏及大字体日程。",
-    "成绩、学业情况、学生评价及诊断页面更新。评价保留暂存、已评回看和提交确认，诊断保留脱敏与导出。"
+    "校园生活移到今天的课上方。今日右滑打开本周课表，课表管理位于右上角。",
+    "账号、扫码、使用码、设备状态和支付宝交接采用 Material 3 页面。保留原有登录方式、操作确认和结果核实。"
   ],
-  "bytes": 13790964,
-  "sha256": "3519f2d61fb9a99df6e6ca9c3a51f26c63f7906f12cc49a6984b326129900259",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.5/campuskit-2.6.1-beta.5.apk"
+  "bytes": 13807348,
+  "sha256": "ab748f9e0ba005fd3da45ad00b321e7de53414a08b5e3ec5c5ded396c430965c",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.6/campuskit-2.6.1-beta.6.apk"
 }
