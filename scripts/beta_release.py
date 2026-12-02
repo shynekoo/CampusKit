@@ -340,7 +340,7 @@ def publish(args, session):
                         raise RuntimeError("无法核实 GitHub 自动发布开关")
                 else:
                     token = os.environ.get("GITEE_TOKEN") or read_credential("CampusKit/GiteeToken")
-                    if not token and sys.stdin.isatty():
+                    if not token and getattr(args, "prompt_gitee", False) and sys.stdin.isatty():
                         token = secret("Gitee 发布令牌：")
                     if not token:
                         raise RuntimeError("缺少 Gitee 发布令牌")
@@ -424,6 +424,7 @@ def main(argv=None):
     parser.add_argument("--delivery", type=lambda value: Path(value).resolve())
     parser.add_argument("--authorize-local-commit", action="store_true")
     parser.add_argument("--authorize-signing", action="store_true")
+    parser.add_argument("--prompt-gitee", action="store_true", help="仅在交互终端中输入 Gitee 令牌")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--approve")
     parser.add_argument("--authorized", action="store_true", help=argparse.SUPPRESS)
