@@ -24,7 +24,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -41,10 +43,11 @@ internal object ComposeK5 {
 
 private data class K5Content(val view: View, val children: List<K5Content> = emptyList())
 
-private fun snapshot(view: View): K5Content = when {
+private fun snapshot(view: View, toolbarRefresh: View?): K5Content = when {
     view is LinearLayout && (0 until view.childCount).none { view.getChildAt(it) is SeekBar } ->
-        K5Content(view, (0 until view.childCount).map { snapshot(view.getChildAt(it)) })
-    view is ScrollView -> K5Content(view, (0 until view.childCount).map { snapshot(view.getChildAt(it)) })
+        K5Content(view, (0 until view.childCount).map { view.getChildAt(it) }
+            .filter { it !== toolbarRefresh }.map { snapshot(it, toolbarRefresh) })
+    view is ScrollView -> K5Content(view, (0 until view.childCount).map { snapshot(view.getChildAt(it), toolbarRefresh) })
     else -> K5Content(view)
 }
 
@@ -52,7 +55,8 @@ private fun snapshot(view: View): K5Content = when {
 private fun K5Screen(page: K5Page, revision: Int) {
     val root = page.presentation()
     val title = page.k5Heading()
-    val items = remember(root) { snapshot(root).children }
+    val refresh = page.k5ToolbarRefresh()
+    val items = remember(root, refresh) { snapshot(root, refresh).children }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
@@ -66,6 +70,17 @@ private fun K5Screen(page: K5Page, revision: Int) {
                     TextButton(onClick = page::onBackPressed) { Text("返回") }
                     Text(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
+                    if (refresh != null && refresh.visibility == View.VISIBLE) {
+                        IconButton(
+                            onClick = { if (refresh.isEnabled && refresh.visibility == View.VISIBLE) refresh.performClick() },
+                            enabled = refresh.isEnabled,
+                            modifier = Modifier.semantics { contentDescription = refresh.contentDescription.toString() },
+                        ) {
+                            val tint = if (refresh.isEnabled) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                            MainIcon("refresh", tint.toArgb())
+                        }
+                    }
                 }
                 key(root) {
                     Column(

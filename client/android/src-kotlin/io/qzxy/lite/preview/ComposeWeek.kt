@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -69,7 +71,6 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int) {
                     },
                 ) { _, amount -> drag += amount }
             }
-            .verticalScroll(scroll)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -102,38 +103,47 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int) {
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             ) { Text("第 $week 周 ▾", textAlign = TextAlign.Center) }
             WeekArrow("›", "下一周", week < CoursePickers.LAST_WEEK) { page.shiftWeek(1) }
-        }
-        if (current in 1..CoursePickers.LAST_WEEK && current != week) {
-            TextButton(onClick = page::goCurrentWeek, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("回本周")
+            if (current in 1..CoursePickers.LAST_WEEK) {
+                IconButton(
+                    onClick = page::goCurrentWeek, enabled = current != week,
+                    modifier = Modifier.semantics { contentDescription = "定位到本周" },
+                ) {
+                    val tint = if (current != week) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                    MainIcon("current-week", tint.toArgb())
+                }
             }
         }
         val hint = when {
             unreadable -> "课表读取失败，原数据已保留。"
             !page.hasCourses() -> "还没有课程 · 点击管理，导入教务课表"
-            courses.isEmpty() -> "这一周没有课程"
             else -> null
         }
         if (hint != null) Box(Modifier.padding(horizontal = 10.dp)) { MainCaption(hint) }
 
         val photo = remember(revision) { page.scheduleBackground() }
         BoxWithConstraints(
-            Modifier.fillMaxWidth().clipToBounds().graphicsLayer { translationX = translation.value.dp.toPx() },
+            Modifier.fillMaxWidth().weight(1f).clipToBounds(),
         ) {
+            val boardWidth = maxWidth
             val scale = LocalDensity.current.fontScale
-            if (photo != null && !photo.isRecycled) {
-                val image = remember(photo) { photo.asImageBitmap() }
-                Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Box(
-                    Modifier.matchParentSize().background(
-                        if (Theme.dark()) Color(0xc0101419) else Color(0xbfffffff),
-                    ),
-                )
-            }
-            if (maxWidth < 296.dp || scale >= 1.25f) {
-                WeekAgenda(page, dates, today, sections, groups, colors, unreadable)
-            } else {
-                WeekGrid(page, dates, today, sections, groups, colors, unreadable, maxWidth)
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = translation.value.dp.toPx() }) {
+                if (photo != null && !photo.isRecycled) {
+                    val image = remember(photo) { photo.asImageBitmap() }
+                    Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    Box(
+                        Modifier.matchParentSize().background(
+                            if (Theme.dark()) Color(0xc0101419) else Color(0xbfffffff),
+                        ),
+                    )
+                }
+                if (boardWidth < 296.dp || scale >= 1.25f) {
+                    Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                        WeekAgenda(page, dates, today, sections, groups, colors, unreadable)
+                    }
+                } else {
+                    WeekGrid(page, dates, today, sections, groups, colors, unreadable, boardWidth, scroll)
+                }
             }
         }
     }
@@ -156,13 +166,13 @@ private fun WeekGrid(
     colors: Map<String, Int>,
     unreadable: Boolean,
     width: Dp,
+    scroll: ScrollState,
 ) {
     val gutter = 36.dp
     val columnWidth = (width - gutter) / 7
-    val rowHeight = 64.dp
     val rule = MaterialTheme.colorScheme.outlineVariant
     val grid = Theme.grid()
-    Column {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(gutter), contentAlignment = Alignment.Center) { MainCaption("节") }
             campusDays.forEachIndexed { day, label ->
@@ -183,56 +193,62 @@ private fun WeekGrid(
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.width(gutter)) {
-                for (section in 1..sections) {
-                    Column(
-                        Modifier.fillMaxWidth().height(rowHeight),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(section.toString(), style = MaterialTheme.typography.labelMedium)
-                        Text(ClassTimes.start(section), fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1)
-                        Text(ClassTimes.end(section), fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1)
-                    }
-                }
-            }
-            campusDays.indices.forEach { day ->
-                val blocks = groups[day].orEmpty()
-                val wash = if (day == today) MaterialTheme.colorScheme.primary.copy(alpha = .075f) else Color.Transparent
-                Box(
-                    Modifier.weight(1f).height(rowHeight * sections).background(wash)
-                        .drawBehind {
-                            if (grid) {
-                                drawLine(rule, Offset.Zero, Offset(0f, size.height))
-                                for (section in 1..sections) {
-                                    val y = rowHeight.toPx() * section
-                                    drawLine(rule, Offset(0f, y), Offset(size.width, y))
-                                }
-                            }
-                        },
-                ) {
-                    if (!unreadable) {
-                        for (section in 1..sections) {
-                            if (blocks.none { section in it.first..it.last }) {
-                                val label = "${campusDays[day]}第 ${section} 节，添加课程"
-                                Box(
-                                    Modifier.offset(y = rowHeight * (section - 1))
-                                        .fillMaxWidth().height(rowHeight)
-                                        .clickable(onClickLabel = "添加课程") { page.edit(null, day, section) }
-                                        .semantics { contentDescription = label },
-                                )
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val rowHeight = with(LocalDensity.current) { (maxHeight.roundToPx() / sections).toDp() }
+                .coerceAtLeast(36.dp)
+            Row(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                Column(Modifier.width(gutter)) {
+                    for (section in 1..sections) {
+                        Column(
+                            Modifier.fillMaxWidth().height(rowHeight),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(section.toString(), style = MaterialTheme.typography.labelMedium)
+                            Text(ClassTimes.start(section), fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1)
+                            if (rowHeight >= 44.dp) {
+                                Text(ClassTimes.end(section), fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1)
                             }
                         }
                     }
-                    blocks.forEach { block ->
-                        WeekCourse(
-                            block, colors, Modifier.offset(y = rowHeight * (block.first - 1))
-                                .fillMaxWidth().height(rowHeight * (block.last - block.first + 1))
-                                .padding(horizontal = 1.dp, vertical = 2.dp),
-                            compact = columnWidth < 64.dp,
-                            action = { page.showCourses(block.courses) },
-                        )
+                }
+                campusDays.indices.forEach { day ->
+                    val blocks = groups[day].orEmpty()
+                    val wash = if (day == today) MaterialTheme.colorScheme.primary.copy(alpha = .075f) else Color.Transparent
+                    Box(
+                        Modifier.weight(1f).height(rowHeight * sections).background(wash)
+                            .drawBehind {
+                                if (grid) {
+                                    drawLine(rule, Offset.Zero, Offset(0f, size.height))
+                                    for (section in 1..sections) {
+                                        val y = rowHeight.toPx() * section
+                                        drawLine(rule, Offset(0f, y), Offset(size.width, y))
+                                    }
+                                }
+                            },
+                    ) {
+                        if (!unreadable) {
+                            for (section in 1..sections) {
+                                if (blocks.none { section in it.first..it.last }) {
+                                    val label = "${campusDays[day]}第 ${section} 节，添加课程"
+                                    Box(
+                                        Modifier.offset(y = rowHeight * (section - 1))
+                                            .fillMaxWidth().height(rowHeight)
+                                            .clickable(onClickLabel = "添加课程") { page.edit(null, day, section) }
+                                            .semantics { contentDescription = label },
+                                    )
+                                }
+                            }
+                        }
+                        blocks.forEach { block ->
+                            WeekCourse(
+                                block, colors, Modifier.offset(y = rowHeight * (block.first - 1))
+                                    .fillMaxWidth().height(rowHeight * (block.last - block.first + 1))
+                                    .padding(horizontal = 1.dp, vertical = 2.dp),
+                                compact = columnWidth < 64.dp,
+                                action = { page.showCourses(block.courses) },
+                            )
+                        }
                     }
                 }
             }

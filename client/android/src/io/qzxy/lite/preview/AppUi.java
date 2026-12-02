@@ -61,6 +61,7 @@ final class AppUi {
    switch(name){
     case "back":line(c,14,5,7,12);line(c,7,12,14,19);break;
     case "refresh":c.drawArc(4,4,20,20,35,290,false,p);line(c,20,4,20,9);line(c,15,9,20,9);break;
+    case "current-week":c.drawCircle(12,12,7,p);line(c,12,2,12,5);line(c,12,19,12,22);line(c,2,12,5,12);line(c,19,12,22,12);p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,2,p);break;
     case "info":c.drawCircle(12,12,9,p);line(c,12,11,12,17);c.drawCircle(12,7.5f,.4f,p);break;
     case "user":c.drawCircle(12,8,3.5f,p);c.drawArc(4,13,20,25,190,160,false,p);break;
     case "calendar":rect(c,3,5,21,21);line(c,3,10,21,10);line(c,8,3,8,7);line(c,16,3,16,7);line(c,7,14,10,14);line(c,14,14,17,14);break;

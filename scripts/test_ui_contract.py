@@ -117,6 +117,10 @@ def main():
     require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
     require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
     require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")
+    require(compose_week, "maxHeight.roundToPx() / sections", "ComposeWeek",
+            "size the grid from its measured viewport on first layout")
+    require(compose_week, "onClick = page::goCurrentWeek", "ComposeWeek", "locate icon reuses the week jump")
+    require(compose_week, 'MainIcon("current-week"', "ComposeWeek", "show a labelled icon instead of a second button row")
     require(compose_week, "page.shiftWeek(if (drag < 0) 1 else -1)", "ComposeWeek", "swipe commits a single week")
     require(compose_week, "page.showCourses(block.courses)", "ComposeWeek", "course details retain conflict resolution")
     require(compose_week, "page.edit(null, day, section)", "ComposeWeek", "empty cells keep their add target")
@@ -140,6 +144,8 @@ def main():
     require(compose_k5, "view is FrameLayout -> NativeControl(", "ComposeK5",
             "camera SurfaceView stays in the native preview")
     require(compose_k5, "page::onBackPressed", "ComposeK5", "return to the original Activity callback")
+    require(compose_k5, "refresh.performClick()", "ComposeK5", "toolbar refresh reuses the original guarded action")
+    require(compose_k5, "it !== toolbarRefresh", "ComposeK5", "do not duplicate the refresh in the scrollable content")
 
     compose_k4 = (compose_dir / "ComposeK4.kt").read_text(encoding="utf-8")
     for activity_name, screen_name in (

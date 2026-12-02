@@ -1441,7 +1441,16 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
             Button next=a.weekAction("›",()->a.shiftWeek(1));next.setTextSize(26);next.setContentDescription("下一周");next.setEnabled(a.week<CoursePickers.LAST_WEEK);
             navigation.addView(previous,new LinearLayout.LayoutParams(arrow,a.dp(48)));
             navigation.addView(next,new LinearLayout.LayoutParams(arrow,a.dp(48)));
-            if(a.week!=a.currentWeek()&&a.currentWeek()>=1&&a.currentWeek()<=CoursePickers.LAST_WEEK)navigation.addView(a.weekAction("回本周",a::goCurrentWeek),new LinearLayout.LayoutParams(compact?a.dp(64):a.dp(76),a.dp(48)));
+            int current = a.currentWeek();
+            if (current >= 1 && current <= CoursePickers.LAST_WEEK) {
+                Button locate = a.weekAction("", a::goCurrentWeek);
+                locate.setContentDescription("定位到本周");
+                locate.setTooltipText("定位到本周");
+                locate.setCompoundDrawables(AppUi.icon(a, "current-week", AppUi.ACCENT, 24), null, null, null);
+                locate.setPadding(a.dp(12), 0, a.dp(12), 0);
+                locate.setEnabled(current != a.week);
+                navigation.addView(locate, new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
+            }
             a.root.addView(navigation);
             List<JSONObject> visible=new ArrayList<>();for(JSONObject c:a.courses)if(a.appears(c))visible.add(c);
             WeekBoard.Listener listener=new WeekBoard.Listener(){
@@ -1453,7 +1462,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
             };
             if(a.unreadable)a.root.addView(a.text("课表读取失败，原数据已保留。可从管理中恢复备份。",14));
             else if(a.courses.isEmpty()) {TextView hint=a.text("还没有课程 · 点击右上角管理，导入教务课表",12);hint.setGravity(android.view.Gravity.CENTER);a.root.addView(hint);}
-            else if(visible.isEmpty()) {TextView hint=a.text("这一周没有课程",12);hint.setGravity(android.view.Gravity.CENTER);a.root.addView(hint);}
             // Colours are resolved from the whole course list, not just this week, so a course keeps its
             // colour while paging through weeks.
             final int shownWeek=a.week;

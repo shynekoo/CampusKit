@@ -13,6 +13,7 @@ abstract class K5Page extends SettingsPage {
     private boolean installing, mounted;
     private View presentation;
     private String heading = "";
+    private Button toolbarRefresh;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -42,6 +43,8 @@ abstract class K5Page extends SettingsPage {
     final View presentation() { return presentation; }
     final String k5Heading() { return heading; }
     final void k5Heading(String value) { heading = value; }
+    final Button k5ToolbarRefresh() { return toolbarRefresh; }
+    final void k5ToolbarRefresh(Button control) { toolbarRefresh = control; }
 
     final TextView k5Text() {
         return new TextView(this) {

@@ -20,6 +20,7 @@ public final class AccountInfoActivity extends K5Page {
         Diag.install(this);
         DeviceScreen screen=new DeviceScreen(this,life?"慧生活798":"趣智校园");
         refresh=screen.icon("↻","刷新账户",()->load());
+        k5ToolbarRefresh(refresh);
         identity=screen.text(screen.card,"正在读取账号…",18);state=screen.text(screen.card,"",14);state.setTextColor(AppUi.MUTED);
         login=screen.primary("登录",this::openLogin);
         // Recharge was removed in 1.4.8: the SDK channel never opened Alipay's cashier for this app,
