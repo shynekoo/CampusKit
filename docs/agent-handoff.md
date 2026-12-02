@@ -52,6 +52,15 @@
 tag `v2.6.1-beta.2` 指向提交 `af81046`。**本机到 `release-assets.githubusercontent.com` 的 TLS 握手超时
 （代理受限），公网 CDN 直链未实测**——这一项要在真机上或正常网络里复核。
 
+**`2.6.1-beta.7` 发布核对（2026-12-02）**：GitHub Release `v2.6.1-beta.7` 的三个附件经 API 回读，
+APK 服务端摘要 `sha256:79071e44…b35f4a`、13,807,348 B 与本地签名产物逐字节一致；`preview` 的 `beta.json`
+已指向 `2.6.1-beta.7`（1915），摘要 `df44b75f…`；tag 指向提交 `ad3b2b0`。本机代理对 `github.com` 的
+release 下载仍返回 502 / `RemoteDisconnected`，公网 CDN 直链未实测，上传后的公共 URL 回读记 UNVERIFIED。
+Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑定的应用属于另一个账号），本轮未改动。
+
+**构建环境注意**：Gradle 构建必须用仓库自带 `tools/gradle-g1-jdk/jdk-17.0.12`。系统 PATH 若指向 JDK 24，
+`:core:check` 会在创建 `Test` 任务时报 `Type T not present`，与代码无关。
+
 **未执行（不得标记通过）**：
 
 - 真机验收清单 [`real-device-acceptance.md`](real-device-acceptance.md) 全部待勾选；
