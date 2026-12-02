@@ -2,14 +2,16 @@
 """Offline tests for the local two-stage Beta publisher."""
 
 import json
+from urllib.error import HTTPError
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase, main
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import beta_channels as channels
 import beta_release as beta
+from check_release import github_asset_ranges
 
 
 class WorkflowTests(TestCase):
@@ -322,6 +324,23 @@ class ChannelTests(TestCase):
     def test_github_fetch_rejects_foreign_urls(self):
         with self.assertRaisesRegex(RuntimeError, "Release 下载地址"):
             channels.GitHub().fetch("https://example.invalid/beta.json", self.directory / "x")
+
+    def test_github_range_rejects_an_incorrect_content_range(self):
+        endpoint = "repos/owner/project/releases/assets/7"
+        response = MagicMock(status=206, headers={"Content-Range": "bytes 1-3/3"})
+        response.__enter__.return_value = response
+        redirect = HTTPError("https://api.github.com/" + endpoint, 302, "Found", {
+            "Location": "https://release-assets.githubusercontent.com/example",
+        }, None)
+        opener = Mock()
+        opener.open.side_effect = [redirect, response]
+        with patch("check_release.subprocess.check_output", return_value="fixture"), \
+                patch("check_release.urllib.request.build_opener", return_value=opener):
+            with self.assertRaisesRegex(ValueError, "分段范围"):
+                github_asset_ranges(endpoint, 3, self.directory / "asset")
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.get_header("Range"), "bytes=0-2")
+        self.assertIsNone(request.get_header("Authorization"))
 
     def test_fetch_file_falls_back_to_the_public_url(self):
         remote = Mock()

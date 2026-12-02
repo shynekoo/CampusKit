@@ -34,6 +34,7 @@ import urllib.parse
 import urllib.request
 import os
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -385,6 +386,76 @@ GITHUB_ASSET = re.compile(
     r"https://github\.com/([^/]+)/([^/]+)/releases/download/([^/?#]+)/([^/?#]+)")
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def github_asset_ranges(endpoint, size, target):
+    """Use bounded reads when an authenticated GitHub APK stream is too slow."""
+    token = subprocess.check_output(["gh", "auth", "token", "--hostname", "github.com"],
+                                    stderr=subprocess.DEVNULL, text=True, timeout=15).strip()
+    opener = urllib.request.build_opener(NoRedirect)
+    request = urllib.request.Request(f"https://api.github.com/{endpoint}", headers={
+        "Authorization": "Bearer " + token, "Accept": "application/octet-stream",
+        "User-Agent": "CampusKit-release-check/1.0",
+    })
+    try:
+        with opener.open(request, timeout=25):
+            return False
+    except urllib.error.HTTPError as response:
+        with response:
+            url = response.headers.get("Location") if response.code == 302 else None
+    address = urllib.parse.urlsplit(url or "")
+    if address.scheme != "https" or address.netloc not in {
+        "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+    }:
+        return False
+
+    chunk_size = 128 * 1024
+
+    def read_part(start):
+        end = min(start + chunk_size, size) - 1
+        part = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}",
+                                                    "User-Agent": "CampusKit-release-check/1.0"})
+        for attempt in range(2):
+            try:
+                with opener.open(part, timeout=35) as response:
+                    expected = end - start + 1
+                    if response.status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{end}/{size}":
+                        raise ValueError("GitHub 返回的分段范围不符")
+                    data = response.read(expected + 1)
+                    if len(data) != expected:
+                        raise ValueError("GitHub 返回的分段大小不符")
+                    return data
+            except (urllib.error.URLError, OSError):
+                if attempt == 1:
+                    raise
+
+    with ThreadPoolExecutor(max_workers=12) as pool, target.open("wb") as sink:
+        for part in pool.map(read_part, range(0, size, chunk_size)):
+            sink.write(part)
+    return target.stat().st_size == size
+
+
+def download_github_asset(owner, repo, asset_id, size, target):
+    endpoint = f"repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/releases/assets/{int(asset_id)}"
+    if 2 * 1024 * 1024 <= size <= 128 * 1024 * 1024:
+        try:
+            if github_asset_ranges(endpoint, size, target):
+                return True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    try:
+        with target.open("wb") as sink:
+            saved = subprocess.run(
+                ["gh", "api", endpoint, "-H", "Accept: application/octet-stream"],
+                stdout=sink, stderr=subprocess.PIPE, timeout=90)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return not saved.returncode and size > 0 and target.stat().st_size == size
+
+
 def github_asset(url, target):
     """Save a release asset through the GitHub API when the CDN read fails.
 
@@ -401,25 +472,18 @@ def github_asset(url, target):
     try:
         listing = subprocess.run(
             ["gh", "api", f"repos/{owner}/{repo}/releases/tags/{urllib.parse.unquote(tag)}",
-             "--jq", '.assets[] | "\\(.id) \\(.name)"'],
+             "--jq", '.assets | map({id, name, size})'],
             capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError):
         return False
     if listing.returncode:
         return False
-    asset_id = next((line.split(" ", 1)[0] for line in listing.stdout.splitlines()
-                     if line.endswith(" " + name)), None)
-    if not asset_id:
-        return False
     try:
-        with target.open("wb") as sink:
-            saved = subprocess.run(
-                ["gh", "api", f"repos/{owner}/{repo}/releases/assets/{asset_id}",
-                 "-H", "Accept: application/octet-stream"],
-                stdout=sink, stderr=subprocess.PIPE, timeout=900)
-    except (OSError, subprocess.SubprocessError):
+        archive = next((asset for asset in json.loads(listing.stdout)
+                        if asset["name"] == urllib.parse.unquote(name)), None)
+        return archive is not None and download_github_asset(owner, repo, archive["id"], archive["size"], target)
+    except (KeyError, TypeError, ValueError):
         return False
-    return not saved.returncode and target.stat().st_size > 0
 
 
 def fetch(url, target, timeout=20):
