@@ -1,11 +1,11 @@
 {
-  "version": "2.6.1-beta.11",
-  "versionCode": 1931,
+  "version": "2.6.1-beta.12",
+  "versionCode": 1935,
   "notes": [
-    "修复今日页右滑与账号页左滑进入课表，课表右上角使用三横线管理图标。",
-    "加大账号页标题，调低慧生活和趣智校园账号与扫码页的内容位置，突出成绩查询的学年和学期入口。"
+    "课表外观新增海盐蓝绿和落日橘粉两套配色，保留课程原有颜色编号。",
+    "应用主题新增贴底与悬浮底栏，切换时保留三个 Tab 的导航与页面状态。"
   ],
   "bytes": 13823732,
-  "sha256": "d240f4b9c7f25ee7c5415ab72256b097cdf002a5fac7c32befead83f994ab744",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.11/campuskit-2.6.1-beta.11.apk"
+  "sha256": "7c9fceec9dc4ca1f14f8f10af9ea6934f396513bfddb31ef1ca210ab2687a63c",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.12/campuskit-2.6.1-beta.12.apk"
 }
