@@ -1,15 +1,14 @@
 {
   "beta": {
-    "version": "2.6.1-beta.16",
-    "versionCode": 1951,
+    "version": "2.6.1-beta.17",
+    "versionCode": 1955,
     "notes": [
-      "从其他周定位到本周时播放横向切周动画。",
-      "账号页和扫码页参照「意见反馈」排版，返回下方的大标题更醒目，扫码操作逐行居中。"
+      "切换今日、课表和账号页时，新页面轻微上移并淡入。"
     ]
   },
   "release": {
     "version": "2.6.1",
-    "versionCode": 1952,
+    "versionCode": 1956,
     "notes": [
       "切换至 Gradle 发行构建，保留原有安装身份和功能。"
     ]
