@@ -1,10 +1,10 @@
 {
-  "version": "2.7.1-beta.3",
-  "versionCode": 1967,
+  "version": "2.7.1-beta.4",
+  "versionCode": 1971,
   "notes": [
-    "修复账号页版本号的交互反馈。"
+    "修复只读统计汇总提示入口未配置的问题。"
   ],
   "bytes": 13856500,
-  "sha256": "eefdbaefa82b9de93d54b4f0c5a6dba93d9e654a2afe47a6ae0f1033c62b58cc",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.7.1-beta.3/campuskit-2.7.1-beta.3.apk"
+  "sha256": "8171eb6ca8b40924dd757d65dbd971dad2e60e5543a600ab816f34e43d04879c",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.7.1-beta.4/campuskit-2.7.1-beta.4.apk"
 }
