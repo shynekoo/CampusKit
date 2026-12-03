@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -32,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -42,24 +48,30 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int, bottomClearance
     val unreadable = remember(revision) { page.scheduleUnreadable() }
     val importing = remember(revision) { page.isImporting() }
     val title = remember(revision) { TimetableStore.currentName(page) }
-    val dates = remember(revision) { campusDays.indices.map { page.dayDate(it).removePrefix(" · ") } }
-    val colors = remember(revision) { page.courseColors() }
-    val scroll = rememberScrollState()
+    val boardRevision = remember(revision) { page.timetableContentRevision() }
+    val colors = remember(boardRevision) { page.courseColors() }
+    var readingPosition by rememberSaveable { mutableIntStateOf(0) }
     val animate = MotionSpec.shouldAnimate(page)
     val pager = rememberPagerState(initialPage = week - 1) { CoursePickers.LAST_WEEK }
+    val visibleWeek = if (animate) pager.currentPage + 1 else week
+    val headerMotion = if (animate) tween<Float>(140) else snap()
+    val settle = remember {
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f, visibilityThreshold = .5f)
+    }
     LaunchedEffect(week, animate) {
         val destination = week - 1
-        if (pager.settledPage != destination || pager.isScrollInProgress) {
-            if (animate && abs(pager.currentPage - destination) == 1) {
+        val interrupted = !pager.isScrollInProgress && pager.currentPageOffsetFraction != 0f
+        if (pager.settledPage != destination || interrupted) {
+            if (animate && abs(pager.currentPage - destination) <= 1) {
                 launch {
-                    pager.animateScrollToPage(destination, animationSpec = tween(MotionSpec.WEEK_SLIDE_DURATION.toInt()))
+                    pager.animateScrollToPage(destination, animationSpec = settle)
                 }.join()
             } else {
                 pager.scrollToPage(destination)
             }
         }
-        snapshotFlow { pager.settledPage }.collect { settled ->
-            if (settled != destination && page.selectedWeek() == week) {
+        snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }.collect { settled ->
+            if (settled != null && settled != destination && page.selectedWeek() == week) {
                 page.shiftWeek(settled - destination)
             }
         }
@@ -93,7 +105,13 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int, bottomClearance
             }
         }
         if (page.hasTermStart()) {
-            Box(Modifier.padding(horizontal = 10.dp)) { MainCaption("${dates.first()} — ${dates.last()}") }
+            Crossfade(visibleWeek, Modifier.padding(horizontal = 10.dp), animationSpec = headerMotion,
+                label = "week dates") { shownWeek ->
+                val range = remember(boardRevision, shownWeek) {
+                    listOf(0, campusDays.lastIndex).joinToString(" — ") { page.dayDate(it, shownWeek).removePrefix(" · ") }
+                }
+                MainCaption(range)
+            }
         } else {
             TextButton(onClick = page::semester, enabled = !unreadable) { Text("设置开学日期") }
         }
@@ -105,7 +123,11 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int, bottomClearance
             TextButton(
                 onClick = page::selectWeek,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-            ) { Text("第 $week 周 ▾", textAlign = TextAlign.Center) }
+            ) {
+                Crossfade(visibleWeek, animationSpec = headerMotion, label = "week number") { shownWeek ->
+                    Text("第 $shownWeek 周 ▾", textAlign = TextAlign.Center)
+                }
+            }
             WeekArrow("›", "下一周", week < CoursePickers.LAST_WEEK) { page.shiftWeek(1) }
             if (current in 1..CoursePickers.LAST_WEEK) {
                 IconButton(
@@ -144,23 +166,30 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int, bottomClearance
                 state = pager,
                 modifier = Modifier.fillMaxSize().then(swipe),
                 userScrollEnabled = animate,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pager, snapAnimationSpec = settle, snapPositionalThreshold = .33f,
+                ),
                 beyondViewportPageCount = if (animate) 1 else 0,
                 reverseLayout = false,
             ) { index ->
                 val boardWeek = index + 1
-                val boardDates = remember(revision, boardWeek) {
+                val boardDates = remember(boardRevision, boardWeek) {
                     campusDays.indices.map { page.dayDate(it, boardWeek).removePrefix(" · ") }
                 }
                 val today = if (boardWeek == current) TimetableActivity.todayIndex() else -1
-                val courses = remember(revision, boardWeek) { page.coursesForWeek(boardWeek) }
+                val courses = remember(boardRevision, boardWeek) { page.coursesForWeek(boardWeek) }
                 val groups = remember(courses) { WeekBoard.groupCourses(courses).groupBy { it.day } }
                 val sections = remember(courses) { maxOf(10, courses.maxOfOrNull { it.optInt("last") } ?: 0) }
-                val boardScroll = if (boardWeek == week) scroll else {
-                    val previewScroll = rememberScrollState(initial = scroll.value)
-                    LaunchedEffect(previewScroll) {
-                        snapshotFlow { scroll.value }.collect { previewScroll.scrollTo(it) }
+                val boardScroll = remember(boardWeek) { ScrollState(readingPosition) }
+                // Keep the incoming page's scroll state attached when it becomes the settled page.
+                LaunchedEffect(boardScroll, pager) {
+                    snapshotFlow { pager.settledPage == index }.collectLatest { isSettled ->
+                        if (isSettled) {
+                            snapshotFlow { boardScroll.value }.collect { readingPosition = it }
+                        } else {
+                            snapshotFlow { readingPosition }.collect { boardScroll.scrollTo(it) }
+                        }
                     }
-                    previewScroll
                 }
                 Box(Modifier.fillMaxSize()) {
                     if (photo != null && !photo.isRecycled) {

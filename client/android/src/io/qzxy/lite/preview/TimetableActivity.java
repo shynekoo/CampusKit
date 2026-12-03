@@ -38,6 +38,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     private final List<JSONObject> courses = new ArrayList<>();
     private SharedPreferences store;
     private int week = 1;
+    private int timetableContentRevision;
     private String lastDay="";
     private android.graphics.Bitmap backgroundImage;
     private final android.os.Handler clockHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -722,7 +723,9 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     private void applyWeek(int delta) {
         int next=Math.max(1,Math.min(CoursePickers.LAST_WEEK,week+delta));if(next==week)return;
         int scroll=pager==null?0:pager.verticalPosition();
-        week=next;render();
+        week=next;
+        if (refreshCompose()) return;
+        render();
         if(pager!=null)pager.restoreVerticalPosition(scroll);
         if(root!=null)root.announceForAccessibility("第 "+week+" 周");
     }
@@ -752,6 +755,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         int next=Math.max(1,Math.min(CoursePickers.LAST_WEEK,week+delta));if(next==week)return;
         int scroll=pager==null?0:pager.verticalPosition();
         week=next;
+        if (refreshCompose()) return;
         if (root==null) { render(); return; }
         // Hand the reading position to renderContent's restore, which runs after the new board is
         // laid out; keeping it on the old pager would leave the new one at the top.
@@ -1002,6 +1006,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
 
     /** Ordinary full rebuild (data / theme / course change / back). Never animates a tab entrance. */
     private void render() {
+        timetableContentRevision++;
         // tab / campusView 刚变过，返回该不该缩卡片也跟着变；refreshBackMode 内部有记忆，
         // 方式没变时什么也不做。
         refreshBackMode();
@@ -1024,6 +1029,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     /** The only user-driven tab switch path. Header, content and capsule update in a fixed order. */
     int selectedTab() { return nav.tab(); }
     int selectedWeek() { return week; }
+    int timetableContentRevision() { return timetableContentRevision; }
     boolean inCampusDetail() { return nav.campusView()==1; }
     void leaveCampusDetail() { nav.openCampusList(); render(); }
     boolean scheduleUnreadable() { return unreadable; }

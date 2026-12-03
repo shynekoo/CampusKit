@@ -134,7 +134,12 @@ def main():
     require(compose_week, 'MainIcon("current-week"', "ComposeWeek", "show a labelled icon instead of a second button row")
     require(compose_week, "HorizontalPager(", "ComposeWeek", "drag outgoing and adjacent week together")
     require(compose_week, "page.dayDate(it, boardWeek)", "ComposeWeek", "each visible board has its own dates")
-    require(compose_week, "snapshotFlow { pager.settledPage }", "ComposeWeek", "commit only the settled week")
+    require(compose_week, "snapAnimationSpec = settle", "ComposeWeek", "release settles with the same spring as button paging")
+    require(compose_week, "remember(boardWeek) { ScrollState(readingPosition) }", "ComposeWeek",
+            "settling does not replace the incoming board's scroll state")
+    require(compose_week, "remember(boardRevision, boardWeek)", "ComposeWeek",
+            "week selection does not rebuild the contents of already prepared boards")
+    require(compose_week, "snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }", "ComposeWeek", "commit only the settled week")
     require(compose_main, "drawLayer(backdrop)", "ComposeMain", "sample the page behind floating glass")
     require(compose_main, "frost.renderEffect = blur", "ComposeMain", "blur the sampled page behind the bar")
     require(compose_week, "page.shiftWeek(if (drag < 0) 1 else -1)", "ComposeWeek", "swipe commits a single week")
@@ -322,7 +327,7 @@ def main():
             "academic categories must render as a tree, not one flat card per node")
     require(status, "node.depth <= 2", "AcademicStatusActivity",
             "first/second-level categories own the cards")
-    require(status, "dp(14) * Math.max(0, node.depth - 2)", "AcademicStatusActivity",
+    require(status, "dp(20) * Math.min(4, Math.max(0, node.depth - 2))", "AcademicStatusActivity",
             "nested rows must indent by depth so 一级/二级 read as levels")
     show_block = status[status.find("private void show(EduAcademic.Report report)"):status.find("private void tree(")]
     checks += 1

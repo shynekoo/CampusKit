@@ -172,7 +172,7 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
             val expanded = if (row.hasChildren) row.index !in collapsed else row.index in opened
             Box(
                 Modifier
-                    .padding(start = ((node.depth - 1).coerceIn(0, 4) * 10).dp)
+                    .padding(start = ((node.depth - 1).coerceIn(0, 4) * 16).dp)
                     .animateItem(),
             ) {
                 CampusCard {
