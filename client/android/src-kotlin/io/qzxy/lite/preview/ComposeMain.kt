@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -244,8 +245,9 @@ internal fun MainIcon(name: String, tint: Int = MaterialTheme.colorScheme.primar
 }
 
 @Composable
-internal fun MainCaption(value: String) {
-    Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun MainCaption(value: String, modifier: Modifier = Modifier) {
+    Text(value, modifier = modifier, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

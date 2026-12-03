@@ -1271,7 +1271,9 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
                 MainEntry item=entries.get(i);
                 entry(card,item.icon,item.title,item.subtitle,item.action,i<entries.size()-1);
             }
-            a.gap(card,10);card.addView(a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端"));content.addView(card);
+            a.gap(card,10);
+            card.addView(a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端"));
+            content.addView(card);
         }
 
         List<MainEntry> entries() {

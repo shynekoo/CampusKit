@@ -1,19 +1,16 @@
 {
   "beta": {
-    "version": "2.6.1-beta.17",
-    "versionCode": 1955,
+    "version": "2.7.1-beta.1",
+    "versionCode": 1959,
     "notes": [
-      "切换今日、课表和账号页时，新页面轻微上移并淡入。"
+      "测试版：内部细节调整，无对外新增功能。"
     ]
   },
   "release": {
-    "version": "2.7.0",
-    "versionCode": 1956,
+    "version": "2.7.1",
+    "versionCode": 1960,
     "notes": [
-      "Per aspera ad astra.",
-      "历经风雨，终见繁星。",
-      "界面整体换成 Material 3：今日、课表、账号、更多、更新日志、外观、教务、成绩、评价、诊断、扫码全部重绘。",
-      "新增课表海盐蓝绿、落日橘粉配色与悬浮玻璃底栏"
+      "常规维护与稳定性改进。"
     ]
   }
 }

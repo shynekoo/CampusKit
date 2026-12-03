@@ -52,6 +52,13 @@ jobs:
       - name: Run diagnostics privacy guards
         run: python scripts/test_diag_privacy.py
 
+      - name: Verify statistics API and build the local dashboard
+        run: |
+          node --test statistics/test/statistics.test.js
+          npm ci --prefix statistics/dashboard
+          npm run build --prefix statistics/dashboard
+          npm audit --prefix statistics/dashboard --audit-level=moderate
+
       - name: Install Android SDK and restore SHA-256-pinned inputs
         run: |
           python scripts/bootstrap_android.py

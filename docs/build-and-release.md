@@ -120,6 +120,10 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 
 ## 构建开关
 
+Android 使用统计通过 Gradle 项目属性 `usageStatsUrl` 配置 HTTPS 地址。普通构建不配置地址，旧 Python 受控回退包不包含上报实现，测试 APK 仅指向测试集合。发行候选须先核对生产端点、隐私权利、平台额度和备份恢复，见 [使用统计](usage-statistics.md)。管理员凭据由本地看板进程持有。
+
+汇总页随每个包一起编译，只有账号页版本号上的隐藏手势能打开（`StatsGate`），任何菜单、发行说明与更新日志都不列入口；它需要本机填写的只读令牌才能读到数字。读取端点默认内置，可用 Gradle 属性 `statsSummaryUrl` 覆盖。见 [使用统计](usage-statistics.md#隐藏汇总页)。
+
 `scripts/build_preview.py` 的 `write_build_flags()` 生成 `BuildFlags`：
 
 | 参数 | 效果 |

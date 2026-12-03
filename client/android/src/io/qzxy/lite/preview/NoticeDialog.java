@@ -28,7 +28,7 @@ final class NoticeDialog {
     private static final String PREFS = "notice-v1";
     private static final String KEY_SILENCED = "silenced";
     /** Raise this when the text below changes enough that it should be read again. */
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     /** Set while the dialog is on screen, so the update check can wait its turn behind it. */
     private static volatile boolean showing;
@@ -49,7 +49,8 @@ final class NoticeDialog {
 
     /** True until the reader has ticked 以后不再提醒 for the current wording. */
     static boolean wanted(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SILENCED, 0) < VERSION;
+        return (UsageStatistics.available() && !UsageStatistics.hasChoice(context))
+            || context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SILENCED, 0) < VERSION;
     }
 
     /** Called from the home screen: only shows the notice when it has not been silenced. */
@@ -61,6 +62,10 @@ final class NoticeDialog {
      *  {@link NoticeActivity}，这里保留给需要在弹窗里复读的场景。 */
     static void showForReading(Activity activity) {
         show(activity, false);
+    }
+
+    static void showForReview(Activity activity) {
+        show(activity, true);
     }
 
     private static void show(Activity activity, boolean recordChoice) {
@@ -141,8 +146,24 @@ final class NoticeDialog {
             ViewGroup.LayoutParams.WRAP_CONTENT));
 
         AlertDialog dialog = Theme.dialog(activity).setView(panel).create();
+        boolean usageChoice = recordChoice && UsageStatistics.available();
+        if (usageChoice) {
+            start.setText("同意使用统计并继续");
+            Button skip = new Button(activity);
+            skip.setText(UsageStatistics.hasChoice(activity) ? "停止参与，继续使用" : "不同意，继续使用");
+            skip.setAllCaps(false);
+            skip.setMinHeight(44 * dp);
+            panel.addView(skip, panel.indexOfChild(quiet));
+            skip.setOnClickListener(v -> {
+                UsageStatistics.choose(activity, false);
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putInt(KEY_SILENCED, quiet.isChecked() ? VERSION : 0).apply();
+                dialog.dismiss();
+            });
+        }
         start.setOnClickListener(v -> {
             if (recordChoice) {
+                if (usageChoice) UsageStatistics.choose(activity, true);
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putInt(KEY_SILENCED, quiet.isChecked() ? VERSION : 0).apply();
             }

@@ -9,7 +9,8 @@
 | 项 | 值 |
 | :-- | :-- |
 | 技术栈 | Java、Kotlin、Jetpack Compose、Material 3 与 Gradle，保留旧 View 回退与 Python 校验脚本 |
-| 线上正式版 | **2.7.0 / versionCode 1956**（tag `v2.7.0`，源码 `d3af666`）；GitHub Latest、Gitee `release` 清单及 APK 已核对，国内下载站仍为 2.6.0 |
+| 使用统计 | 支付宝云独立测试集合已部署。生产端点、完整平台验收和 Beta 条件见 [使用统计](usage-statistics.md) |
+| 线上正式版 | **2.7.0 / versionCode 1956**（tag `v2.7.0`，源码 `d3af666`）；GitHub Latest、Gitee `release`、国内下载站三处清单及 APK 已核对 |
 | 发布分支 | `refactor/gradle-g1` |
 | 线上最新包 | 2.7.0 正式 APK，13,823,732 B，`sha256 f9fa1ca3…db30b` |
 | 2.7.0 真机验收 | 本次按维护者决定跳过，UNVERIFIED。模拟器覆盖安装及三页导航检查已通过 |
@@ -19,7 +20,7 @@
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2026-12-01 发布 `2.6.1-beta.2` 成功，`SITES_ACCOUNT_MISMATCH` 未再出现，页面 / `beta.json` / APK 直链均 200。若日后又切到别的账号，该错误会复现，届时按本文记录处理。
+1. **WorkBuddy 下载站**：2026-12-03 发布 `2.7.0` 正式版成功，`SITES_ACCOUNT_MISMATCH` 未再出现，页面 / `update.json` / APK 直链均 200。若日后又切到别的账号，该错误会复现，届时按本文记录处理。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -59,6 +60,15 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 
 **构建环境注意**：Gradle 构建必须用仓库自带 `tools/gradle-g1-jdk/jdk-17.0.12`。系统 PATH 若指向 JDK 24，
 `:core:check` 会在创建 `Test` 任务时报 `Type T not present`，与代码无关。
+
+**`2.7.1-beta.1` 发布核对（2026-12-03）**：三渠道清单均指向 `2.7.1-beta.1`（1959），APK 13,856,500 B、
+`sha256 0e2e8c7e…3f76c`。WorkBuddy 站点 `beta.json` 与 APK 直链实测 200（长度一致），`update.json` 仍为
+2.7.0；GitHub `preview` 的 `beta.json` 与 APK 经 API 回读一致（公网 CDN 直链本机代理未实测）；Gitee
+`preview` 的 `beta.json` 回读一致、APK 直链 200。该版只含隐藏入口与内部细节，更新日志未列入口。
+
+**隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
+版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需
+本机填写只读令牌（云端 `STATS_READ_SHA256`）。`scripts/build_internal_stats.py` 与 `statsInternal` 开关已删除。
 
 **未执行（不得标记通过）**：
 

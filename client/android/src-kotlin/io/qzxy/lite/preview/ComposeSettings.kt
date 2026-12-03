@@ -70,13 +70,14 @@ internal object ComposeSettings {
                     is NoticeActivity -> SettingsScreen("使用公告", "个人开发的第三方客户端", page::finish) {
                         LegalSections(LegalText.NOTICE)
                     }
+                    is StatisticsActivity -> StatisticsScreen(page, revision)
                 }
             }
         }
 }
 
 @Composable
-private fun SettingsScreen(
+internal fun SettingsScreen(
     title: String,
     subtitle: String,
     back: () -> Unit,
@@ -103,7 +104,7 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp)) {
         Text(title, Modifier.padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium)

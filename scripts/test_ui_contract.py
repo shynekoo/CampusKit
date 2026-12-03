@@ -830,12 +830,12 @@ def main():
     require(privacy_src, '"edu-account-state"', "PrivacyActivity", "全部清除仍覆盖教务账号状态")
     require(notice_page, "LegalText.NOTICE", "NoticeActivity", "公告页读共享文案")
     require(notice_dialog, "LegalText.NOTICE", "NoticeDialog", "首次启动弹窗与公告页同源")
-    require(notice_dialog, "VERSION = 3", "NoticeDialog", "公告文案改版后应重新提醒一次")
+    require(notice_dialog, "VERSION = 4", "NoticeDialog", "公告文案改版后应重新提醒一次")
     require(manifest, 'android:name=".NoticeActivity"', "AndroidManifest",
             "使用公告页需要注册，否则入口点了会崩")
     require(manifest, 'android:name=".PrivacyActivity"', "AndroidManifest",
             "数据与隐私页仍在清单里")
-    # --- 匿名使用统计已整体删除：客户端不得再有任何入口、上报代码或构建开关 -----------
+    # --- 旧统计入口与实现不得恢复，新模块复用首次公告及现有清除操作 -----------
     more_src = (PREVIEW / "MoreActivity.java").read_text(encoding="utf-8")
     app_src = (PREVIEW / "App.java").read_text(encoding="utf-8")
     forbid(more_src, "analyticsSetting", "MoreActivity", "统计开关已删除，不再保留未调用的方法")
@@ -843,7 +843,36 @@ def main():
     forbid(app_src, "AnalyticsReporter", "App", "前台切换不再触发统计")
     forbid(privacy_src, "AnalyticsReporter", "PrivacyActivity", "隐私页不再请求删除统计记录")
     forbid(privacy_src, "匿名使用统计", "PrivacyActivity", "隐私页不得再描述已删除的统计功能")
-    forbid(legal, "匿名使用统计", "LegalText", "隐私说明已删除统计章节")
+    require(notice_dialog, "UsageStatistics.choose(activity, true)", "NoticeDialog", "明确同意后可采集")
+    require(notice_dialog, "UsageStatistics.choose(activity, false)", "NoticeDialog", "可拒绝并继续使用")
+    require(notice_page, "NoticeDialog.showForReview(this)", "NoticeActivity", "从原公告重新确认或撤回")
+    require(privacy_src, "UsageStatistics.choose(context, false)", "PrivacyActivity", "清除本机数据撤销同意")
+    stats = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/UsageStatistics.kt").read_text(encoding="utf-8")
+    require(stats, 'if (!available() || !consent(app).getBoolean("accepted-v1", false)', "UsageStatistics", "公告明确同意前不采样")
+    require(stats, 'if (consent(app).getBoolean("accepted-v1", false))', "UsageStatistics", "执行网络请求前再次核对同意")
+    require(stats, "application.noBackupFilesDir", "UsageStatistics", "安装标识排除在 Android 备份外")
+    require(stats, "runCatching { post(payload) }.getOrDefault(0)", "UsageStatistics", "网络失败与 Activity 线程隔离")
+    require(stats, "connection.instanceFollowRedirects = false", "UsageStatistics", "不向跳转地址发送统计事件")
+    # 账号页版本号只展示，令牌不进构建配置或 APK。
+    stats_page = (PREVIEW / "StatisticsActivity.java").read_text(encoding="utf-8")
+    summary_src = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/StatsSummary.kt").read_text(encoding="utf-8")
+    compose_settings = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeSettings.kt").read_text(encoding="utf-8")
+    android_gradle = (ROOT / "client/android/build.gradle").read_text(encoding="utf-8")
+    compose_main_src = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeMain.kt").read_text(encoding="utf-8")
+    timetable_java = (PREVIEW / "TimetableActivity.java").read_text(encoding="utf-8")
+    forbid(compose_main_src, "StatsGate.tap()", "ComposeMain", "账号页版本号不响应连点")
+    forbid(timetable_java, "StatsGate.tap()", "TimetableActivity", "原生账号页版本号不响应连点")
+    forbid(compose_main_src, "StatisticsActivity::class.java", "ComposeMain", "账号页没有汇总入口")
+    forbid(timetable_java, "StatisticsActivity.class", "TimetableActivity", "原生账号页没有汇总入口")
+    forbid(more_src, "StatisticsActivity", "MoreActivity", "更多页不得露出汇总入口")
+    forbid(compose_settings, "Intent(page, StatisticsActivity::class.java)", "ComposeSettings",
+           "设置页不得露出汇总入口")
+    forbid(android_gradle, "INTERNAL_STATS", "build.gradle", "汇总页不再依赖内部编译开关")
+    require(compose_settings, "is StatisticsActivity ->", "ComposeSettings", "Compose 设置容器仍承接汇总页")
+    require(summary_src, "connection.instanceFollowRedirects = false", "StatsSummary", "读取汇总不跟随跳转")
+    require(summary_src, '"Authorization"', "StatsSummary", "只读令牌只通过请求头传递")
+    require(summary_src, "valid(token)", "StatsSummary", "请求前校验令牌形态")
+    forbid(android_gradle, "statsReadToken", "build.gradle", "只读令牌不得作为构建属性写进安装包")
     assert not (PREVIEW / "AnalyticsPreferences.java").exists(), "统计偏好类应已删除"
     assert not (PREVIEW / "AnalyticsReporter.java").exists(), "统计上报类应已删除"
     # 老版本留下的偏好文件仍要被「清除全部本机数据」覆盖，否则升级用户会带着旧标识。

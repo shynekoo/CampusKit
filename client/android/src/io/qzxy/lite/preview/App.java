@@ -31,14 +31,14 @@ public final class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Theme.load(this);
-        // 老版本留下的匿名统计偏好（同意开关、随机安装标识、待删除标记）：功能已删除，启动时
-        // 一次性清掉，不保留任何可用的标识，也不会再有任何统计请求。
+        // 清掉旧服务的偏好，新的统计模块重新生成安装标识并独立读取确认状态。
         android.content.SharedPreferences legacy = getSharedPreferences("analytics-v1", MODE_PRIVATE);
         if (!legacy.getAll().isEmpty()) legacy.edit().clear().apply();
         // 越早装崩溃兜底越好：登录、课表这些页面崩之前，进程可能还没打开过任何一页。
         // 这里不写任何记录（运行期默认关），只是把文件目录和未捕获异常处理准备好。
         Diag.install(this);
         registerActivityLifecycleCallbacks(new Lifecycle());
+        UsageStatistics.install(this);
     }
 
     private static int signature() {

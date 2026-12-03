@@ -49,3 +49,5 @@ keystore.properties
 # beside them are build output and stay out of the repository.
 !/delivery/update/
 /delivery/update/*.apk
+statistics/dashboard/node_modules/
+statistics/dashboard/dist/

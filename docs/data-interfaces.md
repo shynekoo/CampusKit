@@ -22,9 +22,9 @@
 - 默认渠道是 WorkBuddy；未保存过或读到未知值都回落到 WorkBuddy。渠道与「接收预览版更新」两项独立设置，互不影响。GitHub / Gitee 渠道不受 WorkBuddy 站点所有权限制。
 - 实测参考（同一网络、同一时段）：WorkBuddy 托管约 4 MB/s，Gitee 附件约 0.7 MB/s，GitHub Release 在境内常在数十 KB/s 量级。Gitee 的意义是「境内稳定可达」，不是最快。
 
-### 匿名统计（已删除）
+### 使用统计
 
-匿名统计的客户端上报、构建期地址参数与服务端 Worker 均已删除，仓库里不再有对应请求。
+支持统计的构建在使用公告中取得同意后，向 uniCloud 支付宝云提交使用事件。管理员通过本机看板读取汇总，接口与数据边界见 [使用统计](usage-statistics.md)。旧 Worker 不再由现行客户端调用。
 旧版客户端可能仍在请求原地址，线上资源状态见 [`known-issues.md`](known-issues.md)。
 
 ## 通用传输约束（`HttpForm` 等）

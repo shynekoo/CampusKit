@@ -1,13 +1,13 @@
 {
-  "version": "2.6.0",
-  "versionCode": 236,
+  "version": "2.7.0",
+  "versionCode": 1956,
   "notes": [
-    "教务新增「学生评价」：原生列表区分未评、已评、暂存，可筛选；答题页支持单选、多选、十级评分与主观题，可暂存、提交，已评能回看自己填过的答案",
-    "「更多」新增更新渠道（国内 / GitHub / Gitee），以及「接收预览版更新」开关，默认关闭",
-    "版本号统一为 2.6.0 这种写法，预览版写作 2.6.0-beta.1；四段版本号导致收不到更新的问题已在构建阶段拦下",
-    "开源协议改为 MPL-2.0，「开源许可」弹窗显示本机版本号与对应源码地址"
+    "Per aspera ad astra.",
+    "历经风雨，终见繁星。",
+    "界面整体换成 Material 3：今日、课表、账号、更多、更新日志、外观、教务、成绩、评价、诊断、扫码全部重绘。",
+    "新增课表海盐蓝绿、落日橘粉配色与悬浮玻璃底栏"
   ],
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.6.0.apk?sharecode=BZD63HRP4B",
-  "bytes": 5486527,
-  "sha256": "8658a047ab3a5c31a38b7c73d4ed1a5e5a5c357d401ba84c3fa0314478f589b7"
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.7.0.apk?sharecode=BZD63HRP4B",
+  "bytes": 13823732,
+  "sha256": "f9fa1ca349e98a11ccd7b19157921cad769a4918981cc8e0579a7483741db30b"
 }

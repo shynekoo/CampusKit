@@ -181,6 +181,7 @@ public final class PrivacyActivity extends SettingsPage {
             } catch (Exception failure) { failed.append("教务登录态 "); }
             if (everything) {
                 try { new PendingUseVault(context).clear(); } catch (Exception failure) { failed.append("未结用水记录 "); }
+                UsageStatistics.choose(context, false);
                 TimetableStore.wipe(context);
                 for (String name : SETTINGS) context.getSharedPreferences(name, MODE_PRIVATE).edit().clear().commit();
             }

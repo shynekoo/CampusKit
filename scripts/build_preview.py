@@ -102,6 +102,13 @@ def write_build_flags(field_water, device_tests, diagnostics):
         "            android.os.Bundle saved, String installed, int code) { return null; }\n"
         "    static SettingsPage.Renderer settingsRenderer(SettingsPage page, android.os.Bundle saved) { return null; }\n"
         "    private BuildFlags() { }\n"
+        "}\n\n"
+        "/** Compatibility stub for the Java-only fallback build. */\n"
+        "final class UsageStatistics {\n"
+        "    static boolean available() { return false; }\n"
+        "    static boolean hasChoice(android.content.Context context) { return false; }\n"
+        "    static void install(android.app.Application application) { }\n"
+        "    static void choose(android.content.Context context, boolean accepted) { }\n"
         "}\n", encoding="utf-8")
     return source
 
@@ -281,6 +288,9 @@ def main():
     tree = ET.parse(manifest)
     root = tree.getroot()
     root.set(android_ns + "versionCode", str(version_code))
+    for provider in root.findall("application/provider"):
+        if provider.get(android_ns + "authorities") == "${apkAuthority}":
+            provider.set(android_ns + "authorities", "io.qzxy.lite.preview.apk")
     root.set(android_ns + "versionName", version)
     if field_water:
         # A separate package name would hide the overlap with the read-only build; instead the

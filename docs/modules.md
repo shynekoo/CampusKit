@@ -35,7 +35,7 @@
 | 教务 | `EduClient`、`EduLoginActivity`、`EduQueryActivity`、`EduResultActivity`、`EduPortalActivity`、`EduTimetableImportActivity`、`EduTables`、`EduTimetableReader`、`AcademicActivity`、`AcademicStatusActivity`、`EvaluationActivity`、`EvaluationFormActivity` | 教务会话、查询、导入、学业情况页（学分树 + 点击展开课程明细）、评价列表与答题页（Compose 读取既有模型，暂存、提交确认及回读由 Java Activity 处理） |
 | 慧生活/水控 | `LifeLoginActivity`、`LifeDeviceActivity`、`LifeDeviceApi`、`LifeAuthApi`、`LifeDeviceProfile`、`DeviceDetails`、`DeviceLookup`、`ScanActivity`、`QrDecoder`、`WaterApi` | 登录、设备资料（只读）、扫码、订单状态 |
 | 趣智校园 | `SmsAccountApi`、`UseCodeApi`、`UseCodeActivity`、`QzxyAlipayActivity`、`AlipayLogin` | 使用码、支付宝授权登录；充值/收银不在应用内，只把设备交给支付宝 |
-| 更新/隐私/其他 | `UpdateCheck`、`AppChangelog`、`ChangelogActivity`、`ApkProvider`、`PrivacyActivity`、`NoticeActivity`、`LegalText`、`LegalView`、`NoticeDialog`、`FeedbackActivity`、`MoreActivity`、`AppearanceActivity`、`SchoolSiteActivity`、`TimetableWebActivity`、`WebBack`、`HttpForm`、`ColorDialog` | 应用内更新（正式 + 预览两条清单，开关在「更多」页、状态存 `update-v1` 偏好）、更新日志（`AppChangelog` 内置数据 + `ChangelogActivity` 展开式卡片页，离线、无网络）、数据与隐私页、使用公告（页面 + 首次启动弹窗，共用 `LegalText` 文案与 `LegalView` 排版）、外观、网页容器、网络与弹窗 |
+| 更新/隐私/其他 | `UpdateCheck`、`AppChangelog`、`ChangelogActivity`、`ApkProvider`、`PrivacyActivity`、`NoticeActivity`、`StatisticsActivity`（只读汇总页，入口为账号页版本号的隐藏手势）、`LegalText`、`LegalView`、`NoticeDialog`、`FeedbackActivity`、`MoreActivity`、`AppearanceActivity`、`SchoolSiteActivity`、`TimetableWebActivity`、`WebBack`、`HttpForm`、`ColorDialog` | 应用内更新（正式 + 预览两条清单，开关在「更多」页、状态存 `update-v1` 偏好）、更新日志（`AppChangelog` 内置数据 + `ChangelogActivity` 展开式卡片页，离线、无网络）、数据与隐私页、使用公告（页面 + 首次启动弹窗，共用 `LegalText` 文案与 `LegalView` 排版）、外观、网页容器、网络与弹窗 |
 
 ## client/fieldtest — 用水控制（7 个文件，`--field-water` 时整组编入）
 
@@ -60,7 +60,8 @@ Gradle 中由 `campus` source set 接入原目录。基础应用仍使用 `clien
 | `scripts/test_diag_privacy.py` | 692 项诊断隐私守卫（调用点字段/文案、已移除入口、导出路径） |
 | `scripts/test_diag_files.py` | 5 组 `DiagFiles` 实跑场景（轮转、1 MB 封顶、行序连续、超限裁剪、清空、7 天清理） |
 | `scripts/test_webview_policy.py` | 5 处 WebView 导航 HTTPS 守卫（学生评价改成原生后不再有第 6 处） |
-| `scripts/test_ui_contract.py` | UI 结构锚点（当前工作区实跑；静态守卫，非真机测试；含 UI-1/UI-2 守卫、两个取课端点守卫、诊断页锚点、统计功能已删除的反向断言） |
+| `scripts/test_ui_contract.py` | UI 静态守卫，覆盖取课入口、诊断页、使用公告和旧统计入口清理 |
+| `statistics/` | uniCloud 使用统计后端、数据库配置生成器和本机看板 |
 
 ## 改动时的落点建议
 

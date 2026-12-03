@@ -1,10 +1,10 @@
 {
-  "version": "2.6.1-beta.17",
-  "versionCode": 1955,
+  "version": "2.7.1-beta.1",
+  "versionCode": 1959,
   "notes": [
-    "切换今日、课表和账号页时，新页面轻微上移并淡入。"
+    "测试版：内部细节调整，无对外新增功能。"
   ],
-  "bytes": 13823732,
-  "sha256": "16c11e78d66eeed3671eb8b2fb73ecd8487035346ceb243d9de67a76c702ec79",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.17/campuskit-2.6.1-beta.17.apk"
+  "bytes": 13856500,
+  "sha256": "0e2e8c7eea29c0696705e07f6dfdf6c565147db76b11affa70bc570cd143f76c",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/preview/campuskit-2.7.1-beta.1.apk"
 }

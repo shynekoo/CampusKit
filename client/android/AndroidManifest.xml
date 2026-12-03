@@ -76,11 +76,13 @@
         <activity android:name=".ScanActivity" android:exported="false" />
         <!-- Hands one downloaded package to the installer. Not exported: a URI minted here is
              only readable while the install intent carrying it is being handled. -->
-        <provider android:name=".ApkProvider" android:authorities="io.qzxy.lite.preview.apk"
+        <provider android:name=".ApkProvider" android:authorities="${apkAuthority}"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".PrivacyActivity" android:exported="false" android:configChanges="orientation|screenSize" />
         <!-- 使用公告的整篇阅读页；首次启动仍由 NoticeDialog 负责「不再提醒」的选择。 -->
         <activity android:name=".NoticeActivity" android:exported="false" android:configChanges="orientation|screenSize" />
+        <!-- 内部统计汇总页：入口与页面都只在带 INTERNAL_STATS 的构建里生效，其余构建进来即退出。 -->
+        <activity android:name=".StatisticsActivity" android:exported="false" android:configChanges="orientation|screenSize" />
         <!-- 更新日志：读取随包内置的 AppChangelog，不联网、不导出。 -->
         <activity android:name=".ChangelogActivity" android:exported="false" android:configChanges="orientation|screenSize" />
         <activity android:name=".FeedbackActivity" android:exported="false" android:configChanges="orientation|screenSize" />

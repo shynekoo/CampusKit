@@ -13,7 +13,7 @@
 
 - 业务、持久化和平台入口使用 **Java**。主界面、更新日志、设置、教务原生展示、评价、诊断、账号、扫码、设备与授权页面使用 **Kotlin + Jetpack Compose + Material 3**，沿用原有 `Page` 入口和主题设置。旧 View 回退、相机、敏感表单、系统确认及桌面组件按现有职责保留。
 - Gradle Wrapper 是默认 APK 编译入口，发行由 `scripts/build_gradle.py` 调用相应 Gradle 任务。两条构建链共用 `release-versions.json` 的版本配置。旧 `scripts/build_preview.py` 保留供受控回退。
-- 无后端、无统计 SDK。应用依赖按 SHA-256 固定在 `tools/`，第三方清单见 [`client/THIRD_PARTY.md`](client/THIRD_PARTY.md)。Gradle 工具链与依赖校验见 [构建与发布](docs/build-and-release.md)。
+- 校园业务直连官方平台。独立使用统计采用 Kotlin、uniCloud 支付宝云和本地 Vue 看板，测试与生产集合隔离。应用依赖按 SHA-256 固定，统计维护见 [使用统计](docs/usage-statistics.md)。
 
 ## 1. 开发工作流
 
