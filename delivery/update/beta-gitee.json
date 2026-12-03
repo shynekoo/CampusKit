@@ -1,10 +1,10 @@
 {
-  "version": "2.7.1-beta.2",
-  "versionCode": 1963,
+  "version": "2.7.1-beta.3",
+  "versionCode": 1967,
   "notes": [
-    "账号页版本号仅用于显示，移除点击反馈。"
+    "修复账号页版本号的交互反馈。"
   ],
   "bytes": 13856500,
-  "sha256": "a88790e182d4b70d482fbe1230e5e3e16877a2c0dc4597d78b50492fb7aa2d6d",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.7.1-beta.2/campuskit-2.7.1-beta.2.apk"
+  "sha256": "eefdbaefa82b9de93d54b4f0c5a6dba93d9e654a2afe47a6ae0f1033c62b58cc",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.7.1-beta.3/campuskit-2.7.1-beta.3.apk"
 }
