@@ -1,14 +1,11 @@
 {
-  "version": "2.6.1-beta.15",
-  "versionCode": 1947,
+  "version": "2.6.1-beta.16",
+  "versionCode": 1951,
   "notes": [
-    "Per aspera ad astra.",
-    "历经风雨，终见繁星。",
-    "趣智校园、慧生活的账号页与扫码页改为返回在上、大标题在下。",
-    "扫码页操作居中，趣智校园的「重新扫码」和「使用码」分两行显示。",
-    "默认使用悬浮玻璃底栏和海盐蓝绿课程配色，已有设置继续生效。"
+    "从其他周定位到本周时播放横向切周动画。",
+    "账号页和扫码页参照「意见反馈」排版，返回下方的大标题更醒目，扫码操作逐行居中。"
   ],
   "bytes": 13823732,
-  "sha256": "7691e7c047cc69f60ed8104177f8bb7b2598f154ec02e5791e153e6296d96bde",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.15/campuskit-2.6.1-beta.15.apk"
+  "sha256": "337ca6d3c4bbf278a3ef5293133f9b9778adb4e38332caffe9313f5581fde002",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.16/campuskit-2.6.1-beta.16.apk"
 }
