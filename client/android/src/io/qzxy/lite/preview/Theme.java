@@ -31,6 +31,8 @@ final class Theme {
     static final int BUILT_IN = 0, PICKED = 1;
     static final int OCEAN = io.qzxy.lite.core.TimetablePalette.OCEAN;
     static final int SUNSET = io.qzxy.lite.core.TimetablePalette.SUNSET;
+    static final int DEFAULT_PALETTE = OCEAN;
+    private static final boolean DEFAULT_FLOATING_BOTTOM_BAR = true;
 
     /** 品牌蓝，也是主题色「默认」的那一档。 */
     static final int BRAND = 0xff275dad;
@@ -47,9 +49,9 @@ final class Theme {
     /** One entry per palette slot, so a half-edited palette still reads back as what was saved. */
     private static final int SLOTS = io.qzxy.lite.core.TimetablePalette.SIZE;
 
-    private static int mode = AUTO, accent = 0, palette = BUILT_IN, ink = 0,
+    private static int mode = AUTO, accent = 0, palette = DEFAULT_PALETTE, ink = 0,
         radius = DEFAULT_RADIUS, opacity = DEFAULT_OPACITY;
-    private static boolean slide = true, grid = false, dark, floatingBottomBar;
+    private static boolean slide = true, grid = false, dark, floatingBottomBar = DEFAULT_FLOATING_BOTTOM_BAR;
     private static int[] fills = new int[SLOTS];
     /** Bumped on every save: a page that rendered under an older look knows to draw again. */
     private static int revision;
@@ -62,9 +64,9 @@ final class Theme {
         mode = prefs.getInt("mode", AUTO);
         accent = prefs.getInt("accent", 0);
         slide = prefs.getBoolean("slide", true);
-        int savedPalette = prefs.getInt("palette", BUILT_IN);
-        palette = savedPalette >= BUILT_IN && savedPalette <= SUNSET ? savedPalette : BUILT_IN;
-        floatingBottomBar = prefs.getBoolean("floatingBottomBar", false);
+        int savedPalette = prefs.getInt("palette", DEFAULT_PALETTE);
+        palette = savedPalette >= BUILT_IN && savedPalette <= SUNSET ? savedPalette : DEFAULT_PALETTE;
+        floatingBottomBar = prefs.getBoolean("floatingBottomBar", DEFAULT_FLOATING_BOTTOM_BAR);
         ink = prefs.getInt("ink", 0);
         radius = clamp(prefs.getInt("radius", DEFAULT_RADIUS), MIN_RADIUS, MAX_RADIUS);
         opacity = clamp(prefs.getInt("opacity", DEFAULT_OPACITY), 0, 100);
@@ -205,10 +207,10 @@ final class Theme {
         save(context, p -> p.putString(KEY_FILLS, encodeFills()).putInt("palette", PICKED));
     }
 
-    /** Back to the built-in colours: clears the slots as well, so 自定义 starts from a clean sheet. */
+    /** Restores the default palette and clears the custom slots. */
     static void resetCustomFills(Context context) {
         fills = new int[SLOTS];
-        save(context, p -> p.putString(KEY_FILLS, "").putInt("palette", BUILT_IN));
+        save(context, p -> p.putString(KEY_FILLS, "").putInt("palette", DEFAULT_PALETTE));
     }
 
     private interface Edit { void apply(SharedPreferences.Editor editor); }

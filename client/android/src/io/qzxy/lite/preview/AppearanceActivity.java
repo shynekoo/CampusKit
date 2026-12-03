@@ -219,7 +219,7 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
         heading(column, "底栏样式");
         LinearLayout bottomBar = card();
-        add(bottomBar, segmented(new String[]{"贴底", "悬浮"}, Theme.floatingBottomBar() ? 1 : 0,
+        add(bottomBar, segmented(new String[]{"贴底", "悬浮玻璃"}, Theme.floatingBottomBar() ? 1 : 0,
             value -> setFloatingBottomBar(value == 1)));
         add(column, bottomBar);
 
@@ -326,8 +326,8 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
         heading(column, "课程配色");
         LinearLayout palette = card();
-        paletteOption(palette, Theme.BUILT_IN, "默认");
         paletteOption(palette, Theme.OCEAN, "海盐蓝绿");
+        paletteOption(palette, Theme.BUILT_IN, "经典");
         paletteOption(palette, Theme.SUNSET, "落日橘粉");
         paletteOption(palette, Theme.PICKED, "自定义");
         caption(palette, Theme.palette() == Theme.PICKED ? "点一格改一个颜色。切换配色会保留已选的自定义颜色。" : "每套 18 色。切换配色时沿用课程的颜色位置。");

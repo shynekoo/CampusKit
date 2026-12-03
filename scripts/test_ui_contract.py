@@ -165,6 +165,8 @@ def main():
     require(compose_k5, "view is FrameLayout -> NativeControl(", "ComposeK5",
             "camera SurfaceView stays in the native preview")
     require(compose_k5, "page::onBackPressed", "ComposeK5", "return to the original Activity callback")
+    require(compose_k5, "if (stackedHeader)", "ComposeK5", "give account titles a separate row below back")
+    require(compose_k5, "item.view === scanActions", "ComposeK5", "lay out camera actions in the centered column")
     require(compose_k5, "refresh.performClick()", "ComposeK5", "toolbar refresh reuses the original guarded action")
     require(compose_k5, "it !== toolbarRefresh", "ComposeK5", "do not duplicate the refresh in the scrollable content")
 

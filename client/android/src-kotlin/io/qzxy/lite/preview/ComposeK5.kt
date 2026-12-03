@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
@@ -57,6 +58,9 @@ private fun K5Screen(page: K5Page, revision: Int) {
     val title = page.k5Heading()
     val refresh = page.k5ToolbarRefresh()
     val items = remember(root, refresh) { snapshot(root, refresh).children }
+    val stackedHeader = page is AccountInfoActivity || page is AccountActivity ||
+        page is LifeLoginActivity || page is ScanActivity
+    val scanActions = (page as? ScanActivity)?.k5ScanActions()
     val devicePresentation = page is AccountInfoActivity || page is ScanActivity ||
         page is LifeDeviceActivity || page is QzxyAlipayActivity
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -69,9 +73,13 @@ private fun K5Screen(page: K5Page, revision: Int) {
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = page::onBackPressed) { Text("返回") }
-                    Text(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = page::onBackPressed) { Text(if (stackedHeader) "‹ 返回" else "返回") }
+                    if (stackedHeader) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        Text(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge)
+                    }
                     if (refresh != null && refresh.visibility == View.VISIBLE) {
                         IconButton(
                             onClick = { if (refresh.isEnabled && refresh.visibility == View.VISIBLE) refresh.performClick() },
@@ -84,6 +92,11 @@ private fun K5Screen(page: K5Page, revision: Int) {
                         }
                     }
                 }
+                if (stackedHeader) {
+                    Text(title, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                        .semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold))
+                }
                 key(root) {
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                         val top = if (devicePresentation && maxHeight >= 480.dp) 40.dp else 16.dp
@@ -92,7 +105,18 @@ private fun K5Screen(page: K5Page, revision: Int) {
                                 .padding(start = 16.dp, end = 16.dp, top = top, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items.forEach { K5Item(it, title, revision, topLevel = true) }
+                            items.forEach { item ->
+                                if (item.view === scanActions) {
+                                    Column(Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        item.children.forEach { K5Item(it, title, revision) }
+                                    }
+                                } else {
+                                    K5Item(item, title, revision, topLevel = true)
+                                }
+                            }
                         }
                     }
                 }
