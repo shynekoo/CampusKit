@@ -115,8 +115,10 @@ def main():
             "animate only a tab change when system motion is enabled")
     require(compose_main, "Animatable(if (animate) 0f else 1f)", "ComposeMain",
             "set the entering frame before drawing and show initial or restored tabs immediately")
-    require(compose_main, "translationY = tabOffset * (1f - progress.value)", "ComposeMain",
-            "slide the page content into place inside the shared tab viewport")
+    require(compose_main, "val entryDirection = remember { if (tab > previousTab) 1f else -1f }",
+            "ComposeMain", "keep the entry direction based on tab order for the full transition")
+    require(compose_main, "translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)",
+            "ComposeMain", "slide the page horizontally in the direction implied by the navigation bar")
     require(compose_main, "tween(MotionSpec.TAB_ENTER_DURATION.toInt())", "ComposeMain",
             "use the shared tab transition timing")
     require(compose_main, "0 -> 1 // Today", "ComposeMain",

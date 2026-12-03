@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import androidx.compose.ui.viewinterop.AndroidView
@@ -77,6 +79,7 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
     var contentOrigin by remember { mutableStateOf(Offset.Zero) }
     var barHeight by remember { mutableIntStateOf(0) }
     val tabOffset = with(LocalDensity.current) { MotionSpec.TAB_OFFSET_DP.dp.toPx() }
+    val tabOrder = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val bottomClearance = if (floatingBar) with(LocalDensity.current) { barHeight.toDp() } + 12.dp else 0.dp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -92,6 +95,7 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                     } else Modifier
                 Box(Modifier.fillMaxSize().clipToBounds().then(capture).swipeIntoTimetable(page, tab)) {
                     stateHolder.SaveableStateProvider(tab) {
+                        val entryDirection = remember { if (tab > previousTab) 1f else -1f }
                         val progress = remember {
                             val animate = previousTab != tab && MotionSpec.shouldAnimate(page)
                             Animatable(if (animate) 0f else 1f)
@@ -103,7 +107,7 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                         }
                         Column(Modifier.fillMaxSize().graphicsLayer {
                             alpha = .68f + .32f * progress.value
-                            translationY = tabOffset * (1f - progress.value)
+                            translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)
                         }) {
                             when (tab) {
                                 0 -> TodayScreen(page, revision, bottomClearance)
