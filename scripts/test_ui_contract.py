@@ -853,17 +853,17 @@ def main():
     require(stats, "application.noBackupFilesDir", "UsageStatistics", "安装标识排除在 Android 备份外")
     require(stats, "runCatching { post(payload) }.getOrDefault(0)", "UsageStatistics", "网络失败与 Activity 线程隔离")
     require(stats, "connection.instanceFollowRedirects = false", "UsageStatistics", "不向跳转地址发送统计事件")
-    # 账号页版本号只展示，令牌不进构建配置或 APK。
+    # 版本号保留静默五连点，令牌不进构建配置或 APK。
     stats_page = (PREVIEW / "StatisticsActivity.java").read_text(encoding="utf-8")
     summary_src = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/StatsSummary.kt").read_text(encoding="utf-8")
     compose_settings = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeSettings.kt").read_text(encoding="utf-8")
     android_gradle = (ROOT / "client/android/build.gradle").read_text(encoding="utf-8")
     compose_main_src = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeMain.kt").read_text(encoding="utf-8")
     timetable_java = (PREVIEW / "TimetableActivity.java").read_text(encoding="utf-8")
-    forbid(compose_main_src, "StatsGate.tap()", "ComposeMain", "账号页版本号不响应连点")
-    forbid(timetable_java, "StatsGate.tap()", "TimetableActivity", "原生账号页版本号不响应连点")
-    forbid(compose_main_src, "StatisticsActivity::class.java", "ComposeMain", "账号页没有汇总入口")
-    forbid(timetable_java, "StatisticsActivity.class", "TimetableActivity", "原生账号页没有汇总入口")
+    require(compose_main_src, "detectTapGestures(onTap", "ComposeMain", "版本号手势不显示点击反馈")
+    require(compose_main_src, "if (StatsGate.tap()) page.startActivity", "ComposeMain", "五连点打开汇总")
+    require(timetable_java, "version.setSoundEffectsEnabled(false)", "TimetableActivity", "原生版本号无点击声")
+    require(timetable_java, "if(StatsGate.tap()) a.startActivity", "TimetableActivity", "原生页面保留五连点")
     forbid(more_src, "StatisticsActivity", "MoreActivity", "更多页不得露出汇总入口")
     forbid(compose_settings, "Intent(page, StatisticsActivity::class.java)", "ComposeSettings",
            "设置页不得露出汇总入口")

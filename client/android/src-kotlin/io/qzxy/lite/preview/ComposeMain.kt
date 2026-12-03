@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -310,7 +311,14 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int, bottomCl
                 }
             }
         }
-        MainCaption("科信小助手 ${AppUi.version(page)} · 第三方校园客户端")
+        MainCaption(
+            "科信小助手 ${AppUi.version(page)} · 第三方校园客户端",
+            Modifier.pointerInput(page) {
+                detectTapGestures(onTap = {
+                    if (StatsGate.tap()) page.startActivity(Intent(page, StatisticsActivity::class.java))
+                })
+            },
+        )
         Spacer(Modifier.height(4.dp + bottomClearance))
     }
 }

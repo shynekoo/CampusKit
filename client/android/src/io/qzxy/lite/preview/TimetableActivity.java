@@ -1272,7 +1272,12 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
                 entry(card,item.icon,item.title,item.subtitle,item.action,i<entries.size()-1);
             }
             a.gap(card,10);
-            card.addView(a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端"));
+            TextView version=a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端");
+            version.setSoundEffectsEnabled(false);
+            version.setOnClickListener(v->{
+                if(StatsGate.tap()) a.startActivity(new Intent(a,StatisticsActivity.class));
+            });
+            card.addView(version);
             content.addView(card);
         }
 
