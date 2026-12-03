@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +76,7 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
     val blurBackdrop = floatingBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     var contentOrigin by remember { mutableStateOf(Offset.Zero) }
     var barHeight by remember { mutableIntStateOf(0) }
+    val tabOffset = with(LocalDensity.current) { MotionSpec.TAB_OFFSET_DP.dp.toPx() }
     val bottomClearance = if (floatingBar) with(LocalDensity.current) { barHeight.toDp() } + 12.dp else 0.dp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -88,18 +90,21 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                         backdrop.record { this@drawWithContent.drawContent() }
                         drawLayer(backdrop)
                     } else Modifier
-                Box(Modifier.fillMaxSize().then(capture).swipeIntoTimetable(page, tab)) {
+                Box(Modifier.fillMaxSize().clipToBounds().then(capture).swipeIntoTimetable(page, tab)) {
                     stateHolder.SaveableStateProvider(tab) {
-                        val progress = remember { Animatable(1f) }
+                        val progress = remember {
+                            val animate = previousTab != tab && MotionSpec.shouldAnimate(page)
+                            Animatable(if (animate) 0f else 1f)
+                        }
                         LaunchedEffect(tab) {
-                            val switched = previousTab != tab
-                            previousTab = tab
-                            if (switched && MotionSpec.shouldAnimate(page)) {
-                                progress.snapTo(.82f)
+                            if (progress.value < 1f) {
                                 progress.animateTo(1f, tween(MotionSpec.TAB_ENTER_DURATION.toInt()))
                             }
                         }
-                        Column(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }) {
+                        Column(Modifier.fillMaxSize().graphicsLayer {
+                            alpha = .68f + .32f * progress.value
+                            translationY = tabOffset * (1f - progress.value)
+                        }) {
                             when (tab) {
                                 0 -> TodayScreen(page, revision, bottomClearance)
                                 1 -> ComposeWeek(page, revision, bottomClearance)
@@ -107,6 +112,7 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                             }
                         }
                     }
+                    SideEffect { previousTab = tab }
                 }
                 if (floatingBar) {
                     val frost = rememberGraphicsLayer()

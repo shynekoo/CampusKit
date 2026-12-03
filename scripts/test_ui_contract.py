@@ -111,8 +111,14 @@ def main():
     require(compose_main, "awaitPointerEvent(PointerEventPass.Initial)", "ComposeMain",
             "the parent resolves horizontal movement before child click and scroll handlers")
     require(compose_main, "else -> return this", "ComposeMain", "week paging keeps its own gestures")
-    require(compose_main, "switched && MotionSpec.shouldAnimate(page)", "ComposeMain",
-            "startup and restored tabs remain visible without replaying the tab animation")
+    require(compose_main, "previousTab != tab && MotionSpec.shouldAnimate(page)", "ComposeMain",
+            "animate only a tab change when system motion is enabled")
+    require(compose_main, "Animatable(if (animate) 0f else 1f)", "ComposeMain",
+            "set the entering frame before drawing and show initial or restored tabs immediately")
+    require(compose_main, "translationY = tabOffset * (1f - progress.value)", "ComposeMain",
+            "slide the page content into place inside the shared tab viewport")
+    require(compose_main, "tween(MotionSpec.TAB_ENTER_DURATION.toInt())", "ComposeMain",
+            "use the shared tab transition timing")
     require(compose_main, "0 -> 1 // Today", "ComposeMain",
             "today page swipes right into the timetable")
     require(compose_main, "2 -> -1 // Account", "ComposeMain",

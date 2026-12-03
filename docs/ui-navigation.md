@@ -6,6 +6,8 @@
 
 `TimetableActivity` 接收原有入口，三个 Tab 由 `MainNavigator` 管理。Compose 宿主只绘制当前 Tab，用 `SaveableStateProvider` 独立保存每个 Tab 的滚动位置，Activity 的保存状态继续记录 Tab、周次与校园内部层级。
 
+切换「今日」「课表」「账号」时，新页内容轻微上移并淡入，底栏保持原位。首次打开、恢复页面、刷新当前页或关闭系统动画时直接显示页面。
+
 | Tab | Compose | 内容 |
 | :-- | :-- | :-- |
 | 今日 | `TodayScreen` | 今天的课、校园生活、教务查询 |
