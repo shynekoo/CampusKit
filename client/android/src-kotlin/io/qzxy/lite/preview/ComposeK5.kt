@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 internal object ComposeK5 {
@@ -70,13 +71,18 @@ private fun K5Screen(page: K5Page, revision: Int) {
         ) {
             Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = if (stackedHeader) 14.dp else 10.dp)
+                        .padding(top = if (stackedHeader) 8.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = page::onBackPressed) { Text(if (stackedHeader) "‹ 返回" else "返回") }
                     if (stackedHeader) {
+                        TextButton(onClick = page::onBackPressed,
+                            contentPadding = PaddingValues(start = 2.dp, end = 12.dp),
+                        ) { Text("‹ 返回", fontSize = 15.sp) }
                         Spacer(Modifier.weight(1f))
                     } else {
+                        TextButton(onClick = page::onBackPressed) { Text("返回") }
                         Text(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
                             style = MaterialTheme.typography.titleLarge)
                     }
@@ -93,9 +99,9 @@ private fun K5Screen(page: K5Page, revision: Int) {
                     }
                 }
                 if (stackedHeader) {
-                    Text(title, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                    Text(title, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
                         .semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold))
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold))
                 }
                 key(root) {
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -107,11 +113,12 @@ private fun K5Screen(page: K5Page, revision: Int) {
                         ) {
                             items.forEach { item ->
                                 if (item.view === scanActions) {
-                                    Column(Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        item.children.forEach { K5Item(it, title, revision) }
+                                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item.children.filter { it.view.visibility == View.VISIBLE }.forEach { action ->
+                                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                                K5Item(action, title, revision)
+                                            }
+                                        }
                                     }
                                 } else {
                                     K5Item(item, title, revision, topLevel = true)

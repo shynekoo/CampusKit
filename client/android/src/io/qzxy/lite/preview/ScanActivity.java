@@ -95,11 +95,11 @@ public final class ScanActivity extends K5Page implements SurfaceHolder.Callback
         }
 
         TextView back = label("‹ 返回", 15); back.setTextColor(AppUi.ACCENT);
-        back.setPadding(dp(6), dp(12), dp(8), dp(12)); back.setContentDescription("返回");
+        back.setPadding(dp(2), dp(12), dp(8), dp(12)); back.setContentDescription("返回");
         back.setOnClickListener(v -> finish());
         root.addView(back, new LinearLayout.LayoutParams(-2, -2));
         TextView title = heading("扫一扫");
-        title.setTextSize(32);
+        title.setTextSize(34);
         root.addView(title);
         TextView mode = k5Text();
         mode.setText(life798 ? "慧生活798 · 对准设备上的二维码" : "趣智校园 · 对准设备上的二维码");

@@ -62,7 +62,7 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int, bottomClearance
         val destination = week - 1
         val interrupted = !pager.isScrollInProgress && pager.currentPageOffsetFraction != 0f
         if (pager.settledPage != destination || interrupted) {
-            if (animate && abs(pager.currentPage - destination) <= 1) {
+            if (animate) {
                 launch {
                     pager.animateScrollToPage(destination, animationSpec = settle)
                 }.join()

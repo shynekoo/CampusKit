@@ -27,12 +27,14 @@ final class DeviceScreen {
         Button back=icon("‹","返回",()->a.finish());
         if(accountHeading){
             back.setText("‹ 返回");
+            back.setTextSize(15);
+            back.setPadding(dp(2),0,dp(12),0);
             back.setCompoundDrawables(null,null,null,null);
             back.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
         }
         Space spacer=new Space(a);toolbar.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setIndeterminateTintList(ColorStateList.valueOf(AppUi.ACCENT));progress.setVisibility(View.INVISIBLE);progress.setContentDescription("正在加载");root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
-        title=text(root,name,accountHeading?32:(compact?20:22));title.setTypeface(null,Typeface.BOLD);
+        title=text(root,name,accountHeading?34:(compact?20:22));title.setTypeface(null,Typeface.BOLD);
         card=new LinearLayout(a);card.setOrientation(1);card.setPadding(dp(compact?16:20),dp(16),dp(compact?16:20),dp(16));card.setBackground(background(AppUi.SURFACE,12));
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.topMargin=dp(12);cardParams.bottomMargin=dp(20);root.addView(card,cardParams);
     }

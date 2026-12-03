@@ -134,6 +134,8 @@ def main():
     require(compose_week, 'MainIcon("current-week"', "ComposeWeek", "show a labelled icon instead of a second button row")
     require(compose_week, "HorizontalPager(", "ComposeWeek", "drag outgoing and adjacent week together")
     require(compose_week, "page.dayDate(it, boardWeek)", "ComposeWeek", "each visible board has its own dates")
+    require(compose_week, "if (animate) {\n                launch {\n                    pager.animateScrollToPage(destination, animationSpec = settle)",
+            "ComposeWeek", "return to the current week animates even across several pages")
     require(compose_week, "snapAnimationSpec = settle", "ComposeWeek", "release settles with the same spring as button paging")
     require(compose_week, "remember(boardWeek) { ScrollState(readingPosition) }", "ComposeWeek",
             "settling does not replace the incoming board's scroll state")
