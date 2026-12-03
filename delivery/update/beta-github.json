@@ -1,10 +1,10 @@
 {
-  "version": "2.7.1-beta.1",
-  "versionCode": 1959,
+  "version": "2.7.1-beta.2",
+  "versionCode": 1963,
   "notes": [
-    "测试版：内部细节调整，无对外新增功能。"
+    "账号页版本号仅用于显示，移除点击反馈。"
   ],
   "bytes": 13856500,
-  "sha256": "0e2e8c7eea29c0696705e07f6dfdf6c565147db76b11affa70bc570cd143f76c",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/preview/campuskit-2.7.1-beta.1.apk"
+  "sha256": "a88790e182d4b70d482fbe1230e5e3e16877a2c0dc4597d78b50492fb7aa2d6d",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.7.1-beta.2/campuskit-2.7.1-beta.2.apk"
 }
