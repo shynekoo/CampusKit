@@ -1,12 +1,11 @@
 {
-  "version": "2.6.1-beta.13",
-  "versionCode": 1939,
+  "version": "2.6.1-beta.14",
+  "versionCode": 1943,
   "notes": [
-    "课表左右滑动时，当前周随手指移出，相邻周同时进入。",
-    "四套课程配色竖排显示，每套附名称和 18 色预览。",
-    "悬浮底栏改为半透明玻璃，Android 12 及以上支持底栏下方内容模糊。"
+    "课表切周松手后平滑减速归位，周次和日期随页面过渡，保留纵向阅读位置。",
+    "加大「学业情况」子级标题左侧缩进，让课程层级更清楚。"
   ],
   "bytes": 13823732,
-  "sha256": "84352f457e32c9fff5b37d9d6ae903479fc102a84e58dd1584584915f625eab8",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.13/campuskit-2.6.1-beta.13.apk"
+  "sha256": "4a99f172ff6c26687c9d7f9bb12b117e6a290f7234291a8ae813f96495ec2b7a",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.6.1-beta.14/campuskit-2.6.1-beta.14.apk"
 }
