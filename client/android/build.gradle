@@ -23,12 +23,17 @@ def pinnedFiles = pinFile.readLines().collect { rootProject.file(it.split(/\s+/,
 def versions = new JsonSlurper().parse(rootProject.file('release-versions.json'))
 def usageStatsUrl = providers.gradleProperty('usageStatsUrl').orElse('').get()
 def statsSummaryUrl = providers.gradleProperty('statsSummaryUrl').orElse('').get()
+def betaStatsSummaryUrl = providers.environmentVariable('CAMPUSKIT_BETA_STATS_SUMMARY_URL')
+        .orElse(statsSummaryUrl).get()
 def statsTest = providers.gradleProperty('statsTest').map { it.toBoolean() }.orElse(false).get()
 if (usageStatsUrl && !(usageStatsUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9\/_-]{1,100}/)) {
     throw new GradleException('usageStatsUrl must be an HTTPS endpoint without credentials or query parameters')
 }
 if (statsSummaryUrl && !(statsSummaryUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9\/_-]{1,100}/)) {
     throw new GradleException('statsSummaryUrl must be an HTTPS endpoint without credentials or query parameters')
+}
+if (betaStatsSummaryUrl && !(betaStatsSummaryUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9\/_-]{1,100}/)) {
+    throw new GradleException('CAMPUSKIT_BETA_STATS_SUMMARY_URL must be an HTTPS endpoint without credentials or query parameters')
 }
 def scratchCode = Math.max(versions.release.versionCode, versions.beta.versionCode)
 def variants = [
@@ -107,6 +112,7 @@ android {
         }
         beta {
             initWith release
+            buildConfigField 'String', 'STATS_SUMMARY_URL', '"' + betaStatsSummaryUrl + '"'
             if (statsTest) {
                 applicationIdSuffix '.statstest'
                 manifestPlaceholders.apkAuthority = 'io.qzxy.lite.statstest.apk'
