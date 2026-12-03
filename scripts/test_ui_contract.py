@@ -897,12 +897,16 @@ def main():
         except ValueError:
             failures.append("AppChangelog: %s 的发布日期不是合法日期（%s）" % (version, day))
 
-    # 与线上正式清单对齐：最新一条必须是 update.json 指向的那一版。发版忘了加日志、
-    # 或者把还没发布的版本写进来，这里都会红。
-    online = json.loads((ROOT / "delivery/update/update.json").read_text(encoding="utf-8"))
+    # 渠道可分批上线，版本记录以已同步的正式清单中 versionCode 最高的一份为准。
+    release_manifests = ("update.json", "update-github.json", "update-gitee.json")
+    online = max(
+        (json.loads((ROOT / "delivery/update" / name).read_text(encoding="utf-8"))
+         for name in release_manifests),
+        key=lambda manifest: int(manifest["versionCode"]),
+    )
     checks += 1
     if entries and (versions[0] != online["version"] or codes[0] != int(online["versionCode"])):
-        failures.append("AppChangelog: 最新条目（%s / %s）与线上 update.json（%s / %s）不一致"
+        failures.append("AppChangelog: 最新条目（%s / %s）与最新正式清单（%s / %s）不一致"
                         % (versions[0] if versions else "-", codes[0] if codes else "-",
                            online["version"], online["versionCode"]))
     checks += 1

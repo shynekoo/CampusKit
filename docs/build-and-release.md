@@ -199,7 +199,7 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 4. 发布后核对线上页面与 APK 直链均返回 200。若本机网络到 `release-assets.githubusercontent.com` 不通（TLS 超时），
    用 `gh release view <tag> --json assets` 读资产的服务端 `digest` 与本地比对，并**在文档与汇报里写明「公网直链未实测」**——
    拿 API 摘要代替直链实测可以，但不能说成「直链已核对」。
-5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与 `update.json` 不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
+5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与最新正式清单不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
 6. 同步更新 `CHANGELOG.md` 与 [`agent-handoff.md`](agent-handoff.md)；核对版本号与对应 Git Commit；检查无敏感信息写入文档。
 7. GitHub Beta 走独立工作流。其余 Beta 渠道获准后可用同一批签名产物补发，通过闸门后再按以下惯例上传。
    - `delivery/update/beta.json` 归国内站，`beta-github.json` 和 `beta-gitee.json` 分别指向各自的固定版本 Release。参与同次发布的清单除 `url` 外字段一致，`bytes` 与 `sha256` 来自同一次构建。延期渠道继续保留已上线版本的清单。

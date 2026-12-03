@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 | :-- | :-- |
-| 当前正式版 | **2.6.0**（versionCode `236`，2026-11-21） |
-| 上一版正式版 | 2.5.9（`210`，2026-11-20） |
+| 当前正式版 | **2.7.0**（versionCode `1956`，2026-12-03）；GitHub、Gitee 已上线，国内站待同步 |
+| 上一版正式版 | 2.6.0（`236`，2026-11-21） |
 | 最新预览版 | 见 [GitHub 清单](delivery/update/beta-github.json)与 [Gitee 清单](delivery/update/beta-gitee.json) |
 | 后续构建 | 见 [版本配置](release-versions.json) |
-| 当前产物 | `delivery/科信小助手-2.6.0.apk` · 5,486,527 B · `sha256 8658a047…f589b7` |
+| 当前产物 | [GitHub Release](https://github.com/shynekoo/CampusKit/releases/tag/v2.7.0) · 13,823,732 B · `sha256 f9fa1ca3…db30b` |
 | 最新预览产物 | 下载地址、文件大小和 SHA-256 见对应渠道清单 |
 | 更新清单 | 正式 `update.json` / `update-github.json` / `update-gitee.json`；预览 `beta.json` / `beta-github.json` / `beta-gitee.json` |
 | 版本规则 | 正式 `X.Y.Z`、预览 `X.Y.Z-beta.N`；`versionCode` 全局递增且不复用 |
@@ -24,6 +24,15 @@
 ---
 
 ## [未发布]
+
+## [2.7.0] - 2026-12-03
+
+Per aspera ad astra.\
+历经风雨，终见繁星。\
+界面整体换成 Material 3：今日、课表、账号、更多、更新日志、外观、教务、成绩、评价、诊断、扫码全部重绘。\
+新增课表海盐蓝绿、落日橘粉配色与悬浮玻璃底栏
+
+### 开发记录
 
 - 切换「今日」「课表」「账号」时，新页内容沿底栏顺序从左侧或右侧滑入并淡入。
 - 从其他周定位到本周时播放横向切周动画。

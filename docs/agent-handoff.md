@@ -4,17 +4,16 @@
 
 > 本文档只记录**现状与结论**。逐轮排查过程、请求形态试验与调试细节属开发期材料，不入公开仓库；需要时从 Git 历史查对应提交。
 
-## 一、现状快照（2026-12-01，安全审计整改已发布预览版）
+## 一、现状快照（2026-12-03，2.7.0 正式版）
 
 | 项 | 值 |
 | :-- | :-- |
-| 技术栈 | Java + 原生 Android View + Gradle。更新日志使用 Kotlin 与 Compose，保留 Python 校验和旧 View 回退出包 |
-| 线上正式版 | **2.6.0 / versionCode 236**（tag `v2.6.0`）；GitHub Latest、国内下载站、Gitee `release` 三渠道均已上线并核对 200 |
-| 已提交 HEAD | `main` 已提交并推送本轮安全整改（69 个文件） |
-| 当前开发分支 | 无。`feat/diag-2.5.8.9` 与 `feat/analytics` 均已并入 `main`；匿名统计已整体删除 |
-| 线上最新包 | 正式 `delivery/科信小助手-2.6.0.apk`（236，5,486,527 B）；预览 `2.6.1-beta.2`（238，6,203,327 B，`sha256 c51ee3aa…30ed7c1`，tag `v2.6.1-beta.2`） |
-| 本地待发布 | 无。等真机验收后再决定出 2.6.1 正式版 |
-| 线上预览 | **2.6.1-beta.2 / 238**（GitHub `v2.6.1-beta.2` + `preview` 清单入口、国内下载站）；Gitee `preview` 仍是 2.6.0-beta.18，本轮按发布者要求未处理 |
+| 技术栈 | Java、Kotlin、Jetpack Compose、Material 3 与 Gradle，保留旧 View 回退与 Python 校验脚本 |
+| 线上正式版 | **2.7.0 / versionCode 1956**（tag `v2.7.0`，源码 `d3af666`）；GitHub Latest、Gitee `release` 清单及 APK 已核对，国内下载站仍为 2.6.0 |
+| 发布分支 | `refactor/gradle-g1` |
+| 线上最新包 | 2.7.0 正式 APK，13,823,732 B，`sha256 f9fa1ca3…db30b` |
+| 2.7.0 真机验收 | 本次按维护者决定跳过，UNVERIFIED。模拟器覆盖安装及三页导航检查已通过 |
+| 线上预览 | GitHub、Gitee 为 2.6.1-beta.17 / 1955；国内下载站为 2.6.1-beta.4 / 1903 |
 | 核心断言 | 实测见本文第三节；UI 契约 385 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
