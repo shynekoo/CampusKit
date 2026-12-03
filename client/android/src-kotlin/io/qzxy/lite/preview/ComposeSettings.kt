@@ -247,7 +247,7 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
             }
             Section("底栏样式") {
                 Column(Modifier.selectableGroup()) {
-                    listOf(false to "贴底", true to "悬浮").forEach { (floating, label) ->
+                    listOf(false to "贴底", true to "悬浮玻璃").forEach { (floating, label) ->
                         val selected = floating == floatingBottomBar
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = UiTokens.MIN_TOUCH.dp)

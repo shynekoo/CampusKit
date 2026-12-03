@@ -149,9 +149,14 @@ final class Theme {
 
     /** The palette's opaque fill; used by the settings preview, which draws over its own backdrop. */
     static int fill(int slot) {
-        int custom = customFill(slot);
-        if (custom != 0) return custom;
-        return io.qzxy.lite.core.TimetablePalette.fill(slot + 1, palette);
+        return fill(slot, palette);
+    }
+
+    static int fill(int slot, int option) {
+        if (option == PICKED && slot >= 0 && slot < SLOTS && fills[slot] != 0) {
+            return fills[slot];
+        }
+        return io.qzxy.lite.core.TimetablePalette.fill(slot + 1, option);
     }
 
     static int customFill(int slot) {
@@ -172,7 +177,7 @@ final class Theme {
         return io.qzxy.lite.core.TimetablePalette.ink(slot + 1);
     }
 
-    private static int readableOn(int fill) {
+    static int readableOn(int fill) {
         double luminance = .299 * ((fill >> 16) & 255) + .587 * ((fill >> 8) & 255) + .114 * (fill & 255);
         return luminance > 150 ? 0xff1f2937 : 0xfff7fafc;
     }

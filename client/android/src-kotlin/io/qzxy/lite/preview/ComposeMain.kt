@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -19,17 +22,34 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.abs
 
@@ -51,64 +71,115 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
     val floatingBar = remember(revision) { Theme.floatingBottomBar() }
     val stateHolder = rememberSaveableStateHolder()
     var previousTab by remember { mutableIntStateOf(tab) }
+    val backdrop = rememberGraphicsLayer()
+    val blurBackdrop = floatingBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    var contentOrigin by remember { mutableStateOf(Offset.Zero) }
+    var barHeight by remember { mutableIntStateOf(0) }
+    val bottomClearance = if (floatingBar) with(LocalDensity.current) { barHeight.toDp() } + 12.dp else 0.dp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f).swipeIntoTimetable(page, tab),
-            ) {
-                stateHolder.SaveableStateProvider(tab) {
-                    val progress = remember { Animatable(1f) }
-                    LaunchedEffect(tab) {
-                        val switched = previousTab != tab
-                        previousTab = tab
-                        if (switched && MotionSpec.shouldAnimate(page)) {
-                            progress.snapTo(.82f)
-                            progress.animateTo(1f, tween(MotionSpec.TAB_ENTER_DURATION.toInt()))
+            Box(Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f)) {
+                val capture = if (blurBackdrop) Modifier
+                    .onGloballyPositioned { contentOrigin = it.positionInRoot() }
+                    .drawWithContent {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else Modifier
+                Box(Modifier.fillMaxSize().then(capture).swipeIntoTimetable(page, tab)) {
+                    stateHolder.SaveableStateProvider(tab) {
+                        val progress = remember { Animatable(1f) }
+                        LaunchedEffect(tab) {
+                            val switched = previousTab != tab
+                            previousTab = tab
+                            if (switched && MotionSpec.shouldAnimate(page)) {
+                                progress.snapTo(.82f)
+                                progress.animateTo(1f, tween(MotionSpec.TAB_ENTER_DURATION.toInt()))
+                            }
                         }
-                    }
-                    Column(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }) {
-                        when (tab) {
-                            0 -> TodayScreen(page, revision)
-                            1 -> ComposeWeek(page, revision)
-                            2 -> CampusAccountScreen(page, revision)
+                        Column(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }) {
+                            when (tab) {
+                                0 -> TodayScreen(page, revision, bottomClearance)
+                                1 -> ComposeWeek(page, revision, bottomClearance)
+                                2 -> CampusAccountScreen(page, revision, bottomClearance)
+                            }
                         }
                     }
                 }
-            }
-            Surface(
-                modifier = if (floatingBar) Modifier.widthIn(max = 520.dp).fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp) else Modifier.widthIn(max = 960.dp).fillMaxWidth(),
-                shape = if (floatingBar) RoundedCornerShape(28.dp) else RectangleShape,
-                border = if (floatingBar) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = if (floatingBar) 6.dp else 0.dp,
-            ) {
-                NavigationBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                ) {
-                    tabNames.forEachIndexed { index, title ->
-                        val selected = index == tab
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { page.openTab(index) },
-                            icon = {
-                                MainIcon(
-                                    tabIcons[index],
-                                    if (selected) MaterialTheme.colorScheme.primary.toArgb()
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
-                                )
-                            },
-                            label = { Text(title, maxLines = 1) },
-                        )
+                if (floatingBar) {
+                    val frost = rememberGraphicsLayer()
+                    var glassOrigin by remember { mutableStateOf(Offset.Zero) }
+                    val radius = with(LocalDensity.current) { 16.dp.toPx() }
+                    val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
+                    val glassBase = MaterialTheme.colorScheme.surface
+                    val glassBackdrop = if (blurBackdrop) Modifier
+                        .onGloballyPositioned { glassOrigin = it.positionInRoot() }
+                        .drawBehind {
+                            // Record only the glass region plus an apron for the blur kernel.
+                            val apron = (radius * 3).roundToInt()
+                            val delta = contentOrigin - glassOrigin
+                            frost.renderEffect = blur
+                            frost.record(size = IntSize(size.width.roundToInt() + apron * 2,
+                                size.height.roundToInt() + apron * 2)) {
+                                drawRect(color = glassBase)
+                                translate(delta.x + apron, delta.y + apron) { drawLayer(backdrop) }
+                            }
+                            translate(-apron.toFloat(), -apron.toFloat()) { drawLayer(frost) }
+                        } else Modifier
+                    val dark = Theme.dark()
+                    val tint = Brush.verticalGradient(listOf(
+                        glassBase.copy(alpha = if (dark) .82f else .78f),
+                        glassBase.copy(alpha = if (dark) .65f else .54f),
+                    ))
+                    val rim = Brush.verticalGradient(listOf(
+                        Color.White.copy(alpha = if (dark) .28f else .90f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = .28f),
+                    ))
+                    val shape = RoundedCornerShape(30.dp)
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp)
+                            .fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        shape = shape,
+                        color = Color.Transparent,
+                        shadowElevation = 8.dp,
+                    ) {
+                        MainNavigation(page, tab, Color.Transparent,
+                            Modifier.onSizeChanged { barHeight = it.height }.clip(shape)
+                                .then(glassBackdrop).background(tint).border(1.dp, rim, shape))
                     }
                 }
             }
+            if (!floatingBar) {
+                MainNavigation(page, tab, MaterialTheme.colorScheme.surface,
+                    Modifier.widthIn(max = 960.dp).fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainNavigation(page: TimetableActivity, tab: Int, color: Color, modifier: Modifier) {
+    NavigationBar(
+        modifier = modifier,
+        containerColor = color,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        tabNames.forEachIndexed { index, title ->
+            val selected = index == tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { page.openTab(index) },
+                icon = {
+                    MainIcon(
+                        tabIcons[index],
+                        if (selected) MaterialTheme.colorScheme.primary.toArgb()
+                        else MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
+                    )
+                },
+                label = { Text(title, maxLines = 1) },
+            )
         }
     }
 }
@@ -189,7 +260,7 @@ internal fun MainHeading(
 }
 
 @Composable
-private fun CampusAccountScreen(page: TimetableActivity, revision: Int) {
+private fun CampusAccountScreen(page: TimetableActivity, revision: Int, bottomClearance: Dp) {
     val entries = remember(page) { page.campusEntries() }
     val showBack = remember(revision) { page.inCampusDetail() }
     MainHeading(
@@ -228,6 +299,6 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int) {
             }
         }
         MainCaption("科信小助手 ${AppUi.version(page)} · 第三方校园客户端")
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(4.dp + bottomClearance))
     }
 }

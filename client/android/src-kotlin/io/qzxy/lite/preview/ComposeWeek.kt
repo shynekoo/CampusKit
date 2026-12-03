@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +22,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -32,45 +32,41 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @Composable
-internal fun ComposeWeek(page: TimetableActivity, revision: Int) {
+internal fun ComposeWeek(page: TimetableActivity, revision: Int, bottomClearance: Dp) {
     val week = remember(revision) { page.selectedWeek() }
     val current = remember(revision) { page.currentWeek() }
     val unreadable = remember(revision) { page.scheduleUnreadable() }
     val importing = remember(revision) { page.isImporting() }
     val title = remember(revision) { TimetableStore.currentName(page) }
     val dates = remember(revision) { campusDays.indices.map { page.dayDate(it).removePrefix(" · ") } }
-    val today = remember(revision) { if (week == current) TimetableActivity.todayIndex() else -1 }
-    val courses = remember(revision) { page.coursesForWeek(week) }
     val colors = remember(revision) { page.courseColors() }
-    val groups = remember(revision) { WeekBoard.groupCourses(courses).groupBy { it.day } }
-    val sections = remember(revision) { maxOf(10, courses.maxOfOrNull { it.optInt("last") } ?: 0) }
     val scroll = rememberScrollState()
-    val translation = remember { Animatable(0f) }
-    var lastWeek by remember { mutableIntStateOf(week) }
-    LaunchedEffect(week) {
-        val direction = week.compareTo(lastWeek)
-        lastWeek = week
-        if (direction != 0 && Theme.slide() && MotionSpec.shouldAnimate(page)) {
-            translation.snapTo(direction * 24f)
-            translation.animateTo(0f, tween(MotionSpec.WEEK_SLIDE_DURATION.toInt()))
-        } else translation.snapTo(0f)
+    val animate = MotionSpec.shouldAnimate(page)
+    val pager = rememberPagerState(initialPage = week - 1) { CoursePickers.LAST_WEEK }
+    LaunchedEffect(week, animate) {
+        val destination = week - 1
+        if (pager.settledPage != destination || pager.isScrollInProgress) {
+            if (animate && abs(pager.currentPage - destination) == 1) {
+                launch {
+                    pager.animateScrollToPage(destination, animationSpec = tween(MotionSpec.WEEK_SLIDE_DURATION.toInt()))
+                }.join()
+            } else {
+                pager.scrollToPage(destination)
+            }
+        }
+        snapshotFlow { pager.settledPage }.collect { settled ->
+            if (settled != destination && page.selectedWeek() == week) {
+                page.shiftWeek(settled - destination)
+            }
+        }
     }
 
     Column(
         Modifier.fillMaxSize()
-            .pointerInput(week) {
-                var drag = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { drag = 0f },
-                    onDragCancel = { drag = 0f },
-                    onDragEnd = {
-                        if (abs(drag) >= 42.dp.toPx()) page.shiftWeek(if (drag < 0) 1 else -1)
-                    },
-                ) { _, amount -> drag += amount }
-            }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -135,22 +131,54 @@ internal fun ComposeWeek(page: TimetableActivity, revision: Int) {
         ) {
             val boardWidth = maxWidth
             val scale = LocalDensity.current.fontScale
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = translation.value.dp.toPx() }) {
-                if (photo != null && !photo.isRecycled) {
-                    val image = remember(photo) { photo.asImageBitmap() }
-                    Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                    Box(
-                        Modifier.matchParentSize().background(
-                            if (Theme.dark()) Color(0xc0101419) else Color(0xbfffffff),
-                        ),
-                    )
+            val swipe = if (animate) Modifier else Modifier.pointerInput(week) {
+                var drag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = 0f },
+                    onDragEnd = {
+                        if (abs(drag) >= 42.dp.toPx()) page.shiftWeek(if (drag < 0) 1 else -1)
+                    },
+                ) { _, amount -> drag += amount }
+            }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize().then(swipe),
+                userScrollEnabled = animate,
+                beyondViewportPageCount = if (animate) 1 else 0,
+                reverseLayout = false,
+            ) { index ->
+                val boardWeek = index + 1
+                val boardDates = remember(revision, boardWeek) {
+                    campusDays.indices.map { page.dayDate(it, boardWeek).removePrefix(" · ") }
                 }
-                if (boardWidth < 296.dp || scale >= 1.25f) {
-                    Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                        WeekAgenda(page, dates, today, sections, groups, colors, unreadable)
+                val today = if (boardWeek == current) TimetableActivity.todayIndex() else -1
+                val courses = remember(revision, boardWeek) { page.coursesForWeek(boardWeek) }
+                val groups = remember(courses) { WeekBoard.groupCourses(courses).groupBy { it.day } }
+                val sections = remember(courses) { maxOf(10, courses.maxOfOrNull { it.optInt("last") } ?: 0) }
+                val boardScroll = if (boardWeek == week) scroll else {
+                    val previewScroll = rememberScrollState(initial = scroll.value)
+                    LaunchedEffect(previewScroll) {
+                        snapshotFlow { scroll.value }.collect { previewScroll.scrollTo(it) }
                     }
-                } else {
-                    WeekGrid(page, dates, today, sections, groups, colors, unreadable, boardWidth, scroll)
+                    previewScroll
+                }
+                Box(Modifier.fillMaxSize()) {
+                    if (photo != null && !photo.isRecycled) {
+                        val image = remember(photo) { photo.asImageBitmap() }
+                        Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        Box(
+                            Modifier.matchParentSize().background(
+                                if (Theme.dark()) Color(0xc0101419) else Color(0xbfffffff),
+                            ),
+                        )
+                    }
+                    if (boardWidth < 296.dp || scale >= 1.25f) {
+                        Box(Modifier.fillMaxSize().verticalScroll(boardScroll).padding(bottom = bottomClearance)) {
+                            WeekAgenda(page, boardDates, today, sections, groups, colors, unreadable)
+                        }
+                    } else {
+                        WeekGrid(page, boardDates, today, sections, groups, colors, unreadable, boardWidth, boardScroll, bottomClearance)
+                    }
                 }
             }
         }
@@ -175,6 +203,7 @@ private fun WeekGrid(
     unreadable: Boolean,
     width: Dp,
     scroll: ScrollState,
+    bottomClearance: Dp,
 ) {
     val gutter = 36.dp
     val columnWidth = (width - gutter) / 7
@@ -202,9 +231,9 @@ private fun WeekGrid(
         }
         HorizontalDivider()
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val rowHeight = with(LocalDensity.current) { (maxHeight.roundToPx() / sections).toDp() }
+            val rowHeight = with(LocalDensity.current) { ((maxHeight - bottomClearance).coerceAtLeast(0.dp).roundToPx() / sections).toDp() }
                 .coerceAtLeast(36.dp)
-            Row(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+            Row(Modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = bottomClearance)) {
                 Column(Modifier.width(gutter)) {
                     for (section in 1..sections) {
                         Column(

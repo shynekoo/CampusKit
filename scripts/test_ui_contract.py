@@ -106,7 +106,7 @@ def main():
     require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
     require(compose_main, "Theme.floatingBottomBar()", "ComposeMain", "apply the shared saved bottom bar style")
     require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
-    require(compose_main, "weight(1f).swipeIntoTimetable(page, tab)", "ComposeMain",
+    require(compose_main, "then(capture).swipeIntoTimetable(page, tab)", "ComposeMain",
             "both swipes are handled by the shared tab content")
     require(compose_main, "awaitPointerEvent(PointerEventPass.Initial)", "ComposeMain",
             "the parent resolves horizontal movement before child click and scroll handlers")
@@ -125,13 +125,18 @@ def main():
     require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
     require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
     require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")
-    require(compose_week, "maxHeight.roundToPx() / sections", "ComposeWeek",
+    require(compose_week, "coerceAtLeast(0.dp).roundToPx() / sections", "ComposeWeek",
             "size the grid from its measured viewport on first layout")
     require(compose_week, "onClick = page::goCurrentWeek", "ComposeWeek", "locate icon reuses the week jump")
     require(compose_week, "onClick = page::manage, enabled = !unreadable && !importing", "ComposeWeek",
             "toolbar menu keeps the timetable management action and its import guard")
     require(compose_week, 'MainIcon("menu"', "ComposeWeek", "the toolbar uses a three-line menu icon")
     require(compose_week, 'MainIcon("current-week"', "ComposeWeek", "show a labelled icon instead of a second button row")
+    require(compose_week, "HorizontalPager(", "ComposeWeek", "drag outgoing and adjacent week together")
+    require(compose_week, "page.dayDate(it, boardWeek)", "ComposeWeek", "each visible board has its own dates")
+    require(compose_week, "snapshotFlow { pager.settledPage }", "ComposeWeek", "commit only the settled week")
+    require(compose_main, "drawLayer(backdrop)", "ComposeMain", "sample the page behind floating glass")
+    require(compose_main, "frost.renderEffect = blur", "ComposeMain", "blur the sampled page behind the bar")
     require(compose_week, "page.shiftWeek(if (drag < 0) 1 else -1)", "ComposeWeek", "swipe commits a single week")
     require(compose_week, "page.showCourses(block.courses)", "ComposeWeek", "course details retain conflict resolution")
     require(compose_week, "page.edit(null, day, section)", "ComposeWeek", "empty cells keep their add target")

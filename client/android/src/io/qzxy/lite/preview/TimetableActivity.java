@@ -470,10 +470,12 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
             return (int) Math.floorDiv(days, 7L) + 1;
         } catch (Exception invalid) { return 0; }
     }
-    String dayDate(int day) {
+    String dayDate(int day) { return dayDate(day, week); }
+
+    String dayDate(int day, int targetWeek) {
         if (monday.isEmpty()) return "";
         try {
-            Date date = new Date(parseMonday(monday).getTime() + ((week - 1L) * 7L + day) * 86400000L);
+            Date date = new Date(parseMonday(monday).getTime() + ((targetWeek - 1L) * 7L + day) * 86400000L);
             return " · " + dateFormat().format(date).substring(5);
         } catch (Exception invalid) { return ""; }
     }

@@ -24,11 +24,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
 @Composable
-internal fun TodayScreen(page: TimetableActivity, revision: Int) {
+internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance: Dp) {
     val week = remember(revision) { page.currentWeek() }
     val date = remember(revision) { TimetableActivity.todayIso() }
     val day = remember(revision) { TimetableActivity.todayIndex() }
@@ -88,7 +89,7 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int) {
                 }
             }
             TodayEntries("教务", academic)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(4.dp + bottomClearance))
         }
     }
 }
