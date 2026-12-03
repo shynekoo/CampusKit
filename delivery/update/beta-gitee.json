@@ -1,11 +1,12 @@
 {
-  "version": "2.6.1-beta.12",
-  "versionCode": 1935,
+  "version": "2.6.1-beta.13",
+  "versionCode": 1939,
   "notes": [
-    "课表外观新增海盐蓝绿和落日橘粉两套配色，保留课程原有颜色编号。",
-    "应用主题新增贴底与悬浮底栏，切换时保留三个 Tab 的导航与页面状态。"
+    "课表左右滑动时，当前周随手指移出，相邻周同时进入。",
+    "四套课程配色竖排显示，每套附名称和 18 色预览。",
+    "悬浮底栏改为半透明玻璃，Android 12 及以上支持底栏下方内容模糊。"
   ],
   "bytes": 13823732,
-  "sha256": "7c9fceec9dc4ca1f14f8f10af9ea6934f396513bfddb31ef1ca210ab2687a63c",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.12/campuskit-2.6.1-beta.12.apk"
+  "sha256": "84352f457e32c9fff5b37d9d6ae903479fc102a84e58dd1584584915f625eab8",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.13/campuskit-2.6.1-beta.13.apk"
 }
