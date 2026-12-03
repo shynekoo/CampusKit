@@ -1,14 +1,14 @@
 {
   "beta": {
-    "version": "2.7.1-beta.3",
-    "versionCode": 1967,
+    "version": "2.7.1-beta.4",
+    "versionCode": 1971,
     "notes": [
-      "修复账号页版本号的交互反馈。"
+      "修复只读统计汇总提示入口未配置的问题。"
     ]
   },
   "release": {
     "version": "2.7.1",
-    "versionCode": 1968,
+    "versionCode": 1972,
     "notes": [
       "常规维护与稳定性改进。"
     ]
