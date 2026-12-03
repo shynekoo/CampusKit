@@ -1,14 +1,14 @@
 {
   "beta": {
-    "version": "2.7.1-beta.2",
-    "versionCode": 1963,
+    "version": "2.7.1-beta.3",
+    "versionCode": 1967,
     "notes": [
-      "账号页版本号仅用于显示，移除点击反馈。"
+      "修复账号页版本号的交互反馈。"
     ]
   },
   "release": {
     "version": "2.7.1",
-    "versionCode": 1964,
+    "versionCode": 1968,
     "notes": [
       "常规维护与稳定性改进。"
     ]
