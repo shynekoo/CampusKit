@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: campuskit-jump-playtest
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   package:
@@ -170,4 +170,4 @@ jobs:
         run: |
           gh release create jump-playtest-6 playtest-dist/CampusKit-jump-playtest-6.apk playtest-dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 6" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。更新棋子模型、跳台层次、腾空节奏和落地反馈。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。更新模型、跳台和落地反馈。画布直接处理长按。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
