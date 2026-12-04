@@ -4,9 +4,9 @@ package io.qzxy.lite.preview.jump
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,12 +14,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -98,37 +98,21 @@ internal fun JumpScreen(back: () -> Unit) {
                 Text("连击 ${session.streak}", color = colors.onSurfaceVariant)
             }
             Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp))) {
-                Canvas(
-                    Modifier.fillMaxSize().pointerInput(session, active, paused) {
-                        if (!active || paused) return@pointerInput
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = true)
-                            if (session.phase != JumpPhase.READY) return@awaitEachGesture
-                            down.consume()
-                            session.press(down.position.x >= size.width / 2f)
-                            phase = session.phase
-                            try {
-                                while (true) {
-                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                    if (change.isConsumed) break
-                                    if (!change.pressed) {
-                                        session.aim(change.position.x >= size.width / 2f)
-                                        session.release((change.uptimeMillis - down.uptimeMillis) / 1000f)
-                                        change.consume()
-                                        break
-                                    }
-                                    session.aim(change.position.x >= size.width / 2f)
-                                    change.consume()
-                                }
-                            } finally {
-                                session.cancelCharge()
+                Canvas(Modifier.fillMaxSize()) {
+                    frame.let { drawJumpScene(session) }
+                }
+                key(session) {
+                    AndroidView(
+                        factory = { JumpTouchView(it, session) },
+                        modifier = Modifier.matchParentSize(),
+                        update = { view ->
+                            view.acceptsTouch = active && !paused
+                            view.onGestureChanged = {
                                 phase = session.phase
                                 frame++
                             }
-                        }
-                    },
-                ) {
-                    frame.let { drawJumpScene(session) }
+                        },
+                    )
                 }
                 if (phase == JumpPhase.CHARGING) {
                     LinearProgressIndicator(
@@ -169,5 +153,56 @@ internal fun JumpScreen(back: () -> Unit) {
             confirmButton = { TextButton(onClick = { paused = false }) { Text("继续") } },
             dismissButton = { TextButton(onClick = { game = JumpGame(); paused = false }) { Text("重新开始") } },
         )
+    }
+}
+
+
+/** Owns the pointer from ACTION_DOWN through the matching Android release. */
+private class JumpTouchView(context: Context, private val game: JumpGame) : View(context) {
+    var acceptsTouch = false
+    var onGestureChanged: () -> Unit = {}
+    private var pointerId = -1
+    private var pressedAt = 0L
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (!acceptsTouch || game.phase != JumpPhase.READY) return false
+            pointerId = event.getPointerId(0)
+            pressedAt = event.eventTime
+            parent?.requestDisallowInterceptTouchEvent(true)
+            game.press(event.x >= width / 2f)
+            onGestureChanged()
+            return true
+        }
+        if (pointerId == -1) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(pointerId)
+                if (index >= 0) game.aim(event.getX(index) >= width / 2f)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val index = event.actionIndex
+                if (event.getPointerId(index) == pointerId) {
+                    if (acceptsTouch) {
+                        game.aim(event.getX(index) >= width / 2f)
+                        game.release((event.eventTime - pressedAt) / 1000f)
+                    }
+                    endGesture()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> endGesture()
+        }
+        return true
+    }
+
+    private fun endGesture() {
+        pointerId = -1
+        parent?.requestDisallowInterceptTouchEvent(false)
+        game.cancelCharge()
+        onGestureChanged()
     }
 }

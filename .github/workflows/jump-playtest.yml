@@ -76,7 +76,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.8 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.9 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
         run: |
@@ -103,19 +103,60 @@ jobs:
             -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=CampusKit Jump Playtest"
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-3.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-4.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-3.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-4.apk > SHA256SUMS.txt)
+      - name: Verify long-press release on Android
+        shell: bash
+        run: |
+          sdk=/usr/local/lib/android/sdk
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image='system-images;android-30;default;x86_64'
+          sudo chmod a+rw /dev/kvm
+          "$manager" --install "$image"
+          printf 'no\n' | "$avdmanager" create avd --force --name jump-test --package "$image"
+          "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$sdk/platform-tools/adb"
+          trap '"$adb" emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
+          timeout 180 "$adb" wait-for-device
+          for attempt in $(seq 1 90); do
+            if [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1
+          "$adb" root
+          "$adb" wait-for-device
+          "$adb" shell wm size 540x960
+          "$adb" shell wm density 160
+          "$adb" shell input keyevent 82
+          "$adb" install playtest-dist/CampusKit-jump-playtest-4.apk
+          for hold_ms in 650 1500 3000; do
+            "$adb" shell am force-stop io.qzxy.lite.statstest
+            "$adb" shell am start -W \
+              -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+              --ez io.qzxy.lite.preview.JUMP_GAME true
+            "$adb" shell uiautomator dump /sdcard/before.xml >/dev/null
+            "$adb" shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
+            "$adb" shell input swipe 270 500 270 500 "$hold_ms"
+            sleep 2
+            "$adb" shell uiautomator dump /sdcard/after.xml >/dev/null
+            "$adb" shell cat /sdcard/after.xml | grep -oE 'text="得分 [1-9][0-9]*"'
+            printf 'Hold %s ms and release scored on Android.\n' "$hold_ms"
+          done
       - name: Publish standalone playtest prerelease
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create jump-playtest-3 playtest-dist/CampusKit-jump-playtest-3.apk playtest-dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 3" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。修正长按蓄力后的起跳距离。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          gh release create jump-playtest-4 playtest-dist/CampusKit-jump-playtest-4.apk playtest-dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 4" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。由原生触摸接收松手，并用 Android 模拟器验证长按起跳。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
