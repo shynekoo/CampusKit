@@ -52,6 +52,8 @@ internal enum class JumpPhase { READY, CHARGING, AIRBORNE, SLIDING, FALLING, FIN
 
 internal data class JumpContact(val position: GroundPoint, val time: Float, val platform: JumpPlatform, val centered: Boolean = false)
 
+internal data class JumpReward(val amount: Int, val contact: JumpContact)
+
 internal class JumpGame(private val random: Random = Random.Default) {
     var phase = JumpPhase.READY
         private set
@@ -67,7 +69,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
         private set
     var current = JumpPlatform(position, .61f)
         private set
-    var next = listOf(JumpPlatform(GroundPoint(1.95f, 0f), .50f))
+    var next = listOf(makePlatform(random.nextBoolean(), 1.66f + random.nextFloat() * .49f, PlatformKind.PLAIN))
         private set
     var previous: JumpPlatform? = null
         private set
@@ -86,6 +88,8 @@ internal class JumpGame(private val random: Random = Random.Default) {
         private set
     var touchdown: JumpContact? = null
         private set
+    var reward: JumpReward? = null
+        private set
     var portalExit: JumpContact? = null
         private set
     var iceExit: JumpContact? = null
@@ -102,6 +106,8 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private var rest = 0f
     private var chargeSeconds = 0f
     private var turns = 0
+    private var forkTurn = random.nextInt(2, 5)
+    private var specialTurn = random.nextInt(3, 6)
     private val specialPlatforms = ArrayDeque<PlatformKind>()
     private var origin = position
     private var destination = position
@@ -197,7 +203,9 @@ internal class JumpGame(private val random: Random = Random.Default) {
         takeoff = JumpContact(position, time, current)
         origin = position
         destination = point
-        val distance = (point - origin).length()
+        val travel = point - origin
+        val distance = travel.length()
+        if (distance > 0f) jumpDirection = travel * (1f / distance)
         arc = .68f + (distance * .22f).coerceAtMost(.62f)
         duration = .36f + (distance * .075f).coerceAtMost(.18f)
         charge = 0f
@@ -221,9 +229,13 @@ internal class JumpGame(private val random: Random = Random.Default) {
             return
         }
         val centerHit = (position - landing.position(time)).length() <= landing.half * .36f
-        touchdown = JumpContact(position, time, landing, centerHit)
+        val contact = JumpContact(position, time, landing, centerHit)
+        touchdown = contact
         streak = if (centerHit) streak + 1 else 0
-        score += (if (centerHit) 2 * streak else 1) + landing.bonus
+        val portalBonus = if (landing.kind == PlatformKind.PORTAL) 3 else 0
+        val gained = (if (centerHit) 2 * streak else 1) + landing.bonus + portalBonus
+        score += gained
+        reward = JumpReward(gained, contact)
         previous = current
         current = landing
         turns++
@@ -233,7 +245,6 @@ internal class JumpGame(private val random: Random = Random.Default) {
             current = JumpPlatform(exit, .52f)
             position = exit
             portalExit = JumpContact(exit, time, current)
-            score += 3
         }
         next = generatePlatforms()
         target = next.first()
@@ -260,22 +271,27 @@ internal class JumpGame(private val random: Random = Random.Default) {
         phase = JumpPhase.FALLING
     }
 
+    private fun makePlatform(right: Boolean, gap: Float, kind: PlatformKind, bonus: Int = 0): JumpPlatform {
+        val axis = if (right) GroundPoint(gap, 0f) else GroundPoint(0f, gap)
+        val half = if (bonus == 0) .46f + random.nextFloat() * .095f else .37f
+        return JumpPlatform(current.center + axis, half, kind, bonus)
+    }
+
     private fun generatePlatforms(): List<JumpPlatform> {
-        fun platform(right: Boolean, distance: Float, kind: PlatformKind, bonus: Int = 0): JumpPlatform {
-            val axis = if (right) GroundPoint(distance, 0f) else GroundPoint(0f, distance)
-            return JumpPlatform(current.center + axis, if (bonus == 0) .47f else .37f, kind, bonus)
-        }
         val gap = 1.65f + random.nextFloat() * .59f
-        if (turns % 5 == 3) {
+        if (turns >= forkTurn) {
+            forkTurn += random.nextInt(3, 7)
+            val bonusRight = random.nextBoolean()
             return listOf(
-                platform(true, gap, PlatformKind.PLAIN),
-                platform(false, gap + .28f, PlatformKind.PLAIN, 3),
+                makePlatform(true, gap + if (bonusRight) .28f else 0f, PlatformKind.PLAIN, if (bonusRight) 3 else 0),
+                makePlatform(false, gap + if (bonusRight) 0f else .28f, PlatformKind.PLAIN, if (bonusRight) 0 else 3),
             )
         }
-        val special = if (turns >= 4 && turns % 3 != 2) {
+        val kind = if (turns >= specialTurn) {
+            specialTurn = turns + random.nextInt(1, 4)
             if (specialPlatforms.isEmpty()) specialPlatforms.addAll(PlatformKind.entries.drop(1).shuffled(random))
             specialPlatforms.removeFirst()
         } else PlatformKind.PLAIN
-        return listOf(platform(turns % 2 == 0, gap, special))
+        return listOf(makePlatform(random.nextBoolean(), gap, kind))
     }
 }

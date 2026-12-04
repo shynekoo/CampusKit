@@ -7,10 +7,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -51,8 +57,10 @@ private fun DrawScope.block(
         GroundPoint(-inset, half), GroundPoint(-half, inset),
     ) else listOf(GroundPoint(-half, -half), GroundPoint(half, -half),
         GroundPoint(half, half), GroundPoint(-half, half))
+    val sine = sin(angle)
+    val cosine = cos(angle)
     val flat = corners.map { p ->
-        center + GroundPoint(p.x * cos(angle) - p.z * sin(angle), p.x * sin(angle) + p.z * cos(angle))
+        center + GroundPoint(p.x * cosine - p.z * sine, p.x * sine + p.z * cosine)
     }
     val roof = flat.map { view.point(it, top) }
     val base = flat.map { view.point(it, bottom) }
@@ -61,11 +69,19 @@ private fun DrawScope.block(
         // Vertices with a left-to-right top edge face the camera in this projection.
         if (roof[index].x < roof[next].x) {
             val tone = if (roof[index].y > roof[next].y) palette.front else palette.side
-            drawPath(polygon(listOf(roof[index], roof[next], base[next], base[index])), tone, alpha = alpha)
+            val face = polygon(listOf(roof[index], roof[next], base[next], base[index]))
+            val litEdge = (roof[index] + roof[next]) / 2f
+            drawPath(face, Brush.verticalGradient(
+                listOf(lerp(tone, palette.top, .16f), tone, lerp(tone, Color(0xFF182840), .26f)),
+                startY = litEdge.y, endY = litEdge.y + (top - bottom).coerceAtLeast(.01f) * view.scale,
+            ), alpha = alpha)
         }
     }
     val outline = polygon(roof)
-    drawPath(outline, palette.top, alpha = alpha)
+    drawPath(outline, Brush.linearGradient(
+        listOf(lerp(palette.top, Color.White, .11f), palette.top, lerp(palette.top, palette.front, .20f)),
+        start = roof.minBy { it.y }, end = roof.maxBy { it.y } + Offset(view.scale * .01f, view.scale * .01f),
+    ), alpha = alpha)
     drawPath(outline, Color.White, alpha = alpha * .35f, style = Stroke(view.scale * .012f))
     return roof
 }
@@ -88,7 +104,7 @@ private fun DrawScope.roundPlatform(
     drawPath(polygon(rim), Color.White, alpha = alpha * .30f, style = Stroke(view.scale * .014f))
 }
 
-internal fun DrawScope.drawJumpScene(game: JumpGame) {
+internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer) {
     val scale = minOf(size.width / 6.25f, size.height / 6.8f)
     if (scale <= 0f) return
     val focus = game.camera
@@ -132,6 +148,7 @@ internal fun DrawScope.drawJumpScene(game: JumpGame) {
             block(view, center, pad.half * .75f, -.22f, -.43f, base, bevel = pad.half * .15f)
             block(view, center, pad.half * .93f, top - .09f, -.28f, base, bevel = pad.half * .12f)
             block(view, center, pad.half, top, top - .11f, color, bevel = pad.half * .10f)
+            if (pad.kind == PlatformKind.PLAIN) drawDeckDetails(view, center, pad.half, top, color)
         } else {
             drawSpecialPlatform(game, pad, view, center, top, color, alpha)
         }
@@ -158,6 +175,38 @@ internal fun DrawScope.drawJumpScene(game: JumpGame) {
     }
     if (!characterDrawn) drawCharacter()
     drawFracture(game, view)
+    drawScoreGain(game, view, scoreText)
+}
+
+private fun DrawScope.drawScoreGain(game: JumpGame, view: IsoView, text: TextMeasurer) {
+    val reward = game.reward ?: return
+    val elapsed = game.time - reward.contact.time
+    if (elapsed >= .9f) return
+    val progress = (elapsed / .9f).coerceIn(0f, 1f)
+    val alpha = ((1f - progress) * 2.5f).coerceAtMost(1f)
+    val layout = text.measure("+${reward.amount}", style = TextStyle(
+        fontSize = (view.scale / density * .33f).coerceIn(18f, 27f).sp,
+        fontWeight = FontWeight.Black,
+    ))
+    val point = view.point(reward.contact.position, .78f + .56f * progress)
+    val label = Offset(
+        (point.x - layout.size.width / 2f).coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f)),
+        (point.y - layout.size.height / 2f).coerceIn(0f, (size.height - layout.size.height).coerceAtLeast(0f)),
+    )
+    val tint = if (reward.contact.centered) Color(0xFFFFDF8E) else Color(0xFFEAFFFA)
+    drawText(layout, color = Color(0xFF183046), topLeft = label + Offset(1.5f, 2.5f), alpha = alpha * .9f)
+    drawText(layout, color = tint, topLeft = label, alpha = alpha)
+}
+
+private fun DrawScope.drawDeckDetails(view: IsoView, center: GroundPoint, half: Float, top: Float, color: Palette) {
+    for (side in listOf(-1f, 1f)) {
+        val long = GroundPoint(half * .68f, half * .64f)
+        val edge = GroundPoint(half * .78f, -half * .78f) * side
+        drawLine(color.side.copy(alpha = .36f), view.point(center + edge - long * .18f, top),
+            view.point(center + edge + long * .18f, top), view.scale * .015f, cap = StrokeCap.Round)
+        val front = view.point(center + GroundPoint(-half, -half * .39f * side), top - .065f)
+        drawCircle(Color(0xFFA8F1DE), view.scale * .018f, front)
+    }
 }
 
 private fun platformTop(game: JumpGame, pad: JumpPlatform): Float {
@@ -297,19 +346,30 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
             drawCircle(boot.top, scale * .029f, knee)
             block(view, foot, .07f, footHeight + .08f + lift, footHeight + lift, boot, bevel = .022f)
         }
-        val body = Size(scale * .279f, scale * .187f)
+        drawRobotArm(hip, -facing, scale, charge, flight, boot)
+        val body = Size(scale * .315f, scale * .207f)
         drawRoundRect(Brush.linearGradient(listOf(shell.top, shell.front, shell.side),
             hip - Offset(body.width / 2f, body.height), hip + Offset(body.width / 2f, .045f * scale)),
             hip - Offset(body.width / 2f, body.height * .64f), body, CornerRadius(scale * .052f))
+        val inset = hip + Offset(facing * scale * .055f, -.055f * scale)
+        drawRoundRect(boot.side, inset - Offset(scale * .053f, scale * .036f),
+            Size(scale * .106f, scale * .072f), CornerRadius(scale * .027f))
+        drawCircle(lerp(boot.top, Color(0xFFFFE696), charge), scale * .018f, inset)
+        drawRobotArm(hip, facing, scale, charge, flight, boot)
         val head = hip + Offset(facing * (.025f + charge * .041f), -.215f + charge * .064f) * scale
-        val helmet = Size(scale * .44f, scale * .34f)
+        val helmet = Size(scale * .46f, scale * .35f)
         val helmetOrigin = head - Offset(helmet.width / 2f, helmet.height / 2f)
         val light = lerp(shell.top, Color(0xFFF9B86F), charge)
         drawOval(Brush.radialGradient(listOf(Color(0xFFFFF4CA), light, shell.side),
             head - Offset(scale * .09f, scale * .12f), scale * .36f), helmetOrigin, helmet)
-        val visor = Size(scale * .259f, scale * .124f)
+        val hinge = head + Offset(-facing * scale * .174f, scale * .031f)
+        drawCircle(shell.side, scale * .054f, hinge)
+        drawCircle(shell.top, scale * .038f, hinge - Offset(scale * .008f, scale * .011f))
+        drawCircle(boot.side, scale * .019f, hinge)
+        val visor = Size(scale * .273f, scale * .133f)
         val panel = head + Offset(facing * scale * .064f - visor.width / 2f, -visor.height * .25f)
-        drawOval(Color(0xFF22465C), panel, visor)
+        drawOval(Brush.verticalGradient(listOf(Color(0xFF407283), Color(0xFF162D43)),
+            startY = panel.y, endY = panel.y + visor.height), panel, visor)
         drawOval(Color(0xFF73CDC9), panel, visor, style = Stroke(scale * .011f))
         for (eye in 1..2) {
             val eyeCenter = panel + Offset(visor.width * eye / 3f, visor.height * .47f)
@@ -317,6 +377,15 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
                 Size(scale * .024f, scale * .046f), CornerRadius(scale * .009f))
         }
     }
+}
+
+private fun DrawScope.drawRobotArm(hip: Offset, side: Float, scale: Float, charge: Float, flight: Float, shell: Palette) {
+    val shoulder = hip + Offset(side * .144f, -.075f) * scale
+    val elbow = hip + Offset(side * (.20f + flight * .05f), .024f - flight * .045f) * scale
+    val hand = elbow + Offset(side * (.016f + charge * .039f), .070f - charge * .101f - flight * .16f) * scale
+    drawLine(shell.side, shoulder, elbow, scale * .063f, cap = StrokeCap.Round)
+    drawLine(shell.front, elbow, hand, scale * .067f, cap = StrokeCap.Round)
+    drawCircle(shell.top, scale * .028f, hand - Offset(scale * .007f, scale * .009f))
 }
 
 private fun platformOpacity(pad: JumpPlatform, time: Float): Float =

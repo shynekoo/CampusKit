@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -40,6 +41,7 @@ internal fun JumpScreen(back: () -> Unit) {
     var best by remember(records) { mutableIntStateOf(records.getInt("best", 0)) }
     var game by remember { mutableStateOf(JumpGame()) }
     val session = game
+    val scoreText = rememberTextMeasurer()
     var frame by remember(session) { mutableIntStateOf(0) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
@@ -141,7 +143,7 @@ internal fun JumpScreen(back: () -> Unit) {
                         }
                     },
                 ) {
-                    frame.let { drawJumpScene(session) }
+                    frame.let { drawJumpScene(session, scoreText) }
                 }
                 if (phase == JumpPhase.CHARGING) {
                     LinearProgressIndicator(

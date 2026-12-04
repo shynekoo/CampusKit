@@ -76,7 +76,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.14 -Pg1.campusBeta.versionCode=1980 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.15 -Pg1.campusBeta.versionCode=1981 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
         run: |
@@ -111,7 +111,7 @@ jobs:
               -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
               -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
               -dname "CN=CampusKit Emulator Test"
-            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 9 for device verification' ]; then
+            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 10 for device verification' ]; then
               echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
               echo '::notice::This one-off public playtest uses a separate signature.'
             else
@@ -120,14 +120,14 @@ jobs:
             fi
           fi
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-9.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-10.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-9.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-10.apk > SHA256SUMS.txt)
       - name: Verify long-press release on Android
         shell: bash
         run: |
@@ -155,7 +155,7 @@ jobs:
           "$adb" shell wm size 540x960
           "$adb" shell wm density 160
           "$adb" shell input keyevent 82
-          "$adb" install playtest-dist/CampusKit-jump-playtest-9.apk
+          "$adb" install playtest-dist/CampusKit-jump-playtest-10.apk
           for hold_ms in 650 1500 3000; do
             "$adb" shell am force-stop io.qzxy.lite.statstest
             "$adb" shell am start -W \
@@ -186,7 +186,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(playtest-dist/CampusKit-jump-playtest-9.apk playtest-dist/SHA256SUMS.txt)
-          gh release create jump-playtest-9 "${assets[@]}" \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 9" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。补齐冰面、移动、传送、旋转、幽灵和蹦床的造型及反馈，加入校园远景与昼夜变化。最高分保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          assets=(playtest-dist/CampusKit-jump-playtest-10.apk playtest-dist/SHA256SUMS.txt)
+          gh release create jump-playtest-10 "${assets[@]}" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 10" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。每局随机生成开局和路线，落地浮现本次加分，细化机器人、头盔与平台材质。最高分保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
