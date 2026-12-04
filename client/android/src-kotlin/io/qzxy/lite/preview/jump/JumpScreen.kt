@@ -4,6 +4,7 @@ package io.qzxy.lite.preview.jump
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.Canvas
@@ -42,7 +43,8 @@ internal fun JumpScreen(back: () -> Unit) {
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
     var touchInterrupted by remember(session) { mutableStateOf(false) }
-    val lifecycle = checkNotNull(LocalView.current.findViewTreeLifecycleOwner()).lifecycle
+    val hostView = LocalView.current
+    val lifecycle = checkNotNull(hostView.findViewTreeLifecycleOwner()).lifecycle
     var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val colors = MaterialTheme.colorScheme
 
@@ -64,10 +66,12 @@ internal fun JumpScreen(back: () -> Unit) {
         var last = withFrameNanos { it }
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
+                val oldScore = session.score
                 session.advance(((now - last) / 1_000_000_000f).coerceIn(0f, .05f))
                 last = now
                 phase = session.phase
                 frame++
+                if (session.score > oldScore) hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 if (session.score > best) {
                     best = session.score
                     records.edit().putInt("best", best).apply()
