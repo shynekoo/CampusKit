@@ -25,5 +25,19 @@ fun main() {
     centered.release(.76f)
     repeat(100) { centered.advance(.01f) }
     check(centered.streak == 1)
+    val takeoff = checkNotNull(centered.takeoff)
+    val touchdown = checkNotNull(centered.touchdown)
+    check(takeoff.position == GroundPoint(0f, 0f))
+    check(touchdown.centered && touchdown.platform === centered.current && touchdown.time > takeoff.time)
+    check(touchdown.position == centered.position)
+
+    val edge = JumpGame(Random(1))
+    edge.press(true)
+    edge.release(.54f)
+    repeat(50) { edge.advance(.01f) }
+    check(edge.phase == JumpPhase.FALLING)
+    check(edge.edgeContact?.platform === edge.target)
+    check(edge.touchdown == null)
+
     println("Short tap, sustained hold, and centered landing verified.")
 }

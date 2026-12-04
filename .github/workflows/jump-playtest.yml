@@ -76,7 +76,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.12 -Pg1.campusBeta.versionCode=1978 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.13 -Pg1.campusBeta.versionCode=1979 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
         run: |
@@ -111,7 +111,7 @@ jobs:
               -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
               -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
               -dname "CN=CampusKit Emulator Test"
-            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 7 for device verification' ]; then
+            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 8 for device verification' ]; then
               echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
               echo '::notice::This one-off public playtest uses a separate signature.'
             else
@@ -120,14 +120,14 @@ jobs:
             fi
           fi
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-7.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-8.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-7.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-8.apk > SHA256SUMS.txt)
       - name: Verify long-press release on Android
         shell: bash
         run: |
@@ -155,7 +155,7 @@ jobs:
           "$adb" shell wm size 540x960
           "$adb" shell wm density 160
           "$adb" shell input keyevent 82
-          "$adb" install playtest-dist/CampusKit-jump-playtest-7.apk
+          "$adb" install playtest-dist/CampusKit-jump-playtest-8.apk
           for hold_ms in 650 1500 3000; do
             "$adb" shell am force-stop io.qzxy.lite.statstest
             "$adb" shell am start -W \
@@ -180,12 +180,45 @@ jobs:
           "$adb" shell cat /sdcard/cancel.xml | grep -o '触摸中断，已按当前蓄力起跳'
           "$adb" shell cat /sdcard/cancel.xml | grep -oE 'text="得分 [1-9][0-9]*"'
           printf '%s\n' 'Long hold followed by ACTION_CANCEL scored on Android.'
+          capture_jump() {
+            local version="$1"
+            "$adb" shell am force-stop io.qzxy.lite.statstest || return
+            "$adb" shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+              --ez io.qzxy.lite.preview.JUMP_GAME true || return
+            sleep 1
+            "$adb" shell screenrecord --size 540x960 --time-limit 8 "/sdcard/jump-$version.mp4" &
+            local recording=$!
+            sleep 1
+            "$adb" shell input swipe 270 500 270 500 650 || return
+            sleep 1
+            "$adb" shell input swipe 270 500 270 500 1500 || return
+            sleep 1
+            "$adb" shell input swipe 270 500 270 500 120 || return
+            wait "$recording" || return
+            "$adb" pull "/sdcard/jump-$version.mp4" "$RUNNER_TEMP/jump-$version.mp4"
+          }
+
+          if capture_jump 8 &&
+             curl -fLsS --retry 2 "https://github.com/$GITHUB_REPOSITORY/releases/download/jump-playtest-7/CampusKit-jump-playtest-7.apk" -o "$RUNNER_TEMP/jump-7.apk" &&
+             "$adb" uninstall io.qzxy.lite.statstest &&
+             "$adb" install "$RUNNER_TEMP/jump-7.apk" &&
+             capture_jump 7; then
+            ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/jump-7.mp4" -i "$RUNNER_TEMP/jump-8.mp4" \
+              -filter_complex 'hstack=inputs=2:shortest=1' -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
+              "$RUNNER_TEMP/jump-comparison.mp4" &&
+              mv "$RUNNER_TEMP/jump-comparison.mp4" playtest-dist/jump-7-vs-8.mp4 ||
+              echo '::warning::Could not combine comparison videos.'
+          else
+            echo '::warning::Could not record both playtests.'
+          fi
       - name: Publish standalone playtest prerelease
         if: env.PUBLISH_PLAYTEST == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create jump-playtest-7 playtest-dist/CampusKit-jump-playtest-7.apk playtest-dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 7" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。更新模型、跳台和落地反馈。画布直接处理长按。游戏页移除了返回动画的截图层，特殊跳台造型和擦边失足反馈已更新。此独立试玩包使用单次签名。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          assets=(playtest-dist/CampusKit-jump-playtest-8.apk playtest-dist/SHA256SUMS.txt)
+          if [ -s playtest-dist/jump-7-vs-8.mp4 ]; then assets+=(playtest-dist/jump-7-vs-8.mp4); fi
+          gh release create jump-playtest-8 "${assets[@]}" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 8" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。重做机器人动作、普通台、弹簧台和易碎台，增加蓄力、起跳、落地和碎裂反馈。最高分保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

@@ -48,6 +48,8 @@ private fun rotate(point: GroundPoint, radians: Float) = GroundPoint(
 
 internal enum class JumpPhase { READY, CHARGING, AIRBORNE, SLIDING, FALLING, FINISHED }
 
+internal data class JumpContact(val position: GroundPoint, val time: Float, val platform: JumpPlatform, val centered: Boolean = false)
+
 internal class JumpGame(private val random: Random = Random.Default) {
     var phase = JumpPhase.READY
         private set
@@ -77,6 +79,18 @@ internal class JumpGame(private val random: Random = Random.Default) {
         private set
     var charge = 0f
         private set
+
+    var takeoff: JumpContact? = null
+        private set
+    var touchdown: JumpContact? = null
+        private set
+    var fracture: JumpContact? = null
+        private set
+    var edgeContact: JumpContact? = null
+        private set
+
+    val aimPoint: GroundPoint get() = if (phase == JumpPhase.AIRBORNE) destination else target.position(time)
+    val flightProgress: Float get() = if (phase == JumpPhase.AIRBORNE) (elapsed / duration).coerceIn(0f, 1f) else 0f
 
     private var elapsed = 0f
     private var rest = 0f
@@ -134,7 +148,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
                     chargeSeconds += dt
                     charge = chargeLevel(chargeSeconds)
                 }
-                if (current.kind == PlatformKind.FRAGILE && rest > 2.3f) fall()
+                if (current.kind == PlatformKind.FRAGILE && rest > 2.3f) {
+                    fracture = JumpContact(position, time, current)
+                    fall()
+                }
                 if (current.kind == PlatformKind.BOUNCE && rest > .28f) {
                     launch(target.position(time))
                 }
@@ -166,6 +183,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
     }
 
     private fun launch(point: GroundPoint) {
+        takeoff = JumpContact(position, time, current)
         origin = position
         destination = point
         val distance = (point - origin).length()
@@ -180,16 +198,19 @@ internal class JumpGame(private val random: Random = Random.Default) {
         val landing = next.firstOrNull { it.solid(time) && it.clearance(position, time) >= 0f }
         if (landing == null) {
             if (current.solid(time) && current.clearance(position, time) >= 0f) {
+                touchdown = JumpContact(position, time, current)
                 settle()
             } else {
-                val clippedEdge = (next + current).any {
+                val clippedEdge = (next + current).firstOrNull {
                     it.solid(time) && it.clearance(position, time) in -.13f..0f
                 }
-                fall(clippedEdge)
+                edgeContact = clippedEdge?.let { JumpContact(position, time, it) }
+                fall(clippedEdge != null)
             }
             return
         }
         val centerHit = (position - landing.position(time)).length() <= landing.half * .36f
+        touchdown = JumpContact(position, time, landing, centerHit)
         streak = if (centerHit) streak + 1 else 0
         score += (if (centerHit) 2 * streak else 1) + landing.bonus
         previous = current
