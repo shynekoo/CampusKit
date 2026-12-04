@@ -35,11 +35,26 @@ jobs:
           chmod -R u+x tools/android-sdk/build-tools/*/bin 2>/dev/null || true
           find tools/android-sdk/build-tools -maxdepth 2 -type f \( -name aapt2 -o -name apksigner -o -name zipalign \) -exec chmod u+x {} +
           printf 'ANDROID_HOME=%s/tools/android-sdk\nANDROID_SDK_ROOT=%s/tools/android-sdk\nQZXY_ANDROID_SDK=%s/tools/android-sdk\n' "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          for delay in 0 15 45 90; do
-            sleep "$delay"
-            if python scripts/fetch_gradle_inputs.py; then exit 0; fi
-          done
-          exit 1
+          python - <<'PY'
+          from urllib.error import HTTPError, URLError
+          from scripts import fetch_gradle_inputs as inputs
+
+          sources = (inputs.MAVEN, "https://maven-central.storage-download.googleapis.com/maven2/")
+          for source in sources:
+              inputs.MAVEN = source
+              try:
+                  inputs.restore()
+              except HTTPError as error:
+                  if error.code != 429 and not 500 <= error.code <= 599:
+                      raise
+                  print(f"Dependency repository returned HTTP {error.code}")
+              except URLError as error:
+                  print(f"Dependency repository unavailable: {error.reason}")
+              else:
+                  break
+          else:
+              raise SystemExit("Both pinned dependency sources are unavailable")
+          PY
       - name: Build isolated playtest APK
         shell: bash
         run: |
