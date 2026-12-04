@@ -93,7 +93,7 @@ public class Page extends Activity {
     }
 
     private CardLayer layer() {
-        if (Build.VERSION.SDK_INT < 34 || !Theme.slide()) return null;
+        if (Build.VERSION.SDK_INT < 34 || !Theme.slide() || !usesCardBack()) return null;
         if (cardLayer == null) cardLayer = new CardLayer(this);
         return cardLayer;
     }
@@ -175,6 +175,8 @@ public class Page extends Activity {
      */
     protected boolean backMayStay() { return false; }
 
+    protected boolean usesCardBack() { return true; }
+
     /**
      * 按「开关 + 系统版本 + 本页返回时会不会留在原地」选出方式并当场落实。开关刚被改过时也调
      * 这里，所以不必退出页面再看效果。
@@ -195,7 +197,7 @@ public class Page extends Activity {
      * 轻过渡——缩小淡出，快、自然，不跟手。开关关掉时也是它。
      */
     private int pickBackMode() {
-        if (Theme.slide() && Build.VERSION.SDK_INT >= 34 && !backMayStay()) return BACK_CARD;
+        if (Theme.slide() && Build.VERSION.SDK_INT >= 34 && usesCardBack() && !backMayStay()) return BACK_CARD;
         return BACK_MILD;
     }
 
