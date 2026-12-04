@@ -58,8 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.qzxy.lite.core.UpdateSources
 import io.qzxy.lite.preview.jump.JumpScreen
-
-private const val EXTRA_JUMP_GAME = "io.qzxy.lite.preview.JUMP_GAME"
+import io.qzxy.lite.preview.jump.EXTRA_JUMP_GAME
 
 internal object ComposeSettings {
     @JvmStatic
@@ -196,11 +195,6 @@ private fun MoreScreen(page: MoreActivity) {
                 LinkRow("today", "诊断日志", "遇到问题时记录，可导出给开发者") {
                     page.startActivity(Intent(page, DiagActivity::class.java))
                 }
-            }
-        }
-        Section("休闲") {
-            LinkRow("torch", "跳一跳", "按住蓄力，松手起跳") {
-                page.startActivity(Intent(page, MoreActivity::class.java).putExtra(EXTRA_JUMP_GAME, true))
             }
         }
         Section("关于项目") {
