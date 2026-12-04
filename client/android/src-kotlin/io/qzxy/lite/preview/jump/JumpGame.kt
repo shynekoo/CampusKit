@@ -33,9 +33,11 @@ internal data class JumpPlatform(
 
     fun solid(time: Float) = kind != PlatformKind.PHANTOM || sin(time * 2.2f) > -.65f
 
+    val round: Boolean get() = kind == PlatformKind.PORTAL || kind == PlatformKind.BOUNCE
+
     fun clearance(point: GroundPoint, time: Float): Float {
         val local = rotate(point - position(time), -angle(time))
-        return half - maxOf(abs(local.x), abs(local.z))
+        return half - (if (round) local.length() else maxOf(abs(local.x), abs(local.z)))
     }
 }
 
@@ -86,6 +88,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private var jumpDirection = GroundPoint(1f, 0f)
     private var duration = .5f
     private var arc = 1f
+    private var edgeFall = false
 
     fun press(right: Boolean) {
         if (phase != JumpPhase.READY) return
@@ -148,10 +151,14 @@ internal class JumpGame(private val random: Random = Random.Default) {
                 else if (elapsed >= .34f) settle()
             }
             JumpPhase.FALLING -> {
-                position = origin + jumpDirection * elapsed * .63f
-                height = -5.5f * elapsed * elapsed
-                tilt = (elapsed * 130f).coerceAtMost(80f)
-                if (elapsed >= .65f) phase = JumpPhase.FINISHED
+                val tipTime = if (edgeFall) .23f else 0f
+                val dropTime = (elapsed - tipTime).coerceAtLeast(0f)
+                position = origin + jumpDirection * (elapsed * .18f + dropTime * .45f)
+                height = -5.5f * dropTime * dropTime
+                val turn = if (jumpDirection.x >= jumpDirection.z) 1f else -1f
+                val rotationSpeed = if (edgeFall) 260f else 130f
+                tilt = (elapsed * rotationSpeed).coerceAtMost(80f) * turn
+                if (dropTime >= .55f) phase = JumpPhase.FINISHED
             }
             JumpPhase.FINISHED -> Unit
         }
@@ -172,7 +179,14 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private fun land() {
         val landing = next.firstOrNull { it.solid(time) && it.clearance(position, time) >= 0f }
         if (landing == null) {
-            if (current.solid(time) && current.clearance(position, time) >= 0f) settle() else fall()
+            if (current.solid(time) && current.clearance(position, time) >= 0f) {
+                settle()
+            } else {
+                val clippedEdge = (next + current).any {
+                    it.solid(time) && it.clearance(position, time) in -.13f..0f
+                }
+                fall(clippedEdge)
+            }
             return
         }
         val centerHit = (position - landing.position(time)).length() <= landing.half * .36f
@@ -205,8 +219,9 @@ internal class JumpGame(private val random: Random = Random.Default) {
         phase = JumpPhase.READY
     }
 
-    private fun fall() {
+    private fun fall(clippedEdge: Boolean = false) {
         origin = position
+        edgeFall = clippedEdge
         elapsed = 0f
         charge = 0f
         phase = JumpPhase.FALLING

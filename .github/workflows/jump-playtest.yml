@@ -76,7 +76,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.11 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.12 -Pg1.campusBeta.versionCode=1978 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
         run: |
@@ -90,27 +90,39 @@ jobs:
             client/android/src-kotlin/io/qzxy/lite/preview/jump/JumpGame.kt \
             client/android/src-test-kotlin/io/qzxy/lite/preview/jump/JumpChargeTest.kt
           java -cp "$RUNNER_TEMP/jump-test.jar:$stdlib" io.qzxy.lite.preview.jump.JumpChargeTestKt
-      - name: Apply disposable test signature and verify
+      - name: Sign APK for verification
         shell: bash
+        env:
+          PERSISTENT_PLAYTEST_KEY: ${{ secrets.CAMPUSKIT_PLAYTEST_KEYSTORE_B64 }}
+          PLAYTEST_KEY_PASSWORD: ${{ secrets.CAMPUSKIT_PLAYTEST_KEYSTORE_PASSWORD }}
         run: |
           find build/app/outputs/apk -name '*.apk' -print > "$RUNNER_TEMP/playtest-inputs"
           test "$(wc -l < "$RUNNER_TEMP/playtest-inputs")" -eq 1
           read -r unsigned_apk < "$RUNNER_TEMP/playtest-inputs"
           apk_tools="$ANDROID_HOME/build-tools/36.0.0"
-          export PLAYTEST_KEY_PASSWORD="$(openssl rand -hex 24)"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/playtest.p12" -storetype PKCS12 \
-            -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
-            -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
-            -dname "CN=CampusKit Jump Playtest"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/playtest.p12"' EXIT
+          if [ -n "$PERSISTENT_PLAYTEST_KEY" ] && [ -n "$PLAYTEST_KEY_PASSWORD" ]; then
+            printf '%s' "$PERSISTENT_PLAYTEST_KEY" | base64 --decode > "$RUNNER_TEMP/playtest.p12"
+            echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
+          else
+            export PLAYTEST_KEY_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/playtest.p12" -storetype PKCS12 \
+              -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
+              -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=CampusKit Emulator Test"
+            echo 'PUBLISH_PLAYTEST=false' >> "$GITHUB_ENV"
+            echo '::notice::The persistent signing key is unavailable. The APK is only used on the emulator.'
+          fi
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-6.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-7.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-6.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-7.apk > SHA256SUMS.txt)
       - name: Verify long-press release on Android
         shell: bash
         run: |
@@ -119,7 +131,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
           avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
-          image='system-images;android-33;google_apis;x86_64'
+          image='system-images;android-34;google_apis;x86_64'
           sudo chmod a+rw /dev/kvm
           "$manager" --install "$image"
           printf 'no\n' | "$avdmanager" create avd --force --name jump-test --package "$image"
@@ -138,7 +150,7 @@ jobs:
           "$adb" shell wm size 540x960
           "$adb" shell wm density 160
           "$adb" shell input keyevent 82
-          "$adb" install playtest-dist/CampusKit-jump-playtest-6.apk
+          "$adb" install playtest-dist/CampusKit-jump-playtest-7.apk
           for hold_ms in 650 1500 3000; do
             "$adb" shell am force-stop io.qzxy.lite.statstest
             "$adb" shell am start -W \
@@ -164,10 +176,11 @@ jobs:
           "$adb" shell cat /sdcard/cancel.xml | grep -oE 'text="得分 [1-9][0-9]*"'
           printf '%s\n' 'Long hold followed by ACTION_CANCEL scored on Android.'
       - name: Publish standalone playtest prerelease
+        if: env.PUBLISH_PLAYTEST == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create jump-playtest-6 playtest-dist/CampusKit-jump-playtest-6.apk playtest-dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 6" \
+          gh release create jump-playtest-7 playtest-dist/CampusKit-jump-playtest-7.apk playtest-dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 7" \
             --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。更新模型、跳台和落地反馈。画布直接处理长按。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

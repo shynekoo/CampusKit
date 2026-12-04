@@ -27,7 +27,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import io.qzxy.lite.preview.MoreActivity
 
-internal const val EXTRA_JUMP_GAME = "io.qzxy.lite.preview.JUMP_GAME"
+internal const val EXTRA_JUMP_GAME = MoreActivity.EXTRA_JUMP_GAME
 
 internal fun openJumpGame(activity: Activity) {
     activity.startActivity(Intent(activity, MoreActivity::class.java).putExtra(EXTRA_JUMP_GAME, true))
@@ -48,6 +48,12 @@ internal fun JumpScreen(back: () -> Unit) {
     val lifecycle = checkNotNull(hostView.findViewTreeLifecycleOwner()).lifecycle
     var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val colors = MaterialTheme.colorScheme
+
+    DisposableEffect(hostView, phase == JumpPhase.FINISHED) {
+        val wasOn = hostView.keepScreenOn
+        if (phase != JumpPhase.FINISHED) hostView.keepScreenOn = true
+        onDispose { hostView.keepScreenOn = wasOn }
+    }
 
     DisposableEffect(lifecycle, session) {
         val observer = LifecycleEventObserver { _, _ ->

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -61,6 +62,89 @@ private fun DrawScope.block(
     drawPath(outline, palette.top, alpha = alpha)
     drawPath(outline, Color.White, alpha = alpha * .35f, style = Stroke(view.scale * .012f))
     return roof
+}
+
+private fun DrawScope.roundPlatform(
+    view: IsoView, center: GroundPoint, radius: Float, top: Float, bottom: Float, colors: Palette, alpha: Float,
+) {
+    val arc = (0..24).map { index ->
+        val angle = (index * 2.0 * PI / 24).toFloat()
+        center + GroundPoint(cos(angle) * radius, sin(angle) * radius)
+    }
+    val rim = arc.map { view.point(it, top) }
+    val base = arc.map { view.point(it, bottom) }
+    for (index in 0 until rim.lastIndex) {
+        if (rim[index].x >= rim[index + 1].x) continue
+        drawPath(polygon(listOf(rim[index], rim[index + 1], base[index + 1], base[index])),
+            if (rim[index].y > rim[index + 1].y) colors.front else colors.side, alpha = alpha)
+    }
+    drawPath(polygon(rim), colors.top, alpha = alpha)
+    drawPath(polygon(rim), Color.White, alpha = alpha * .30f, style = Stroke(view.scale * .014f))
+}
+
+private fun DrawScope.platformDetails(
+    pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float, colors: Palette, alpha: Float,
+) {
+    val mark = colors.side.copy(alpha = alpha * .76f)
+    val width = view.scale * .023f
+    val reach = pad.half * .64f
+    fun point(x: Float, z: Float) = view.point(center + GroundPoint(x * reach, z * reach), top)
+    fun line(x1: Float, z1: Float, x2: Float, z2: Float) =
+        drawLine(mark, point(x1, z1), point(x2, z2), strokeWidth = width)
+    val middle = point(0f, 0f)
+    fun ring(radius: Float) {
+        val r = view.scale * reach * radius
+        drawOval(mark, middle - Offset(r, r * .57f), Size(r * 2f, r * 1.14f), style = Stroke(width))
+    }
+
+    when (pad.kind) {
+        PlatformKind.PLAIN -> Unit
+        PlatformKind.ICE -> {
+            line(-.8f, 0f, .8f, 0f)
+            line(0f, -.8f, 0f, .8f)
+            line(-.48f, -.48f, .48f, .48f)
+            line(-.48f, .48f, .48f, -.48f)
+        }
+        PlatformKind.FRAGILE -> {
+            line(-.8f, -.8f, -.2f, .07f)
+            line(-.2f, .07f, .20f, -.18f)
+            line(.20f, -.18f, .75f, .68f)
+            line(.20f, -.18f, .65f, -.66f)
+        }
+        PlatformKind.MOVING -> {
+            line(-.85f, 0f, .85f, 0f)
+            line(-.85f, 0f, -.52f, -.3f)
+            line(-.85f, 0f, -.52f, .3f)
+            line(.85f, 0f, .52f, -.3f)
+            line(.85f, 0f, .52f, .3f)
+        }
+        PlatformKind.SPRING -> {
+            line(-.7f, -.55f, .08f, -.55f)
+            line(.08f, -.55f, -.48f, 0f)
+            line(-.48f, 0f, .48f, .04f)
+            line(.48f, .04f, -.04f, .55f)
+            line(-.04f, .55f, .7f, .55f)
+        }
+        PlatformKind.TURNING -> {
+            ring(.8f)
+            line(.24f, -.62f, .68f, -.43f)
+            line(.68f, -.43f, .68f, -.86f)
+        }
+        PlatformKind.PHANTOM -> {
+            drawCircle(mark, width * 1.35f, point(-.25f, -.1f))
+            drawCircle(mark, width * 1.35f, point(.1f, -.25f))
+        }
+        PlatformKind.PORTAL -> {
+            ring(.86f)
+            ring(.56f)
+        }
+        PlatformKind.BOUNCE -> {
+            ring(.83f)
+            ring(.35f)
+            line(-.68f, 0f, -.36f, 0f)
+            line(.36f, 0f, .68f, 0f)
+        }
+    }
 }
 
 internal fun DrawScope.drawJumpScene(game: JumpGame) {
@@ -136,13 +220,19 @@ internal fun DrawScope.drawJumpScene(game: JumpGame) {
             shadow - Offset(scale * pad.half, scale * pad.half / 2), Size(scale * pad.half * 2, scale * pad.half))
         val color = palette(pad.kind)
         val angle = pad.angle(game.time)
-        block(view, center, pad.half * .88f, top - .075f, -.46f,
-            Palette(color.front, color.front, color.side), angle, alpha)
-        block(view, center, pad.half, top, top - .09f, color, angle, alpha)
+        val base = Palette(color.front, color.front, color.side)
+        if (pad.round) {
+            roundPlatform(view, center, pad.half * .9f, top - .07f, -.46f, base, alpha)
+            roundPlatform(view, center, pad.half, top, top - .09f, color, alpha)
+        } else {
+            block(view, center, pad.half * .88f, top - .075f, -.46f, base, angle, alpha)
+            block(view, center, pad.half, top, top - .09f, color, angle, alpha)
+        }
+        platformDetails(pad, view, center, top, color, alpha)
         val marker = view.point(center, top)
         val radius = scale * pad.half * .32f
         val marked = pad === game.target
-        drawOval(
+        if (marked || pad.kind == PlatformKind.PLAIN) drawOval(
             if (marked) Color(0xFFF6FFDD).copy(alpha = alpha * .95f) else color.side.copy(alpha = alpha * .38f),
             marker - Offset(radius, radius * .52f),
             Size(radius * 2, radius * 1.04f),
