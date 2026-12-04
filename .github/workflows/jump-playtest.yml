@@ -67,7 +67,7 @@ jobs:
                       content {
                           excludeGroupByRegex('com[.]android([.].*)?')
                           excludeGroupByRegex('androidx([.].*)?')
-                          excludeGroupByRegex('com[.]google[.]android([.].*)?')
+                          excludeGroupByRegex('com[.]google[.]android[.]gms([.].*)?')
                       }
                   }
               }
