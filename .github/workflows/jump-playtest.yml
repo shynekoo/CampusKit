@@ -58,7 +58,14 @@ jobs:
       - name: Build isolated playtest APK
         shell: bash
         run: |
-          bash ./gradlew --no-daemon --dependency-verification strict \
+          cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              settings.pluginManagement.repositories.maven { url = uri(centralMirror) }
+              settings.dependencyResolutionManagement.repositories.maven { url = uri(centralMirror) }
+          }
+          GRADLE
+          bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
             -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.8 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
