@@ -41,6 +41,7 @@ internal fun JumpScreen(back: () -> Unit) {
     var frame by remember(session) { mutableIntStateOf(0) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
+    var touchInterrupted by remember(session) { mutableStateOf(false) }
     val lifecycle = checkNotNull(LocalView.current.findViewTreeLifecycleOwner()).lifecycle
     var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val colors = MaterialTheme.colorScheme
@@ -107,7 +108,8 @@ internal fun JumpScreen(back: () -> Unit) {
                         modifier = Modifier.matchParentSize(),
                         update = { view ->
                             view.acceptsTouch = active && !paused
-                            view.onGestureChanged = {
+                            view.onGestureChanged = { interrupted ->
+                                touchInterrupted = interrupted
                                 phase = session.phase
                                 frame++
                             }
@@ -136,6 +138,7 @@ internal fun JumpScreen(back: () -> Unit) {
             }
             Text(
                 when {
+                    touchInterrupted -> "触摸中断，已按当前蓄力起跳"
                     session.next.size > 1 -> "分叉路上，蓄力时左右移动手指选台"
                     session.target.kind != PlatformKind.PLAIN -> "下一块 · ${session.target.kind.label}"
                     else -> "按住画面蓄力，松手起跳"
@@ -160,7 +163,7 @@ internal fun JumpScreen(back: () -> Unit) {
 /** Owns the pointer from ACTION_DOWN through the matching Android release. */
 private class JumpTouchView(context: Context, private val game: JumpGame) : View(context) {
     var acceptsTouch = false
-    var onGestureChanged: () -> Unit = {}
+    var onGestureChanged: (Boolean) -> Unit = {}
     private var pointerId = -1
     private var pressedAt = 0L
 
@@ -175,7 +178,7 @@ private class JumpTouchView(context: Context, private val game: JumpGame) : View
             pressedAt = event.eventTime
             parent?.requestDisallowInterceptTouchEvent(true)
             game.press(event.x >= width / 2f)
-            onGestureChanged()
+            onGestureChanged(false)
             return true
         }
         if (pointerId == -1) return false
@@ -187,22 +190,21 @@ private class JumpTouchView(context: Context, private val game: JumpGame) : View
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val index = event.actionIndex
                 if (event.getPointerId(index) == pointerId) {
-                    if (acceptsTouch) {
-                        game.aim(event.getX(index) >= width / 2f)
-                        game.release((event.eventTime - pressedAt) / 1000f)
-                    }
-                    endGesture()
+                    game.aim(event.getX(index) >= width / 2f)
+                    finishGesture(event.eventTime, interrupted = false)
                 }
             }
-            MotionEvent.ACTION_CANCEL -> endGesture()
+            MotionEvent.ACTION_CANCEL -> finishGesture(event.eventTime, interrupted = true)
         }
         return true
     }
 
-    private fun endGesture() {
+    private fun finishGesture(endedAt: Long, interrupted: Boolean) {
+        val canRelease = acceptsTouch && game.phase == JumpPhase.CHARGING
+        if (canRelease) game.release((endedAt - pressedAt).coerceAtLeast(0L) / 1000f)
+        else game.cancelCharge()
         pointerId = -1
         parent?.requestDisallowInterceptTouchEvent(false)
-        game.cancelCharge()
-        onGestureChanged()
+        onGestureChanged(interrupted && canRelease)
     }
 }
