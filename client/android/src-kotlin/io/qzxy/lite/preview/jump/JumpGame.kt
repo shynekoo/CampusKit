@@ -78,6 +78,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
 
     private var elapsed = 0f
     private var rest = 0f
+    private var chargeSeconds = 0f
     private var turns = 0
     private var origin = position
     private var destination = position
@@ -88,6 +89,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
 
     fun press(right: Boolean) {
         if (phase != JumpPhase.READY) return
+        chargeSeconds = 0f
         phase = JumpPhase.CHARGING
         aim(right)
     }
@@ -103,12 +105,19 @@ internal class JumpGame(private val random: Random = Random.Default) {
         phase = JumpPhase.READY
     }
 
-    fun release() {
+    fun release(heldSeconds: Float) {
         if (phase != JumpPhase.CHARGING) return
-        val direction = target.center - current.center
-        jumpDirection = direction * (1f / direction.length())
-        val boost = if (current.kind == PlatformKind.SPRING) 1.27f else 1f
-        launch(position + jumpDirection * (.09f + charge * 3.9f) * boost)
+        val toTarget = target.position(time) - position
+        val distance = toTarget.length()
+        jumpDirection = toTarget * (1f / distance)
+        val power = chargeLevel(heldSeconds)
+        val reach = distance + target.half * .48f
+        launch(position + jumpDirection * (.09f + (reach - .09f) * power))
+    }
+
+    private fun chargeLevel(seconds: Float): Float {
+        val fullChargeSeconds = if (current.kind == PlatformKind.SPRING) .64f else .86f
+        return (seconds / fullChargeSeconds).coerceIn(0f, 1f)
     }
 
     fun advance(dt: Float) {
@@ -118,7 +127,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
             JumpPhase.READY, JumpPhase.CHARGING -> {
                 position = current.position(time) + rotate(riderOffset, current.angle(time))
                 rest += dt
-                if (phase == JumpPhase.CHARGING) charge = (charge + dt).coerceAtMost(1f)
+                if (phase == JumpPhase.CHARGING) {
+                    chargeSeconds += dt
+                    charge = chargeLevel(chargeSeconds)
+                }
                 if (current.kind == PlatformKind.FRAGILE && rest > 2.3f) fall()
                 if (current.kind == PlatformKind.BOUNCE && rest > .28f) {
                     launch(target.position(time))

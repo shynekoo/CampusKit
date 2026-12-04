@@ -59,7 +59,20 @@ jobs:
         shell: bash
         run: |
           bash ./gradlew --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.6 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.8 :app:assembleCampusBeta
+      - name: Verify short tap and sustained charge behavior
+        shell: bash
+        run: |
+          gradle_cache="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          compiler=$(find "$gradle_cache/wrapper/dists" -name 'kotlin-compiler-embeddable-*.jar' -print -quit)
+          test -n "$compiler"
+          lib=$(dirname "$compiler")
+          stdlib=$(find "$lib" -maxdepth 1 -name 'kotlin-stdlib-*.jar' -print -quit)
+          java -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+            -no-stdlib -no-reflect -classpath "$stdlib" -d "$RUNNER_TEMP/jump-test.jar" \
+            client/android/src-kotlin/io/qzxy/lite/preview/jump/JumpGame.kt \
+            client/android/src-test-kotlin/io/qzxy/lite/preview/jump/JumpChargeTest.kt
+          java -cp "$RUNNER_TEMP/jump-test.jar:$stdlib" io.qzxy.lite.preview.jump.JumpChargeTestKt
       - name: Apply disposable test signature and verify
         shell: bash
         run: |
@@ -73,19 +86,19 @@ jobs:
             -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=CampusKit Jump Playtest"
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-2.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-3.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-2.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-3.apk > SHA256SUMS.txt)
       - name: Publish standalone playtest prerelease
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create jump-playtest-2 playtest-dist/CampusKit-jump-playtest-2.apk playtest-dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 2" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          gh release create jump-playtest-3 playtest-dist/CampusKit-jump-playtest-3.apk playtest-dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 3" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。修正长按蓄力后的起跳距离。最高分仅保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

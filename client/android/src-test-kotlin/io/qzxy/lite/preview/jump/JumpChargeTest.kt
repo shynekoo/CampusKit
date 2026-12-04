@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.qzxy.lite.preview.jump
+
+import kotlin.random.Random
+
+fun main() {
+    val tap = JumpGame(Random(1))
+    tap.press(true)
+    tap.release(.04f)
+    check(tap.phase == JumpPhase.AIRBORNE)
+    repeat(100) { tap.advance(.01f) }
+    check(tap.phase == JumpPhase.READY && tap.score == 0)
+
+    val held = JumpGame(Random(1))
+    held.press(true)
+    repeat(300) { held.advance(.01f) }
+    check(held.phase == JumpPhase.CHARGING && held.charge == 1f)
+    held.release(3f)
+    check(held.phase == JumpPhase.AIRBORNE)
+    repeat(100) { held.advance(.01f) }
+    check(held.phase == JumpPhase.READY && held.score > 0)
+
+    val centered = JumpGame(Random(1))
+    centered.press(true)
+    centered.release(.76f)
+    repeat(100) { centered.advance(.01f) }
+    check(centered.streak == 1)
+    println("Short tap, sustained hold, and centered landing verified.")
+}
