@@ -1,29 +1,53 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
+import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.random.Random
 
+private fun opening(kind: PlatformKind) =
+    (0..511).asSequence().map { JumpGame(Random(it)) }.first { it.target.kind == kind }
+
+private fun JumpGame.stepFor(seconds: Int) {
+    repeat(seconds * 100) { advance(.01f) }
+}
+
+private fun JumpGame.releaseAt(distance: Float) {
+    val duration = if (current.kind == PlatformKind.SPRING) .64f else .86f
+    release(duration * sqrt((distance - MIN_JUMP_DISTANCE) / (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE)))
+}
+
 fun main() {
-    val tap = JumpGame(Random(1))
+    val tap = opening(PlatformKind.PLAIN)
     tap.press(true)
     tap.release(.04f)
     check(tap.phase == JumpPhase.AIRBORNE)
-    repeat(100) { tap.advance(.01f) }
+    tap.stepFor(1)
     check(tap.phase == JumpPhase.READY && tap.score == 0 && tap.reward == null)
 
-    val held = JumpGame(Random(1))
-    held.press(true)
-    repeat(300) { held.advance(.01f) }
-    check(held.phase == JumpPhase.CHARGING && held.charge == 1f)
-    held.release(3f)
-    check(held.phase == JumpPhase.AIRBORNE)
-    repeat(100) { held.advance(.01f) }
-    check(held.phase == JumpPhase.READY && held.score > 0)
+    val openings = (0..127).map { JumpGame(Random(it)).target }
+    check(openings.any { it.center.x > 0f } && openings.any { it.center.z > 0f })
+    check(openings.map { it.center.length() }.distinct().size > 64)
+    check(openings.map { it.half }.distinct().size > 64)
+    check(openings.map { it.kind }.toSet() == PlatformKind.entries.toSet())
+    check(JumpGame(Random(2)).target == JumpGame(Random(2)).target)
 
-    val centered = JumpGame(Random(1))
+    for (seed in 0..63) {
+        val held = JumpGame(Random(seed))
+        held.press(true)
+        held.stepFor(3)
+        check(held.phase == JumpPhase.CHARGING && held.charge == 1f)
+        held.release(3f)
+        check(held.phase == JumpPhase.AIRBORNE)
+        check(abs(held.aimPoint.length() - MAX_JUMP_DISTANCE) < .001f)
+        held.stepFor(2)
+        check(held.phase == JumpPhase.FINISHED && held.score == 0 && held.reward == null)
+    }
+
+    val centered = opening(PlatformKind.PLAIN)
     centered.press(true)
-    centered.release(.76f)
-    repeat(100) { centered.advance(.01f) }
+    centered.releaseAt(centered.target.center.length())
+    centered.stepFor(1)
     check(centered.streak == 1)
     val takeoff = checkNotNull(centered.takeoff)
     val touchdown = checkNotNull(centered.touchdown)
@@ -33,48 +57,51 @@ fun main() {
     check(centered.reward == JumpReward(2, touchdown))
     check(centered.reward?.amount == centered.score)
 
-    val openings = (0..23).map { JumpGame(Random(it)).target }
-    check(openings.any { it.center.x > 0f } && openings.any { it.center.z > 0f })
-    check(openings.map { it.center.length() }.distinct().size > 12)
-    check(openings.map { it.half }.distinct().size > 12)
-    check(JumpGame(Random(2)).target == JumpGame(Random(2)).target)
-
-    val forkRun = (0..23).asSequence().map { JumpGame(Random(it)) }.first { run ->
+    val branch = (0..511).asSequence().map { JumpGame(Random(it)) }.first { run ->
         repeat(2) {
-            val distance = (run.target.center - run.position).length()
-            run.press(true)
-            run.release(.86f * (distance - .09f) / (distance + run.target.half * .48f - .09f))
-            repeat(70) { run.advance(.01f) }
+            if (run.target.kind == PlatformKind.PLAIN) {
+                run.press(true)
+                run.releaseAt((run.target.center - run.position).length())
+                run.stepFor(1)
+            }
         }
-        run.next.size == 2
+        run.next.size == 2 && run.next.single { it.bonus > 0 }.kind == PlatformKind.PLAIN
     }
-    val branch = forkRun
     val bonus = branch.next.single { it.bonus > 0 }
-    val distance = (bonus.center - branch.position).length()
     val scoreBefore = branch.score
-    val heldSeconds = if (branch.current.kind == PlatformKind.SPRING) .64f else .86f
     branch.press(bonus === branch.next.first())
-    branch.release(heldSeconds * (distance - .09f) / (distance + bonus.half * .48f - .09f))
-    repeat(70) { branch.advance(.01f) }
+    branch.releaseAt((bonus.center - branch.position).length())
+    branch.stepFor(1)
     check(branch.reward?.amount == branch.score - scoreBefore)
     check(branch.reward?.amount == 2 * branch.streak + bonus.bonus)
     check(branch.current === bonus)
 
-    val edge = JumpGame(Random(1))
+    val edge = opening(PlatformKind.PLAIN)
     edge.press(true)
-    val range = edge.target.center.length()
-    val edgeDistance = range - edge.target.half - .06f
-    edge.release(.86f * (edgeDistance - .09f) / (range + edge.target.half * .48f - .09f))
+    edge.releaseAt(edge.target.center.length() - edge.target.half - .06f)
     repeat(50) { edge.advance(.01f) }
     check(edge.phase == JumpPhase.FALLING)
     check(edge.edgeContact?.platform === edge.target)
     check(edge.touchdown == null && edge.reward == null)
 
-    val phantom = JumpPlatform(GroundPoint(0f, 0f), .47f, PlatformKind.PHANTOM)
-    check(phantom.phaseStrength(0f) > 0f && phantom.solid(0f))
-    check(phantom.phaseStrength(1.65f) in 0f..0.37f && phantom.solid(1.65f))
-    check(phantom.phaseStrength(2f) < 0f && !phantom.solid(2f))
-    check(phantom.solid(2.8f))
+    val phantom = JumpPlatform(GroundPoint(0f, 0f), .47f, PlatformKind.PHANTOM, visibleSince = 10f)
+    check(phantom.phaseStrength(14f) == 1f)
+    check(phantom.phaseStrength(14.7f) in 0.01f..0.99f && phantom.solid(14.7f))
+    check(phantom.phaseStrength(15.25f) == 0f && !phantom.solid(15.25f))
+    check(phantom.solid(16.6f))
 
-    println("Jump input, randomized openings, edge falls, and per-jump rewards verified.")
+    val ghostLanding = opening(PlatformKind.PHANTOM)
+    ghostLanding.stepFor(4)
+    repeat(50) { ghostLanding.advance(.01f) }
+    ghostLanding.press(true)
+    ghostLanding.releaseAt(ghostLanding.target.center.length())
+    ghostLanding.stepFor(1)
+    check(ghostLanding.current.kind == PlatformKind.PHANTOM && ghostLanding.phase == JumpPhase.READY)
+    check(ghostLanding.current.phaseStrength(ghostLanding.time) == 1f)
+    ghostLanding.stepFor(4)
+    check(ghostLanding.phase == JumpPhase.READY && ghostLanding.current.phaseStrength(ghostLanding.time) < 1f)
+    ghostLanding.stepFor(1)
+    check(ghostLanding.phase == JumpPhase.FALLING || ghostLanding.phase == JumpPhase.FINISHED)
+
+    println("Verified independent jump range, randomized openings, rewards, and ghost platform timing.")
 }

@@ -8,6 +8,12 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
+internal const val MIN_JUMP_DISTANCE = .09f
+internal const val MAX_JUMP_DISTANCE = 3.8f
+private const val PHANTOM_CYCLE_SECONDS = 6.5f
+private const val PHANTOM_SOLID_SECONDS = 5.2f
+private const val PHANTOM_WARNING_SECONDS = 1.1f
+
 internal data class GroundPoint(val x: Float, val z: Float) {
     operator fun plus(other: GroundPoint) = GroundPoint(x + other.x, z + other.z)
     operator fun minus(other: GroundPoint) = GroundPoint(x - other.x, z - other.z)
@@ -25,13 +31,18 @@ internal data class JumpPlatform(
     val half: Float,
     val kind: PlatformKind = PlatformKind.PLAIN,
     val bonus: Int = 0,
+    val visibleSince: Float = 0f,
 ) {
     fun position(time: Float): GroundPoint =
         if (kind == PlatformKind.MOVING) center + GroundPoint(sin(time * 2.2f) * .22f, 0f) else center
 
     fun angle(time: Float) = if (kind == PlatformKind.TURNING) time * .8f else 0f
 
-    fun phaseStrength(time: Float) = if (kind == PlatformKind.PHANTOM) sin(time * 2.2f) + .65f else 1f
+    fun phaseStrength(time: Float): Float {
+        if (kind != PlatformKind.PHANTOM) return 1f
+        val age = (time - visibleSince).coerceAtLeast(0f) % PHANTOM_CYCLE_SECONDS
+        return ((PHANTOM_SOLID_SECONDS - age) / PHANTOM_WARNING_SECONDS).coerceIn(0f, 1f)
+    }
 
     fun solid(time: Float) = phaseStrength(time) > 0f
 
@@ -69,7 +80,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
         private set
     var current = JumpPlatform(position, .61f)
         private set
-    var next = listOf(makePlatform(random.nextBoolean(), 1.66f + random.nextFloat() * .49f, PlatformKind.PLAIN))
+    var next = listOf(makePlatform(random.nextBoolean(), 1.66f + random.nextFloat() * .49f, 0f))
         private set
     var previous: JumpPlatform? = null
         private set
@@ -107,8 +118,6 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private var chargeSeconds = 0f
     private var turns = 0
     private var forkTurn = random.nextInt(2, 5)
-    private var specialTurn = random.nextInt(3, 6)
-    private val specialPlatforms = ArrayDeque<PlatformKind>()
     private var origin = position
     private var destination = position
     private var riderOffset = GroundPoint(0f, 0f)
@@ -138,11 +147,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
     fun release(heldSeconds: Float) {
         if (phase != JumpPhase.CHARGING) return
         val toTarget = target.position(time) - position
-        val distance = toTarget.length()
-        jumpDirection = toTarget * (1f / distance)
+        val direction = toTarget * (1f / toTarget.length())
         val power = chargeLevel(heldSeconds)
-        val reach = distance + target.half * .48f
-        launch(position + jumpDirection * (.09f + (reach - .09f) * power))
+        val distance = MIN_JUMP_DISTANCE + (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE) * power * power
+        launch(position + direction * distance)
     }
 
     private fun chargeLevel(seconds: Float): Float {
@@ -215,6 +223,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
 
     private fun land() {
         val landing = next.firstOrNull { it.solid(time) && it.clearance(position, time) >= 0f }
+            ?.let { if (it.kind == PlatformKind.PHANTOM) it.copy(visibleSince = time) else it }
         if (landing == null) {
             if (current.solid(time) && current.clearance(position, time) >= 0f) {
                 touchdown = JumpContact(position, time, current)
@@ -271,10 +280,11 @@ internal class JumpGame(private val random: Random = Random.Default) {
         phase = JumpPhase.FALLING
     }
 
-    private fun makePlatform(right: Boolean, gap: Float, kind: PlatformKind, bonus: Int = 0): JumpPlatform {
+    private fun makePlatform(right: Boolean, gap: Float, time: Float, bonus: Int = 0): JumpPlatform {
         val axis = if (right) GroundPoint(gap, 0f) else GroundPoint(0f, gap)
         val half = if (bonus == 0) .46f + random.nextFloat() * .095f else .37f
-        return JumpPlatform(current.center + axis, half, kind, bonus)
+        val kind = if (random.nextInt(3) == 0) PlatformKind.PLAIN else PlatformKind.entries.random(random)
+        return JumpPlatform(current.center + axis, half, kind, bonus, visibleSince = time)
     }
 
     private fun generatePlatforms(): List<JumpPlatform> {
@@ -283,15 +293,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
             forkTurn += random.nextInt(3, 7)
             val bonusRight = random.nextBoolean()
             return listOf(
-                makePlatform(true, gap + if (bonusRight) .28f else 0f, PlatformKind.PLAIN, if (bonusRight) 3 else 0),
-                makePlatform(false, gap + if (bonusRight) 0f else .28f, PlatformKind.PLAIN, if (bonusRight) 0 else 3),
+                makePlatform(true, gap + if (bonusRight) .28f else 0f, time, if (bonusRight) 3 else 0),
+                makePlatform(false, gap + if (bonusRight) 0f else .28f, time, if (bonusRight) 0 else 3),
             )
         }
-        val kind = if (turns >= specialTurn) {
-            specialTurn = turns + random.nextInt(1, 4)
-            if (specialPlatforms.isEmpty()) specialPlatforms.addAll(PlatformKind.entries.drop(1).shuffled(random))
-            specialPlatforms.removeFirst()
-        } else PlatformKind.PLAIN
-        return listOf(makePlatform(random.nextBoolean(), gap, kind))
+        return listOf(makePlatform(random.nextBoolean(), gap, time))
     }
 }

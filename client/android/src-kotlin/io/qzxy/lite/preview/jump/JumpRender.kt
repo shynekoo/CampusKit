@@ -97,11 +97,20 @@ private fun DrawScope.roundPlatform(
     val base = arc.map { view.point(it, bottom) }
     for (index in 0 until rim.lastIndex) {
         if (rim[index].x >= rim[index + 1].x) continue
+        val light = (.5f + .5f * cos((index + .5f) * PI.toFloat() / 12f + .32f))
+        val tint = lerp(colors.side, colors.front, light)
+        val edgeY = (rim[index].y + rim[index + 1].y) * .5f
         drawPath(polygon(listOf(rim[index], rim[index + 1], base[index + 1], base[index])),
-            if (rim[index].y > rim[index + 1].y) colors.front else colors.side, alpha = alpha)
+            Brush.verticalGradient(listOf(tint, lerp(tint, Color(0xFF182840), .28f)),
+                edgeY, edgeY + (top - bottom).coerceAtLeast(.01f) * view.scale), alpha = alpha)
     }
-    drawPath(polygon(rim), colors.top, alpha = alpha)
-    drawPath(polygon(rim), Color.White, alpha = alpha * .30f, style = Stroke(view.scale * .014f))
+    val cap = polygon(rim)
+    val highlight = view.point(center, top) - Offset(radius * view.scale * .5f, radius * view.scale * .2f)
+    drawPath(cap, Brush.radialGradient(
+        listOf(lerp(colors.top, Color.White, .14f), colors.top, lerp(colors.top, colors.front, .29f)),
+        highlight, radius * view.scale * 1.6f,
+    ), alpha = alpha)
+    drawPath(cap, Color.White, alpha = alpha * .30f, style = Stroke(view.scale * .014f))
 }
 
 internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer) {
@@ -344,7 +353,10 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
             drawLine(boot.side, ankle, knee, scale * .056f)
             drawLine(boot.front, knee, hip, scale * .062f)
             drawCircle(boot.top, scale * .029f, knee)
-            block(view, foot, .07f, footHeight + .08f + lift, footHeight + lift, boot, bevel = .022f)
+            val sole = Palette(boot.front, boot.side, Color(0xFF16394E))
+            val contact = footHeight + lift
+            block(view, foot, .083f, contact + .025f, contact, sole, bevel = .027f)
+            block(view, foot, .073f, contact + .086f, contact + .025f, boot, bevel = .025f)
         }
         drawRobotArm(hip, -facing, scale, charge, flight, boot)
         val body = Size(scale * .315f, scale * .207f)
@@ -371,6 +383,8 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
         drawOval(Brush.verticalGradient(listOf(Color(0xFF407283), Color(0xFF162D43)),
             startY = panel.y, endY = panel.y + visor.height), panel, visor)
         drawOval(Color(0xFF73CDC9), panel, visor, style = Stroke(scale * .011f))
+        drawLine(Color(0xFFB2FFEE).copy(alpha = .52f), panel + Offset(visor.width * .22f, visor.height * .25f),
+            panel + Offset(visor.width * .52f, visor.height * .14f), scale * .009f, cap = StrokeCap.Round)
         for (eye in 1..2) {
             val eyeCenter = panel + Offset(visor.width * eye / 3f, visor.height * .47f)
             drawRoundRect(Color(0xFFBAFCEA), eyeCenter - Offset(scale * .012f, scale * .023f),
@@ -389,7 +403,7 @@ private fun DrawScope.drawRobotArm(hip: Offset, side: Float, scale: Float, charg
 }
 
 private fun platformOpacity(pad: JumpPlatform, time: Float): Float =
-    (.16f + pad.phaseStrength(time).coerceIn(0f, .37f) / .37f * .84f)
+    .16f + pad.phaseStrength(time) * .84f
 
 private fun DrawScope.drawSpecialPlatform(
     game: JumpGame, pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float,
@@ -447,6 +461,17 @@ private fun DrawScope.drawSpecialPlatform(
             val corners = listOf(GroundPoint(-half, -half), GroundPoint(half, -half),
                 GroundPoint(half, half), GroundPoint(-half, half))
             val outline = polygon(corners.map { view.point(center + it, top) })
+            val strength = pad.phaseStrength(game.time)
+            if (strength < .98f) {
+                val rimAlpha = (1f - strength) * (.48f + .18f * sin(game.time * 11f))
+                drawPath(outline, Color(0xFFCBC8FF), alpha = rimAlpha, style = Stroke(view.scale * .047f))
+                val underside = polygon(corners.map { view.point(center + it, top - .12f) })
+                drawPath(underside, color.top, alpha = rimAlpha * .52f, style = Stroke(view.scale * .014f))
+                for (corner in corners) {
+                    drawLine(color.top, view.point(center + corner, top), view.point(center + corner, top - .12f),
+                        view.scale * .012f, alpha = rimAlpha * .52f)
+                }
+            }
             drawPath(outline, color.top, alpha = if (pad.solid(game.time)) .84f else .42f,
                 style = Stroke(view.scale * .021f))
         }
