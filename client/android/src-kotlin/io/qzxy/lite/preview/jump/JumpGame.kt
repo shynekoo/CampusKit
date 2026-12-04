@@ -1,123 +1,221 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 
-internal enum class JumpPhase { READY, CHARGING, AIRBORNE, TRACKING, FALLING, FINISHED }
-
-internal data class JumpPlatform(val center: Float, val halfWidth: Float) {
-    fun supports(x: Float): Boolean = abs(x - center) <= halfWidth
-    fun isCenter(x: Float): Boolean = abs(x - center) <= halfWidth * 0.25f
+internal data class GroundPoint(val x: Float, val z: Float) {
+    operator fun plus(other: GroundPoint) = GroundPoint(x + other.x, z + other.z)
+    operator fun minus(other: GroundPoint) = GroundPoint(x - other.x, z - other.z)
+    operator fun times(scale: Float) = GroundPoint(x * scale, z * scale)
+    fun length() = hypot(x, z)
 }
 
-internal data class JumpFrame(
-    val current: JumpPlatform,
-    val next: JumpPlatform,
-    val previous: JumpPlatform?,
-    val x: Float,
-    val height: Float,
-    val camera: Float,
-    val power: Float,
+internal enum class PlatformKind(val label: String) {
+    PLAIN(""), SPRING("弹簧"), ICE("冰面"), FRAGILE("易碎"), MOVING("移动"),
+    PORTAL("传送"), TURNING("旋转"), PHANTOM("幽灵"), BOUNCE("蹦床"),
+}
+
+internal data class JumpPlatform(
+    val center: GroundPoint,
+    val half: Float,
+    val kind: PlatformKind = PlatformKind.PLAIN,
+    val bonus: Int = 0,
+) {
+    fun position(time: Float): GroundPoint =
+        if (kind == PlatformKind.MOVING) center + GroundPoint(sin(time * 2.2f) * .22f, 0f) else center
+
+    fun angle(time: Float) = if (kind == PlatformKind.TURNING) time * .8f else 0f
+
+    fun solid(time: Float) = kind != PlatformKind.PHANTOM || sin(time * 2.2f) > -.65f
+
+    fun clearance(point: GroundPoint, time: Float): Float {
+        val local = rotate(point - position(time), -angle(time))
+        return half - maxOf(abs(local.x), abs(local.z))
+    }
+}
+
+private fun rotate(point: GroundPoint, radians: Float) = GroundPoint(
+    point.x * cos(radians) - point.z * sin(radians),
+    point.x * sin(radians) + point.z * cos(radians),
 )
 
-/** Distances are in world units, independent of the Canvas size or frame rate. */
+internal enum class JumpPhase { READY, CHARGING, AIRBORNE, SLIDING, FALLING, FINISHED }
+
 internal class JumpGame(private val random: Random = Random.Default) {
     var phase = JumpPhase.READY
         private set
-    var current = JumpPlatform(0f, 0.7f)
-        private set
-    var next = JumpPlatform(2.1f, 0.6f)
-        private set
-    var previous: JumpPlatform? = null
-        private set
-    var x = 0f
+    var position = GroundPoint(0f, 0f)
         private set
     var height = 0f
         private set
-    var camera = 0f
+    var tilt = 0f
         private set
     var score = 0
         private set
     var streak = 0
         private set
+    var current = JumpPlatform(position, .61f)
+        private set
+    var next = listOf(JumpPlatform(GroundPoint(1.95f, 0f), .50f))
+        private set
+    var previous: JumpPlatform? = null
+        private set
+    var target = next.first()
+        private set
+    var time = 0f
+        private set
+    var landedAt = -1f
+        private set
+    var camera = position
+        private set
+    var charge = 0f
+        private set
+
     private var elapsed = 0f
-    private var takeoff = 0f
-    private var distance = 0f
-    private var cameraStart = 0f
+    private var rest = 0f
+    private var turns = 0
+    private var origin = position
+    private var destination = position
+    private var riderOffset = GroundPoint(0f, 0f)
+    private var jumpDirection = GroundPoint(1f, 0f)
+    private var duration = .5f
+    private var arc = 1f
 
-    val power: Float
-        get() = if (phase == JumpPhase.CHARGING) (elapsed / FULL_CHARGE).coerceIn(0f, 1f) else 0f
+    fun press(right: Boolean) {
+        if (phase != JumpPhase.READY) return
+        phase = JumpPhase.CHARGING
+        aim(right)
+    }
 
-    fun frame(): JumpFrame = JumpFrame(current, next, previous, x, height, camera, power)
-
-    fun press() {
-        if (phase == JumpPhase.READY) enter(JumpPhase.CHARGING)
+    fun aim(right: Boolean) {
+        if (phase != JumpPhase.CHARGING || next.size == 1) return
+        target = if (right) next.first() else next.last()
     }
 
     fun cancelCharge() {
-        if (phase == JumpPhase.CHARGING) enter(JumpPhase.READY)
+        if (phase != JumpPhase.CHARGING) return
+        charge = 0f
+        phase = JumpPhase.READY
     }
 
     fun release() {
         if (phase != JumpPhase.CHARGING) return
-        takeoff = x
-        distance = 0.17f + power * MAX_CHARGE_DISTANCE
-        enter(JumpPhase.AIRBORNE)
+        val direction = target.center - current.center
+        jumpDirection = direction * (1f / direction.length())
+        val boost = if (current.kind == PlatformKind.SPRING) 1.27f else 1f
+        launch(position + jumpDirection * (.09f + charge * 3.9f) * boost)
     }
 
-    fun advance(seconds: Float) {
-        elapsed += seconds
+    fun advance(dt: Float) {
+        time += dt
+        elapsed += dt
         when (phase) {
-            JumpPhase.CHARGING -> elapsed = elapsed.coerceAtMost(FULL_CHARGE)
-            JumpPhase.AIRBORNE -> advanceJump()
-            JumpPhase.TRACKING -> {
-                val progress = (elapsed / 0.28f).coerceAtMost(1f)
-                val remaining = 1f - progress
-                camera = current.center + (cameraStart - current.center) * remaining * remaining
-                if (progress == 1f) enter(JumpPhase.READY)
+            JumpPhase.READY, JumpPhase.CHARGING -> {
+                position = current.position(time) + rotate(riderOffset, current.angle(time))
+                rest += dt
+                if (phase == JumpPhase.CHARGING) charge = (charge + dt).coerceAtMost(1f)
+                if (current.kind == PlatformKind.FRAGILE && rest > 2.3f) fall()
+                if (current.kind == PlatformKind.BOUNCE && rest > .28f) {
+                    launch(target.position(time))
+                }
+            }
+            JumpPhase.AIRBORNE -> {
+                val t = (elapsed / duration).coerceAtMost(1f)
+                position = origin + (destination - origin) * t
+                height = arc * 4f * t * (1f - t)
+                if (t >= 1f) land()
+            }
+            JumpPhase.SLIDING -> {
+                position = origin + (destination - origin) * (elapsed / .34f).coerceAtMost(1f)
+                if (current.clearance(position, time) < 0f) fall()
+                else if (elapsed >= .34f) settle()
             }
             JumpPhase.FALLING -> {
-                height = -9f * elapsed * elapsed
-                if (elapsed >= 0.45f) enter(JumpPhase.FINISHED)
+                position = origin + jumpDirection * elapsed * .63f
+                height = -5.5f * elapsed * elapsed
+                tilt = (elapsed * 130f).coerceAtMost(80f)
+                if (elapsed >= .65f) phase = JumpPhase.FINISHED
             }
-            JumpPhase.READY, JumpPhase.FINISHED -> Unit
+            JumpPhase.FINISHED -> Unit
         }
+        camera += (current.center - camera) * (dt * 6f).coerceAtMost(1f)
     }
 
-    private fun advanceJump() {
-        val progress = (elapsed / (0.34f + 0.055f * distance)).coerceAtMost(1f)
-        x = takeoff + distance * progress
-        height = (0.70f + 0.12f * distance) * 4f * progress * (1f - progress)
-        if (progress < 1f) return
-
-        when {
-            next.supports(x) -> landOnNext()
-            current.supports(x) -> enter(JumpPhase.READY)
-            else -> enter(JumpPhase.FALLING)
-        }
-    }
-
-    private fun landOnNext() {
-        streak = if (next.isCenter(x)) streak + 1 else 0
-        score += if (streak == 0) 1 else 2 + (streak - 1).coerceAtMost(3)
-        cameraStart = camera
-        previous = current
-        current = next
-        val difficulty = (score / 50f).coerceAtMost(1f)
-        val spacing = 1.75f + random.nextFloat() * 1.05f + difficulty * 0.55f
-        val halfWidth = 0.57f + random.nextFloat() * 0.16f - difficulty * 0.22f
-        next = JumpPlatform(current.center + spacing, halfWidth)
-        enter(JumpPhase.TRACKING)
-    }
-
-    private fun enter(newPhase: JumpPhase) {
-        phase = newPhase
+    private fun launch(point: GroundPoint) {
+        origin = position
+        destination = point
+        val distance = (point - origin).length()
+        arc = .62f + distance * .23f
+        duration = .33f + distance * .085f
+        charge = 0f
         elapsed = 0f
+        phase = JumpPhase.AIRBORNE
     }
 
-    private companion object {
-        const val FULL_CHARGE = 1.05f
-        const val MAX_CHARGE_DISTANCE = 4.2f
+    private fun land() {
+        val landing = next.firstOrNull { it.solid(time) && it.clearance(position, time) >= 0f }
+        if (landing == null) {
+            if (current.solid(time) && current.clearance(position, time) >= 0f) settle() else fall()
+            return
+        }
+        val centerHit = (position - landing.position(time)).length() <= landing.half * .36f
+        streak = if (centerHit) streak + 1 else 0
+        score += (if (centerHit) 2 * streak else 1) + landing.bonus
+        previous = current
+        current = landing
+        turns++
+        if (landing.kind == PlatformKind.PORTAL) {
+            val exit = landing.center + jumpDirection * 1.8f
+            previous = landing
+            current = JumpPlatform(exit, .52f)
+            position = exit
+            score += 3
+        }
+        next = generatePlatforms()
+        target = next.first()
+        landedAt = time
+        if (landing.kind == PlatformKind.ICE) {
+            origin = position
+            destination = position + jumpDirection * (if (centerHit) .12f else .35f)
+            elapsed = 0f
+            phase = JumpPhase.SLIDING
+        } else settle()
+    }
+
+    private fun settle() {
+        riderOffset = rotate(position - current.position(time), -current.angle(time))
+        rest = 0f
+        phase = JumpPhase.READY
+    }
+
+    private fun fall() {
+        origin = position
+        elapsed = 0f
+        charge = 0f
+        phase = JumpPhase.FALLING
+    }
+
+    private fun generatePlatforms(): List<JumpPlatform> {
+        val special = if (turns >= 4 && turns % 3 != 2) {
+            val kinds = PlatformKind.entries.drop(1)
+            kinds[(turns + random.nextInt(kinds.size)) % kinds.size]
+        } else PlatformKind.PLAIN
+        fun platform(right: Boolean, distance: Float, kind: PlatformKind, bonus: Int = 0): JumpPlatform {
+            val axis = if (right) GroundPoint(distance, 0f) else GroundPoint(0f, distance)
+            return JumpPlatform(current.center + axis, if (bonus == 0) .47f else .37f, kind, bonus)
+        }
+        val gap = 1.65f + random.nextFloat() * .59f
+        if (turns % 5 == 3) {
+            return listOf(
+                platform(true, gap, PlatformKind.PLAIN),
+                platform(false, gap + .28f, PlatformKind.PLAIN, 3),
+            )
+        }
+        return listOf(platform(turns % 2 == 0, gap, special))
     }
 }

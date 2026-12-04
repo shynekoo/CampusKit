@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import io.qzxy.lite.preview.jump.openJumpGame
 
 @Composable
 internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance: Dp) {
@@ -89,6 +90,10 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
                 }
             }
             TodayEntries("教务", academic)
+            TodayEntries(
+                "小游戏",
+                listOf(TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) }),
+            )
             Spacer(Modifier.height(4.dp + bottomClearance))
         }
     }
