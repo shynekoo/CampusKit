@@ -112,7 +112,8 @@ internal fun JumpScreen(back: () -> Unit) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                     if (change.isConsumed) break
                                     if (!change.pressed) {
-                                        session.release()
+                                        session.aim(change.position.x >= size.width / 2f)
+                                        session.release((change.uptimeMillis - down.uptimeMillis) / 1000f)
                                         change.consume()
                                         break
                                     }
@@ -128,6 +129,12 @@ internal fun JumpScreen(back: () -> Unit) {
                     },
                 ) {
                     frame.let { drawJumpScene(session) }
+                }
+                if (phase == JumpPhase.CHARGING) {
+                    LinearProgressIndicator(
+                        progress = { frame.let { session.charge } },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 160.dp),
+                    )
                 }
                 if (phase == JumpPhase.FINISHED) {
                     Surface(
