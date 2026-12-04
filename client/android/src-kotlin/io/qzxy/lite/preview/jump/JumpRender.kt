@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -94,16 +95,30 @@ internal fun DrawScope.drawJumpScene(game: JumpGame) {
                 shadow - Offset(shadowWidth / 2f, scale * .06f), Size(shadowWidth, scale * .12f))
         }
         rotate(game.tilt, pivot = avatarFeet) {
-            val squash = if (standing) 1f - .26f * game.charge else 1f
-            val bounce = if (standing) (.10f - (game.time - game.landedAt)).coerceAtLeast(0f) else 0f
-            block(view, game.position, .135f, (.20f - bounce) * squash + currentTop + game.height,
-                currentTop + game.height, Palette(Color(0xFFE5F0F2), Color(0xFF708C9F), Color(0xFF557184)))
-            block(view, game.position, .157f, (.47f - bounce) * squash + currentTop + game.height,
-                .18f * squash + currentTop + game.height, Palette(light, Color(0xFFC7844D), Color(0xFFAD623F)))
-            val visor = view.point(game.position + GroundPoint(-.157f, -.025f),
-                (.32f - bounce) * squash + currentTop + game.height)
-            drawCircle(Color(0xFF30485A), scale * .035f, visor)
-            drawCircle(Color(0xFFF7FAED), scale * .013f, visor - Offset(scale * .008f, scale * .01f))
+            val impact = (game.time - game.landedAt).coerceAtLeast(0f)
+            val rebound = if (standing && impact < .22f) sin(impact * 28f) * (1f - impact / .22f) else 0f
+            val squash = 1f - (if (standing) .24f * game.charge else 0f) + .18f * rebound
+            val y = currentTop + game.height
+            val axle = Palette(Color(0xFF96BFCC), Color(0xFF486E7B), Color(0xFF294D5C))
+            block(view, game.position + GroundPoint(.095f, -.095f), .085f, y + .115f, y, axle)
+            block(view, game.position + GroundPoint(-.095f, .095f), .085f, y + .115f, y, axle)
+            block(view, game.position, .16f, y + .29f * squash, y + .10f,
+                Palette(Color(0xFFF5E6AF), Color(0xFFBF834F), Color(0xFF965737)))
+            val head = view.point(game.position, y + .42f * squash)
+            val helmet = Size(scale * .37f, scale * .29f * squash)
+            drawOval(
+                Brush.linearGradient(listOf(Color(0xFFFFF4C8), light, Color(0xFFE49A55)),
+                    start = head - Offset(helmet.width * .42f, helmet.height * .5f),
+                    end = head + Offset(helmet.width * .4f, helmet.height * .5f)),
+                head - Offset(helmet.width / 2f, helmet.height / 2f), helmet,
+            )
+            val window = Size(scale * .18f, scale * .082f * squash)
+            val panel = head + Offset(-window.width * .61f, -window.height * .10f)
+            drawRoundRect(Color(0xFF284954), panel, window, CornerRadius(window.height * .46f))
+            for (eye in 1..2) {
+                drawCircle(Color(0xFFBCF3E3), scale * .014f,
+                    panel + Offset(window.width * eye / 3f, window.height * .5f))
+            }
         }
     }
 
@@ -120,7 +135,10 @@ internal fun DrawScope.drawJumpScene(game: JumpGame) {
         drawOval(Color(0xFF182D3D).copy(alpha = alpha * .24f),
             shadow - Offset(scale * pad.half, scale * pad.half / 2), Size(scale * pad.half * 2, scale * pad.half))
         val color = palette(pad.kind)
-        block(view, center, pad.half, top, -.28f, color, pad.angle(game.time), alpha)
+        val angle = pad.angle(game.time)
+        block(view, center, pad.half * .88f, top - .075f, -.46f,
+            Palette(color.front, color.front, color.side), angle, alpha)
+        block(view, center, pad.half, top, top - .09f, color, angle, alpha)
         val marker = view.point(center, top)
         val radius = scale * pad.half * .32f
         val marked = pad === game.target
