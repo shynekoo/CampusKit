@@ -39,5 +39,11 @@ fun main() {
     check(edge.edgeContact?.platform === edge.target)
     check(edge.touchdown == null)
 
+    val phantom = JumpPlatform(GroundPoint(0f, 0f), .47f, PlatformKind.PHANTOM)
+    check(phantom.phaseStrength(0f) > 0f && phantom.solid(0f))
+    check(phantom.phaseStrength(1.65f) in 0f..0.37f && phantom.solid(1.65f))
+    check(phantom.phaseStrength(2f) < 0f && !phantom.solid(2f))
+    check(phantom.solid(2.8f))
+
     println("Short tap, sustained hold, and centered landing verified.")
 }

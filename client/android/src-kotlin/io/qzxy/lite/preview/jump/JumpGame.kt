@@ -31,7 +31,9 @@ internal data class JumpPlatform(
 
     fun angle(time: Float) = if (kind == PlatformKind.TURNING) time * .8f else 0f
 
-    fun solid(time: Float) = kind != PlatformKind.PHANTOM || sin(time * 2.2f) > -.65f
+    fun phaseStrength(time: Float) = if (kind == PlatformKind.PHANTOM) sin(time * 2.2f) + .65f else 1f
+
+    fun solid(time: Float) = phaseStrength(time) > 0f
 
     val round: Boolean get() = kind == PlatformKind.PORTAL || kind == PlatformKind.BOUNCE
 
@@ -84,6 +86,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
         private set
     var touchdown: JumpContact? = null
         private set
+    var portalExit: JumpContact? = null
+        private set
+    var iceExit: JumpContact? = null
+        private set
     var fracture: JumpContact? = null
         private set
     var edgeContact: JumpContact? = null
@@ -96,6 +102,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private var rest = 0f
     private var chargeSeconds = 0f
     private var turns = 0
+    private val specialPlatforms = ArrayDeque<PlatformKind>()
     private var origin = position
     private var destination = position
     private var riderOffset = GroundPoint(0f, 0f)
@@ -148,6 +155,9 @@ internal class JumpGame(private val random: Random = Random.Default) {
                     chargeSeconds += dt
                     charge = chargeLevel(chargeSeconds)
                 }
+                if (!current.solid(time)) {
+                    fall()
+                }
                 if (current.kind == PlatformKind.FRAGILE && rest > 2.3f) {
                     fracture = JumpContact(position, time, current)
                     fall()
@@ -164,6 +174,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
             }
             JumpPhase.SLIDING -> {
                 position = origin + (destination - origin) * (elapsed / .34f).coerceAtMost(1f)
+                iceExit = JumpContact(position, time, current)
                 if (current.clearance(position, time) < 0f) fall()
                 else if (elapsed >= .34f) settle()
             }
@@ -221,6 +232,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
             previous = landing
             current = JumpPlatform(exit, .52f)
             position = exit
+            portalExit = JumpContact(exit, time, current)
             score += 3
         }
         next = generatePlatforms()
@@ -249,10 +261,6 @@ internal class JumpGame(private val random: Random = Random.Default) {
     }
 
     private fun generatePlatforms(): List<JumpPlatform> {
-        val special = if (turns >= 4 && turns % 3 != 2) {
-            val kinds = PlatformKind.entries.drop(1)
-            kinds[(turns + random.nextInt(kinds.size)) % kinds.size]
-        } else PlatformKind.PLAIN
         fun platform(right: Boolean, distance: Float, kind: PlatformKind, bonus: Int = 0): JumpPlatform {
             val axis = if (right) GroundPoint(distance, 0f) else GroundPoint(0f, distance)
             return JumpPlatform(current.center + axis, if (bonus == 0) .47f else .37f, kind, bonus)
@@ -264,6 +272,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
                 platform(false, gap + .28f, PlatformKind.PLAIN, 3),
             )
         }
+        val special = if (turns >= 4 && turns % 3 != 2) {
+            if (specialPlatforms.isEmpty()) specialPlatforms.addAll(PlatformKind.entries.drop(1).shuffled(random))
+            specialPlatforms.removeFirst()
+        } else PlatformKind.PLAIN
         return listOf(platform(turns % 2 == 0, gap, special))
     }
 }
