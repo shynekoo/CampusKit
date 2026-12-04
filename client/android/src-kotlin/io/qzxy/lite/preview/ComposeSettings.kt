@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.qzxy.lite.core.UpdateSources
+import io.qzxy.lite.preview.jump.JumpScreen
+
+private const val EXTRA_JUMP_GAME = "io.qzxy.lite.preview.JUMP_GAME"
 
 internal object ComposeSettings {
     @JvmStatic
@@ -64,7 +67,10 @@ internal object ComposeSettings {
         CampusComposeRenderer(page, saved, R.id.settings_compose, "campuskit.settings.compose") { revision ->
             CampusTheme(revision) {
                 when (page) {
-                    is MoreActivity -> MoreScreen(page)
+                    is MoreActivity -> {
+                        if (page.intent.getBooleanExtra(EXTRA_JUMP_GAME, false)) JumpScreen(page::finish)
+                        else MoreScreen(page)
+                    }
                     is AppearanceActivity -> AppearanceScreen(page, revision)
                     is PrivacyActivity -> PrivacyScreen(page, revision)
                     is NoticeActivity -> SettingsScreen("使用公告", "个人开发的第三方客户端", page::finish) {
@@ -189,6 +195,11 @@ private fun MoreScreen(page: MoreActivity) {
                 LinkRow("today", "诊断日志", "遇到问题时记录，可导出给开发者") {
                     page.startActivity(Intent(page, DiagActivity::class.java))
                 }
+            }
+        }
+        Section("休闲") {
+            LinkRow("torch", "跳一跳", "按住蓄力，松手起跳") {
+                page.startActivity(Intent(page, MoreActivity::class.java).putExtra(EXTRA_JUMP_GAME, true))
             }
         }
         Section("关于项目") {
