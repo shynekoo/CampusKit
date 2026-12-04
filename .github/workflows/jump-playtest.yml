@@ -61,8 +61,18 @@ jobs:
           cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
           gradle.beforeSettings { settings ->
               def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-              settings.pluginManagement.repositories.maven { url = uri(centralMirror) }
-              settings.dependencyResolutionManagement.repositories.maven { url = uri(centralMirror) }
+              def addMirror = { repositories ->
+                  repositories.maven {
+                      url = uri(centralMirror)
+                      content {
+                          excludeGroupByRegex('com[.]android([.].*)?')
+                          excludeGroupByRegex('androidx([.].*)?')
+                          excludeGroupByRegex('com[.]google[.]android([.].*)?')
+                      }
+                  }
+              }
+              addMirror(settings.pluginManagement.repositories)
+              addMirror(settings.dependencyResolutionManagement.repositories)
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
