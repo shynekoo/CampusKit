@@ -1,5 +1,7 @@
 # 构建与发布
 
+GitHub 正式发行版的 APK 显示名称统一使用 `科信小助手v<版本号>.apk`，例如 `科信小助手v2.7.1.apk`。GitHub 会移除资产实际文件名中的中文，因此使用资产 label 设置显示名称，实际文件名保持稳定，以免已有下载链接和更新清单失效。发布后核对显示名称与下载地址。
+
 ## 日常 Beta 快速发布
 
 Beta 只有一条发布入口：`scripts/beta_release.py`。它不重复实现构建或上传，而是调用现有的 `build_gradle.py`、`publish.py`、`publish_gate.py` 和 `beta_channels.py`，把版本校验、Gradle 构建、本地签名、APK 验签、安全闸门、Git 提交与推送、版本 tag、Release 上传和清单同步串成一次调用。开发完成后只需一句「发布 Beta.X」，执行：
