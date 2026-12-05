@@ -242,11 +242,11 @@ def turntable_base():
     box((-.76, -.76, -.56), (.19, .41, .14), gold, .028)
 
 
-def bake(index, model, span, target_z=0., samples=256, frame_size=224):
+def bake(index, model, span, target_z=0., samples=256, frame_size=224, camera_offset=(-6, -6, 6)):
     scene.render.resolution_x = scene.render.resolution_y = frame_size
     scene.cycles.samples = samples
     origin = Vector((0, 0, target_z))
-    camera.location = origin + Vector((-6, -6, 6))
+    camera.location = origin + Vector(camera_offset)
     aim(camera, origin)
     camera.data.ortho_scale = span
     model()

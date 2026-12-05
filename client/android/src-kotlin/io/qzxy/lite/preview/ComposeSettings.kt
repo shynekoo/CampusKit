@@ -70,7 +70,7 @@ internal object ComposeSettings {
                         if (page.intent.getBooleanExtra(EXTRA_JUMP_GAME, false)) {
                             val preview = page.packageName == "io.qzxy.lite.statstest" &&
                                 page.intent.getBooleanExtra("campuskit.jump.platform_preview", false)
-                            JumpScreen(page::finish, platformPreview = preview)
+                            JumpScreen(page, platformPreview = preview)
                         }
                         else MoreScreen(page)
                     }

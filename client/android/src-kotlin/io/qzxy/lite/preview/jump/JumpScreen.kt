@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -79,7 +80,7 @@ private fun loadPlatformModels(highFrames: Set<Int>): PlatformModels? {
 }
 
 @Composable
-internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
+internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     val context = LocalContext.current
     val records = remember(context) { context.getSharedPreferences("jump-game", Context.MODE_PRIVATE) }
     var best by remember(records) { mutableIntStateOf(records.getInt("best", 0)) }
@@ -105,6 +106,30 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
     var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val colors = MaterialTheme.colorScheme
 
+    val audio = remember(context) { JumpAudio(context) }
+    var soundEnabled by remember(records) { mutableStateOf(records.getBoolean("sound", true)) }
+
+    fun openPause() {
+        session.cancelCharge()
+        audio.stopAll()
+        phase = session.phase
+        frame++
+        paused = true
+    }
+
+    val onSystemBack by rememberUpdatedState(newValue = {
+        when {
+            showSkins -> showSkins = false
+            paused -> paused = false
+            else -> openPause()
+        }
+    })
+    DisposableEffect(page) {
+        page.setJumpBackAction { onSystemBack() }
+        onDispose { page.setJumpBackAction(null) }
+    }
+    DisposableEffect(audio) { onDispose { audio.close() } }
+
     DisposableEffect(hostView, phase == JumpPhase.FINISHED) {
         val wasOn = hostView.keepScreenOn
         if (phase != JumpPhase.FINISHED) hostView.keepScreenOn = true
@@ -115,6 +140,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
         val observer = LifecycleEventObserver { _, _ ->
             active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             if (!active) {
+                audio.stopAll()
                 session.cancelCharge()
                 phase = session.phase
                 frame++
@@ -130,10 +156,21 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
                 val oldScore = session.score
+                val oldContact = session.touchdown
+                val oldPhase = session.phase
+                val hadRescue = session.canRelease
                 session.advanceFrame((now - last) / 1_000_000_000.0)
                 last = now
                 phase = session.phase
                 frame++
+                if (soundEnabled) {
+                    val holding = session.canRelease && session.phase != JumpPhase.FALLING
+                    audio.updateCharge(holding, session.charge)
+                    session.touchdown?.takeIf { it !== oldContact }?.let { audio.landed(it, session.streak) }
+                    if (session.phase == JumpPhase.FALLING && !session.canRelease &&
+                        (oldPhase != JumpPhase.FALLING || hadRescue)) audio.falling()
+                    if (session.phase == JumpPhase.FINISHED && oldPhase != JumpPhase.FINISHED) audio.finished()
+                }
                 if (session.score > oldScore) hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 if (session.score > best) {
                     if (!allUnlocked) {
@@ -161,14 +198,10 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = back) { Text("返回") }
+                TextButton(onClick = ::openPause) { Text("返回") }
                 Text("跳一跳", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 TextButton(
-                    onClick = {
-                        session.cancelCharge()
-                        phase = session.phase
-                        paused = true
-                    },
+                    onClick = ::openPause,
                     enabled = phase != JumpPhase.FINISHED,
                 ) { Text("暂停") }
             }
@@ -189,6 +222,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                     session.cancelCharge()
                     phase = session.phase
                     frame++
+                    audio.stopAll()
                     showSkins = true
                 }) { Text("皮肤") }
             }
@@ -202,6 +236,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                             touchInterrupted = false
                             session.press(down.position.x >= size.width / 2f)
                             phase = session.phase
+                            if (soundEnabled) audio.updateCharge(true, 0f)
                             try {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
@@ -217,6 +252,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                                     session.aim(change.position.x >= size.width / 2f)
                                 }
                             } finally {
+                                audio.stopCharge()
                                 session.cancelCharge()
                                 phase = session.phase
                                 frame++
@@ -241,7 +277,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                         Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("本局得分 ${session.score}", style = MaterialTheme.typography.titleLarge)
                             Spacer(Modifier.height(10.dp))
-                            Button(onClick = { game = JumpGame(platformPreview = platformPreview) }) { Text("再跳一次") }
+                            Button(onClick = { audio.stopAll(); game = JumpGame(platformPreview = platformPreview) }) { Text("再跳一次") }
                         }
                     }
                 }
@@ -272,8 +308,26 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
         AlertDialog(
             onDismissRequest = { paused = false },
             title = { Text("游戏暂停") },
-            confirmButton = { TextButton(onClick = { paused = false }) { Text("继续") } },
-            dismissButton = { TextButton(onClick = { game = JumpGame(platformPreview = platformPreview); paused = false }) { Text("重新开始") } },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("音效", Modifier.weight(1f))
+                    Switch(checked = soundEnabled, onCheckedChange = {
+                        soundEnabled = it
+                        records.edit().putBoolean("sound", it).apply()
+                        if (!it) audio.stopAll()
+                    }, modifier = Modifier.semantics { contentDescription = "音效" })
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { paused = false }) { Text("返回游戏") }
+                    TextButton(onClick = {
+                        game = JumpGame(platformPreview = platformPreview)
+                        paused = false
+                    }) { Text("重新开始") }
+                    TextButton(onClick = page::finish) { Text("退出游戏") }
+                }
+            },
         )
     }
 }

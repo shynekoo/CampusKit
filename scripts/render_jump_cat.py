@@ -32,35 +32,61 @@ from render_jump_models import bake, finish, material, scene
 import bpy
 from mathutils import Matrix, Vector
 
-coat = material("Continuous ginger tabby coat", (.79,.30,.065), roughness=.78)
-nodes = coat.node_tree.nodes
-links = coat.node_tree.links
-bsdf = nodes["Principled BSDF"]
-coordinates = nodes.new("ShaderNodeTexCoord")
-mapping = nodes.new("ShaderNodeVectorMath")
-mapping.operation = "MULTIPLY"
-mapping.inputs[1].default_value = (1., .20, .42)
-links.new(coordinates.outputs["Generated"],mapping.inputs[0])
-wave = nodes.new("ShaderNodeTexWave")
-wave.wave_type, wave.bands_direction = "BANDS", "X"
-wave.inputs["Scale"].default_value = 3.0
-wave.inputs["Distortion"].default_value = 7.0
-wave.inputs["Detail Scale"].default_value = 1.1
-links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
-ramp = nodes.new("ShaderNodeValToRGB")
-ramp.color_ramp.elements[0].position = .22
-ramp.color_ramp.elements[0].color = (.25,.062,.013,1)
-ramp.color_ramp.elements[1].position = .45
-ramp.color_ramp.elements[1].color = (.84,.35,.085,1)
-links.new(wave.outputs["Color"],ramp.inputs["Fac"])
-links.new(ramp.outputs["Color"],bsdf.inputs["Base Color"])
-plain = material("Orange ear fur",(.79,.30,.065),roughness=.8)
-milk = material("Cream muzzle and socks",(.94,.83,.65),roughness=.8)
-pink = material("Nose and ear velvet",(.65,.24,.20),roughness=.7)
-eye = material("Amber irises",(.66,.38,.055),roughness=.19)
-black = material("Pupil and mouth",(.018,.012,.008),roughness=.34)
-highlight = material("Eye glints",(.99,.95,.81),roughness=.12)
-rust = material("Forehead stripes",(.29,.069,.012),roughness=.76)
+def fur(name, color, painted=False):
+    mat = material(name, color, roughness=.79)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes["Principled BSDF"]
+    shader.inputs["Sheen Weight"].default_value = .23
+    coords = nodes.new("ShaderNodeTexCoord")
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 96
+    noise.inputs["Roughness"].default_value = .72
+    links.new(coords.outputs["Object"], noise.inputs["Vector"])
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = .17
+    bump.inputs["Distance"].default_value = .009
+    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+    if painted:
+        pigment = nodes.new("ShaderNodeVertexColor")
+        pigment.layer_name = "Fur pigment"
+        links.new(pigment.outputs["Color"], shader.inputs["Base Color"])
+    return mat
+
+orange = (.73,.305,.103)
+coat = fur("Painted ginger and cream", orange, painted=True)
+plain = fur("Ginger ear and tail", orange)
+milk = fur("Ivory chin and socks", (.88,.82,.70))
+pink = material("Muted rose nose and inner ear", (.46,.185,.16), roughness=.71)
+eye = material("Olive amber irises", (.31,.26,.13), roughness=.27)
+black = material("Pupil and mouth", (.022,.015,.012), roughness=.34)
+highlight = material("Eye glints", (.83,.79,.66), roughness=.15)
+rust = fur("Warm eyelid rim", (.38,.174,.066))
+collar = material("Chestnut leather", (.22,.057,.025), roughness=.6)
+brass = material("Burnished buckle", (.53,.29,.095), metallic=.63, roughness=.32)
+
+
+def pigment(obj, hx, hz, drop):
+    # Paint in cat space. Use the same landmarks in every pose.
+    colors = obj.data.color_attributes.new(name="Fur pigment", type="FLOAT_COLOR", domain="POINT")
+    def smooth(lo, hi, value):
+        t = min(1., max(0., (value-lo)/(hi-lo)))
+        return t*t*(3.-2.*t)
+    for vertex, sample in zip(obj.data.vertices, colors.data):
+        x,y,z = obj.matrix_world @ vertex.co
+        ripple = math.sin(37*x+7*y+9*z)*math.sin(24*y+19*z)
+        bars = (.5+.5*math.cos(45*x+6*abs(y)+9*z+1.6*math.sin(19*x+11*y)))
+        sides = smooth(.045,.13,abs(y)) * smooth(-.44,-.28,x) * (1.-smooth(.16,.27,x))
+        forehead = math.exp(-((x-hx-.064)/.082)**2) * smooth(hz+.025,hz+.099,z)
+        m = math.exp(-((abs(y)-(.027+.20*abs(x-hx)))/.010)**2)
+        stripes = .31*sides*smooth(.54,.95,bars)*(.72+.28*ripple) + .27*forehead*m
+        base = [c*(1.-stripes+.036*ripple) for c in orange]
+        belly = (1.-smooth(.19-drop,.26-drop,z))*(1.-smooth(.11,.19,abs(y)))
+        bib = smooth(.083,.204,x)*(1.-smooth(.10,.164,abs(y)))*(1.-smooth(hz-.095,hz-.020,z))
+        socks = (1.-smooth(.047,.083,z))*.94
+        cream = min(1., max(belly*.73,bib,socks)+.019*ripple)
+        sample.color = (*(a+(b-a)*cream for a,b in zip(base,(.89,.83,.71))),1.)
+
 
 def smooth_body(parts):
     # Fuse the shoulder, belly, haunches and limbs into one continuous surface.
@@ -72,7 +98,7 @@ def smooth_body(parts):
     obj = bpy.context.object
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     remesh = obj.modifiers.new("Continuous skin", "REMESH")
-    remesh.mode, remesh.voxel_size, remesh.use_smooth_shade = "VOXEL", .012, True
+    remesh.mode, remesh.voxel_size, remesh.use_smooth_shade = "VOXEL", .010, True
     remesh.use_remove_disconnected = False
     bpy.ops.object.modifier_apply(modifier=remesh.name)
     polish = obj.modifiers.new("Soft anatomical transitions","SMOOTH")
@@ -90,18 +116,18 @@ def cat(frame, direction):
     idle = math.sin((frame-30)*math.tau/6)*.055 if frame>=30 else 0.
     airborne = 8<=frame<24
     extension = math.sin(math.pi*t) if airborne else 0.
-    drop = .125*crouch+.085*impact
+    drop = .115*crouch+.080*impact
     chest = Vector((.10,0,.345-drop))
-    hip = Vector((-.22,0,.32-drop*.85))
+    hip = Vector((-.185,0,.345-drop*.85))
     body=[]
-    body.append(ellipsoid((-.07,0,.34-drop),(.30,.136,.146),coat))
-    body.append(ellipsoid(chest,(.155,.145,.174),coat))
-    body.append(ellipsoid(hip,(.17,.15,.165),coat))
+    body.append(ellipsoid((-.054,0,.345-drop),(.236,.131,.153),coat))
+    body.append(ellipsoid(chest,(.169,.162,.181),coat))
+    body.append(ellipsoid(hip,(.168,.161,.173),coat))
     # Four planted paws during charge, elongated forelegs and folded hindlegs in flight.
     for side in (-1,1):
         y=side*.105
-        front=Vector((.22+.20*extension,y,.037+.09*extension))
-        hind=Vector((-.28+.13*extension,y,.037+.15*extension))
+        front=Vector((.205+.22*extension,y,.034+.09*extension))
+        hind=Vector((-.245+.12*extension,y,.034+.15*extension))
         for joint,knee,paw,thick in (
             (chest+Vector((0,y,0)),(.13+.07*extension,y,.17-drop*.25+.04*extension),front,.043),
             (hip+Vector((0,y,0)),(-.11+.06*extension,y,.18-drop*.4+.08*extension),hind,.062),
@@ -113,44 +139,52 @@ def cat(frame, direction):
                 segment.rotation_euler = delta.to_track_quat("Z", "Y").to_euler()
                 body.append(segment)
         for paw in (front,hind):
-            ellipsoid(paw,(.067,.049,.037),milk)
+            ellipsoid(paw,(.059,.046,.034),milk)
             for toe in (-1,0,1):
-                ellipsoid(paw+Vector((.038,toe*.023,.002)),(.025,.018,.023),milk)
+                ellipsoid(paw+Vector((.036,toe*.020,.001)),(.020,.015,.020),milk)
     # Neck and cheek volumes become part of the same orange skin.
-    hx,hz=chest.x+.15,chest.z+.135-.025*crouch
-    body.append(ellipsoid((hx-.045,0,hz-.06),(.12,.115,.15),coat))
-    body.append(ellipsoid((hx,0,hz),(.148,.148,.143),coat))
-    smooth_body(body)
-    ellipsoid((.19,0,.292-drop),(.065,.103,.12),milk)
+    hx,hz=chest.x+.151,chest.z+.129-.025*crouch
+    body.append(ellipsoid((hx-.045,0,hz-.06),(.13,.144,.15),coat))
+    body.append(ellipsoid((hx,0,hz),(.155,.179,.151),coat))
+    surface = smooth_body(body)
+    bpy.context.view_layer.update()
+    pigment(surface,hx,hz,drop)
+    # Leather collar and a small buckle under the throat, as in the reference photo.
+    ring = [(hx-.095+.041*math.cos(a*math.tau/16), .132*math.sin(a*math.tau/16),
+             hz-.075-.119*math.cos(a*math.tau/16)) for a in range(17)]
+    tube(ring,.011,collar)
+    ellipsoid((hx-.053,0,hz-.204),(.022,.025,.009),brass)
     for side in (-1,1):
         # Sculpted pointed ears with a recessed pink inner face.
-        verts=[(hx-.095,side*.078,hz+.09),(hx+.025,side*.153,hz+.085),
-               (hx-.045,side*.133,hz+.265),(hx-.11,side*.14,hz+.12)]
+        verts=[(hx-.095,side*.078,hz+.09),(hx+.025,side*.169,hz+.080),
+               (hx-.045,side*.154,hz+.218),(hx-.11,side*.14,hz+.12)]
         mesh=bpy.data.meshes.new("Triangular ear")
         mesh.from_pydata(verts,[],[(0,1,2),(0,2,3),(1,3,2),(0,3,1)])
         obj=bpy.data.objects.new("Pointed ear",mesh);scene.collection.objects.link(obj)
         finish(obj,plain,.012,True)
-        inner=ellipsoid((hx-.025,side*.123,hz+.168),(.024,.025,.062),pink)
+        inner=ellipsoid((hx-.025,side*.138,hz+.152),(.018,.028,.044),pink)
         inner.rotation_euler.y=-.22
-        ellipsoid((hx+.115,side*.093,hz+.018),(.034,.043,.046),milk)
-        ellipsoid((hx+.139,side*.093,hz+.023),(.015,.031,.034),eye)
-        ellipsoid((hx+.152,side*.093,hz+.024),(.009,.009,.027),black)
-        ellipsoid((hx+.158,side*.083,hz+.037),(.006,.008,.009),highlight)
-        ellipsoid((hx+.13,side*.040,hz-.055),(.053,.052,.038),milk)
-        tube([(hx+.03,side*.075,hz+.115),(hx+.075,side*.05,hz+.119),
-              (hx+.092,side*.03,hz+.10)],.007,rust)
+        eye_at=(hx+.131,side*.101,hz+.001)
+        ellipsoid(eye_at,(.021,.034,.033),rust)
+        ellipsoid((hx+.143,side*.102,hz-.001),(.015,.029,.029),eye)
+        ellipsoid((hx+.155,side*.103,hz-.001),(.006,.018,.020),black)
+        ellipsoid((hx+.160,side*.094,hz+.009),(.004,.007,.006),highlight)
+        ellipsoid((hx+.132,side*.042,hz-.064),(.045,.057,.029),milk)
         for whisker in (-1,0,1):
             tube([(hx+.15,side*.064,hz-.052),(hx+.18,side*.13,hz-.047+whisker*.012),
                   (hx+.16,side*.20,hz-.047+whisker*.023)],.0018,milk)
-    ellipsoid((hx+.177,0,hz-.04),(.018,.028,.015),pink)
+    ellipsoid((hx+.177,0,hz-.04),(.014,.023,.012),pink)
     tube([(hx+.175,0,hz-.05),(hx+.168,0,hz-.068),(hx+.155,.023,hz-.079)],.004,black)
-    tail=tube([(-.32,0,hip.z+.03),(-.46,.025,hip.z+.10),
-               (-.59,.07,hip.z+.19-.13*extension),(-.68,.14+idle,hip.z+.28-.19*extension),
-               (-.66,.24+idle,hip.z+.34-.21*extension)],.045,coat)
+    tail=tube([(-.297,0,hip.z+.065),(-.392,.025,hip.z+.18),
+               (-.425,.065,hip.z+.36-.12*extension),(-.44,.11+idle,hip.z+.51-.22*extension),
+               (-.421,.20+idle,hip.z+.58-.28*extension),(-.382,.261+idle,hip.z+.544-.27*extension)],
+              .058,plain)
+    tail.id_data.use_fill_caps = True
+    ellipsoid((-.382,.261+idle,hip.z+.544-.27*extension),(.036,.034,.034),plain)
     for i, point in enumerate(tail.bezier_points):
-        point.radius=1-i*.16
+        point.radius=(1.,1.08,1.12,1.06,.96,.56)[i]
     bpy.context.view_layer.update()
-    angle=(0.,math.pi/2,-math.pi*3/4)[direction]
+    angle=(0.,math.pi/2,-math.pi*.88)[direction]
     rotation=Matrix.Rotation(angle,4,"Z")
     for obj in list(scene.objects):
         if obj.type in {"MESH","CURVE"}:
@@ -158,4 +192,5 @@ def cat(frame, direction):
 
 direction=int(sys.argv[sys.argv.index("--")+2])
 for frame in (map(int, sys.argv[sys.argv.index("--")+3:]) if len(sys.argv) > sys.argv.index("--")+3 else range(36)):
-    bake(direction*36+frame,lambda:cat(frame,direction),2.04,.30,samples=20,frame_size=1024)
+    bake(direction*36+frame,lambda:cat(frame,direction),2.04,.30,samples=20,frame_size=1024,
+         camera_offset=(-6,-6,3.4) if direction == 2 else (-6,-6,6))

@@ -110,6 +110,20 @@ fun main() {
         }
     }
 
+    val pressure = JumpGame(platformPreview = true)
+    val pressedPad = pressure.current
+    pressure.press(true)
+    repeat(60) { pressure.advance(.01f) }
+    val halfDepth = pressure.platformDepth(pressedPad)
+    repeat(60) { pressure.advance(.01f) }
+    val fullDepth = pressure.platformDepth(pressedPad)
+    check(halfDepth in .05f..0.07f && fullDepth in .11f..0.12f)
+    pressure.release(1.2f)
+    check(abs(pressure.height + fullDepth) < .001f)
+    check(abs(pressure.platformDepth(pressedPad) - fullDepth) < .001f)
+    repeat(30) { pressure.advance(.01f) }
+    check(abs(pressure.platformDepth(pressedPad)) < .001f)
+
     val cheat = SkinUnlockGesture()
     repeat(9) { check(!cheat.tap(it * 200L)) }
     check(cheat.tap(1800))

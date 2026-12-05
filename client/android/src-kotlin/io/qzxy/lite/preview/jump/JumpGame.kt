@@ -192,11 +192,33 @@ internal class JumpGame(
     private var slideCharging = false
     private var coyoteCharging = false
     private var launchHeight = 0f
+    private var releasedDepth = 0f
+
+    fun platformDepth(pad: JumpPlatform): Float {
+        val limit = if (pad.kind == PlatformKind.SPRING) minOf(.19f, pad.half * .42f) else .12f
+        val pressed = if (pad === current && canRelease && phase != JumpPhase.FALLING) charge * limit else 0f
+        val rebound = takeoff?.takeIf { it.platform === pad }?.let {
+            val progress = ((time - it.time) / .29f).coerceIn(0f, 1f)
+            releasedDepth * (1f - progress) * (1f - progress) * cos(progress * 5.4f)
+        } ?: 0f
+        val impact = touchdown?.takeIf { it.platform === pad }?.let {
+            val progress = ((time - it.time) / .16f).coerceIn(0f, 1f)
+            limit * .30f * sin(progress * kotlin.math.PI.toFloat())
+        } ?: 0f
+        return maxOf(pressed, impact).let { if (it > 0f) it else rebound }
+    }
+
     private var rest = 0f
     var chargeSeconds = 0f
         private set
     private var turns = 0
     private var forkTurn = random.nextInt(4, 8)
+    fun membraneHeight(pad: JumpPlatform, point: GroundPoint): Float {
+        val rim = ((pad.half * .80f - (point - pad.position(time)).length()) / (pad.half * .24f))
+            .coerceIn(0f, 1f)
+        return -platformDepth(pad) * rim
+    }
+
     private var origin = position
     private var destination = position
     private var riderOffset = GroundPoint(0f, 0f)
@@ -315,8 +337,16 @@ internal class JumpGame(
     }
 
     private fun launch(point: GroundPoint) {
+        val surface = when {
+            phase == JumpPhase.FALLING -> 0f
+            current.kind == PlatformKind.BOUNCE ->
+                JUMP_BOOT_OFFSETS.maxOf { membraneHeight(current, position + it) }
+            else -> -platformDepth(current)
+        }
+        releasedDepth = if (phase == JumpPhase.FALLING) 0f else platformDepth(current).coerceAtLeast(0f)
+        launchHeight = height + surface
+        height = launchHeight
         takeoff = JumpContact(position, time, current)
-        launchHeight = height
         slideCharging = false
         coyoteCharging = false
         tilt = 0f

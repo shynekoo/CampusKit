@@ -145,7 +145,7 @@ internal fun DrawScope.drawJumpScene(
     val currentTop = platformTop(game, game.current)
     val footLevel = if (standing && game.current.kind == PlatformKind.BOUNCE) {
         // Both soles share a level model. Rest on the higher of their two contact points.
-        JUMP_BOOT_OFFSETS.maxOf { membraneHeight(game, game.current, game.position + it) }
+        JUMP_BOOT_OFFSETS.maxOf { game.membraneHeight(game.current, game.position + it) }
     } else currentTop
     val drawCharacter = { drawAvatar(game, view, footLevel, skin, avatar) }
 
@@ -183,7 +183,7 @@ internal fun DrawScope.drawJumpScene(
         val color = palette(pad.kind)
         when (pad.kind) {
             PlatformKind.PLAIN, PlatformKind.SPRING -> drawPlatformModel(models, view, pad, center, top)
-            PlatformKind.FRAGILE -> drawPlatformSprite(models, 16, view, center, top, pad.half)
+            PlatformKind.FRAGILE -> drawPlatformSprite(models, 16, view, center, top, pad.half, baseDepth = .52f)
             else -> drawSpecialPlatform(game, pad, view, center, top, color, alpha, models)
         }
         if (pad.kind == PlatformKind.FRAGILE) {
@@ -291,22 +291,32 @@ private fun DrawScope.drawPlatformModel(
     } else plainFrame(pad)
     // Align the baked top with the live collision plane, including intermediate compression.
     val origin = top + if (pad.kind == PlatformKind.SPRING) springFrame * (.42f / 8f) * pad.half else 0f
-    drawPlatformSprite(models, frame, view, center, origin, pad.half)
+    val fixedDepth = when (frame) {
+        0 -> .85f
+        1, 11 -> .80f
+        else -> null
+    }
+    drawPlatformSprite(models, frame, view, center, origin, pad.half, baseDepth = fixedDepth)
 }
 
 private fun DrawScope.drawPlatformSprite(
     models: PlatformModels, frame: Int, view: IsoView, center: GroundPoint, height: Float,
-    half: Float, alpha: Float = 1f,
+    half: Float, alpha: Float = 1f, baseDepth: Float? = null,
 ) {
-    val anchor = view.point(center, height)
+    val depth = baseDepth?.times(half)
+    val anchor = view.point(center, if (depth == null) height else 0f)
     val pixels = (view.scale * half * PLATFORM_SPAN / MODEL_PROJECTION).roundToInt().coerceAtLeast(1)
-    drawImage(
-        models.high[frame] ?: models.standard[frame],
-        dstOffset = IntOffset((anchor.x - pixels * .5f).roundToInt(), (anchor.y - pixels * .5f).roundToInt()),
-        dstSize = IntSize(pixels, pixels),
-        alpha = alpha,
-        filterQuality = FilterQuality.Medium,
-    )
+    val bottom = view.point(center, -(depth ?: 0f))
+    val heightScale = if (depth == null) 1f else (1f + height / depth).coerceAtLeast(.2f)
+    scale(1f, heightScale, pivot = bottom) {
+        drawImage(
+            models.high[frame] ?: models.standard[frame],
+            dstOffset = IntOffset((anchor.x - pixels * .5f).roundToInt(), (anchor.y - pixels * .5f).roundToInt()),
+            dstSize = IntSize(pixels, pixels),
+            alpha = alpha,
+            filterQuality = FilterQuality.Medium,
+        )
+    }
 }
 
 private fun DrawScope.drawPlatformOutline(view: IsoView, pad: JumpPlatform, center: GroundPoint, top: Float, time: Float) {
@@ -329,16 +339,7 @@ private fun DrawScope.drawPlatformOutline(view: IsoView, pad: JumpPlatform, cent
     drawPath(outline, color, style = Stroke(view.scale * .014f))
 }
 
-private fun platformTop(game: JumpGame, pad: JumpPlatform): Float {
-    val charge = if (pad === game.current) game.charge else 0f
-    val launch = game.takeoff
-    val release = if (launch != null && launch.platform === pad) (1f - (game.time - launch.time) / .18f).coerceIn(0f, 1f) else 0f
-    val landing = game.touchdown
-    val impact = if (landing != null && landing.platform === pad) (1f - (game.time - landing.time) / .18f).coerceIn(0f, 1f) else 0f
-    if (pad.kind == PlatformKind.BOUNCE) return 0f
-    val travel = if (pad.kind == PlatformKind.SPRING) .19f else .075f
-    return -travel * maxOf(charge, release * .72f, impact * .42f)
-}
+private fun platformTop(game: JumpGame, pad: JumpPlatform): Float = -game.platformDepth(pad)
 
 private fun DrawScope.drawCracks(game: JumpGame, pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float, ink: Color) {
     val landing = game.touchdown?.takeIf { it.platform === pad }
@@ -384,7 +385,7 @@ private fun DrawScope.drawAvatarShadow(game: JumpGame, pad: JumpPlatform, view: 
     if (game.phase != JumpPhase.AIRBORNE && pad === game.current) {
         for (offset in if (skin == JumpSkin.ROBOT) JUMP_BOOT_OFFSETS else listOf(GroundPoint(0f, 0f))) {
             val foot = game.position + offset
-            val surface = if (pad.kind == PlatformKind.BOUNCE) membraneHeight(game, pad, foot) else top
+            val surface = if (pad.kind == PlatformKind.BOUNCE) game.membraneHeight(pad, foot) else top
             val contact = view.point(foot, surface)
             val radius = view.scale * if (skin == JumpSkin.PAWN) .21f else .135f
             scale(1f, .56f, pivot = contact) {
@@ -397,7 +398,7 @@ private fun DrawScope.drawAvatarShadow(game: JumpGame, pad: JumpPlatform, view: 
     }
     val height = game.height.coerceAtLeast(0f)
     val span = view.scale * (.42f + height * .12f)
-    val shadowTop = if (pad.kind == PlatformKind.BOUNCE) membraneHeight(game, pad, game.position) else top
+    val shadowTop = if (pad.kind == PlatformKind.BOUNCE) game.membraneHeight(pad, game.position) else top
     val center = view.point(game.position, shadowTop)
     drawOval(Color(0xFF193146).copy(alpha = .33f / (1f + height)),
         center - Offset(span / 2f, span / 4f), Size(span, span / 2f))
@@ -499,7 +500,7 @@ private fun DrawScope.drawSpecialPlatform(
     val half = pad.half
     val steel = Palette(Color(0xFF52728A), Color(0xFF354D68), Color(0xFF263951))
     when (pad.kind) {
-        PlatformKind.ICE -> drawPlatformSprite(models, 15, view, center, top, half)
+        PlatformKind.ICE -> drawPlatformSprite(models, 15, view, center, top, half, baseDepth = .56f)
         PlatformKind.MOVING -> {
             drawPlatformSprite(models, 12, view, pad.center, 0f, half)
             drawPlatformSprite(models, 13, view, center, top, half)
@@ -522,7 +523,7 @@ private fun DrawScope.drawSpecialPlatform(
             drawPath(polygon(listOf(point(.91f, 0f), point(.59f, -.16f), point(.59f, .16f))), Color(0xFFFFC069))
         }
         PlatformKind.PHANTOM -> {
-            drawPlatformSprite(models, 17, view, center, top, half, alpha)
+            drawPlatformSprite(models, 17, view, center, 0f, half, alpha)
             if (pad.solid(game.time)) {
                 drawPlatformSprite(models, 18, view, center, top, half, pad.phaseStrength(game.time))
             }
@@ -544,18 +545,18 @@ private fun DrawScope.drawSpecialPlatform(
                 style = Stroke(view.scale * .021f))
         }
         PlatformKind.PORTAL -> {
-            drawPlatformSprite(models, 19, view, center, top, half)
+            drawPlatformSprite(models, 19, view, center, top, half, baseDepth = .57f)
             val radius = half * (.54f + sin(game.time * 3.3f) * .07f)
             groundRing(view, center, top + .01f, radius, Color(0xFF9AF5F7).copy(alpha = .73f), .023f)
             groundRing(view, center, top + .012f, radius * .63f, Color(0xFF799FF9).copy(alpha = .58f), .016f)
         }
         PlatformKind.BOUNCE -> {
-            drawPlatformSprite(models, 20, view, center, top, half)
+            drawPlatformSprite(models, 20, view, center, 0f, half)
             val membrane = (0 until 24).map { index ->
                 val angle = index * PI.toFloat() / 12f
                 center + GroundPoint(cos(angle), sin(angle)) * (half * .80f)
             }
-            drawPath(polygon(membrane.map { view.point(it, membraneHeight(game, pad, it)) }), steel.side)
+            drawPath(polygon(membrane.map { view.point(it, game.membraneHeight(pad, it)) }), steel.side)
             val width = half * .78f
             for (axis in 0..1) {
                 for (line in -3..3) {
@@ -565,25 +566,16 @@ private fun DrawScope.drawSpecialPlatform(
                     for (step in 0..12) {
                         val along = reach * (step / 6f - 1f)
                         val point = center + if (axis == 0) GroundPoint(side, along) else GroundPoint(along, side)
-                        val next = view.point(point, .008f + membraneHeight(game, pad, point))
+                        val next = view.point(point, .008f + game.membraneHeight(pad, point))
                         if (step == 0) path.moveTo(next.x, next.y) else path.lineTo(next.x, next.y)
                     }
                     drawPath(path, color.top, alpha = .77f, style = Stroke(view.scale * .012f))
                 }
             }
-            groundRing(view, center, top + .01f, half * .84f, color.top, .026f)
+            groundRing(view, center, .01f, half * .84f, color.top, .026f)
         }
         PlatformKind.PLAIN, PlatformKind.SPRING, PlatformKind.FRAGILE -> Unit
     }
-}
-
-private fun membraneHeight(game: JumpGame, pad: JumpPlatform, point: GroundPoint): Float {
-    val hit = game.touchdown ?: return 0f
-    if (hit.platform !== pad) return 0f
-    val progress = ((game.time - hit.time) / .28f).coerceIn(0f, 1f)
-    val reach = (1f - (point - hit.position).length() / (pad.half * .9f)).coerceIn(0f, 1f)
-    val rim = ((pad.half * .80f - (point - pad.center).length()) / (pad.half * .24f)).coerceIn(0f, 1f)
-    return -.14f * sin(progress * PI.toFloat()) * reach * rim
 }
 
 private fun DrawScope.groundRing(
