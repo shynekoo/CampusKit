@@ -16,6 +16,11 @@ def prepare_apk(manifest, target):
         github, error = load_manifest(UPDATE_DIR / name)
         if not error and github["version"] == version and github["sha256"] == manifest["sha256"]:
             url = github["url"]
+        elif "-beta." in version:
+            # A not-yet-published beta may be available only under the moving preview tag.
+            # The preview manifest still pins the exact version, byte count, and digest below.
+            url = ("https://github.com/shynekoo/CampusKit/releases/download/preview/"
+                   f"campuskit-{version}.apk")
         else:
             url = ("https://github.com/shynekoo/CampusKit/releases/download/"
                    f"v{version}/campuskit-{version}.apk")
