@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 
 from build_gradle import ROOT
-from check_release import download, load_manifest, sha256_file
+from check_release import download, download_github_asset, load_manifest, sha256_file
 from publish_beta import REPOSITORY
 
 GITEE_REPO = "sun-heyue/CampusKit"
@@ -187,13 +187,9 @@ class GitHub:
     def download_asset(self, asset, target):
         """Read the stored bytes through the API, which avoids the release CDN."""
         target.unlink(missing_ok=True)
-        result = subprocess.run(
-            ["gh", "api", f"repos/{REPOSITORY}/releases/assets/{asset['id']}",
-             "-H", "Accept: application/octet-stream"],
-            cwd=ROOT, capture_output=True)
-        if result.returncode or not result.stdout:
+        owner, repo = REPOSITORY.split("/", 1)
+        if not download_github_asset(owner, repo, asset["id"], asset["size"], target):
             raise RuntimeError(f"GitHub 附件经 API 读取失败：{asset.get('name', '')}")
-        target.write_bytes(result.stdout)
 
     def fetch(self, url, target):
         """Resolve a release download URL to its asset and read it through the API."""
@@ -263,8 +259,10 @@ class Gitee:
         return self.request(f"releases/tags/{tag}", missing=True)
 
     def create(self, tag, notes):
+        # Gitee refuses a release without target_commitish; the tag itself is enough of a
+        # target once the source tag has been pushed, and the API resolves it to that commit.
         data = {"tag_name": tag, "name": tag, "body": notes.read_text(encoding="utf-8"),
-                "prerelease": True}
+                "prerelease": True, "target_commitish": tag}
         return self.request("releases", "POST", json.dumps(data).encode("utf-8"))
 
     def assets(self, release, name):

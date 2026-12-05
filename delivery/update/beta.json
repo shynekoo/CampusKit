@@ -1,10 +1,10 @@
 {
-  "version": "2.6.1-beta.4",
-  "versionCode": 1903,
+  "version": "2.7.1-beta.1",
+  "versionCode": 1959,
   "notes": [
-    "「更多 → 更新日志」采用新版页面，保留离线历史记录、展开操作和现有主题设置。"
+    "测试版：内部细节调整，无对外新增功能。"
   ],
-  "bytes": 13643508,
-  "sha256": "b591a9691aec42c131f2bfdb0225ca9ec9885d0c7208da16af90592cd7226692",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.6.1-beta.4.apk?sharecode=BZD63HRP4B"
+  "bytes": 13856500,
+  "sha256": "0e2e8c7eea29c0696705e07f6dfdf6c565147db76b11affa70bc570cd143f76c",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.7.1-beta.1.apk?sharecode=BZD63HRP4B"
 }

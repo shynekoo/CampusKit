@@ -6,7 +6,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -26,11 +24,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import io.qzxy.lite.preview.jump.openJumpGame
 
 @Composable
-internal fun TodayScreen(page: TimetableActivity, revision: Int) {
+internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance: Dp) {
     val week = remember(revision) { page.currentWeek() }
     val date = remember(revision) { TimetableActivity.todayIso() }
     val day = remember(revision) { TimetableActivity.todayIndex() }
@@ -41,16 +41,7 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int) {
     val academic = remember(page) { page.academicEntries() }
 
     Column(
-        Modifier.fillMaxSize()
-            .pointerInput(page) {
-                var travel = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { travel = 0f },
-                    onDragCancel = { travel = 0f },
-                    onDragEnd = { if (travel >= 48.dp.toPx()) page.showCurrentSchedule() },
-                ) { _, distance -> travel += distance }
-            }
-            .verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         MainHeading(
@@ -99,7 +90,11 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int) {
                 }
             }
             TodayEntries("教务", academic)
-            Spacer(Modifier.height(4.dp))
+            TodayEntries(
+                "小游戏",
+                listOf(TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) }),
+            )
+            Spacer(Modifier.height(4.dp + bottomClearance))
         }
     }
 }

@@ -14,6 +14,7 @@ public final class NoticeActivity extends SettingsPage {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (saved == null && UsageStatistics.available()) NoticeDialog.showForReview(this);
         if (showCompose(saved)) return;
         LegalView.Screen screen = LegalView.screen(this, "使用公告", "个人开发的第三方客户端");
         for (String[] section : LegalText.NOTICE) LegalView.section(this, screen.content, section);

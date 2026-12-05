@@ -26,23 +26,33 @@ internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
     K4Screen(if (grades) "成绩查询" else "空教室查询", page,
         page.message, loading, page::reload) {
         item("filters") {
-            K4Card {
+            CampusCard {
                 if (controls.isNotEmpty()) {
                     if (grades) {
                         K4Title("查询条件")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             controls.forEach { control ->
-                                FilterChip(
-                                    selected = false,
+                                Surface(
                                     onClick = { control.action.run() },
                                     enabled = !loading,
-                                    label = {
-                                        Column {
-                                            Text(control.label, style = MaterialTheme.typography.labelMedium)
-                                            Text(control.value + if (control.note.isBlank()) "" else " · ${control.note}")
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            MainCaption(control.label)
+                                            Text(control.value, style = MaterialTheme.typography.titleMedium)
+                                            if (control.note.isNotBlank()) MainCaption(control.note)
                                         }
-                                    },
-                                )
+                                        MainIcon("down")
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -53,7 +63,7 @@ internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
                 if (!grades) TextButton(onClick = page::openWebQuery) { Text("在教务网页查询") }
             }
         }
-        itemsIndexed(rows) { _, row -> K4Card { K4Value(row.title, row.detail, row.value) } }
+        itemsIndexed(rows) { _, row -> CampusCard { K4Value(row.title, row.detail, row.value) } }
     }
 }
 
@@ -145,7 +155,7 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
             EduAccountActions(page::openAccount, page::openLogin, page::signOut)
         }
         if (report != null) item("summary") {
-            K4Card {
+            CampusCard {
                 K4Title("课程修读情况")
                 K4Value("平均学分绩点", "数据来自学校教务系统", report.gpa.ifBlank { "—" })
                 report.nodes.firstOrNull { it.depth <= 1 && (it.required.toFloatOrNull() ?: 0f) > 0f }
@@ -162,10 +172,10 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
             val expanded = if (row.hasChildren) row.index !in collapsed else row.index in opened
             Box(
                 Modifier
-                    .padding(start = ((node.depth - 1).coerceIn(0, 4) * 10).dp)
+                    .padding(start = ((node.depth - 1).coerceIn(0, 4) * 16).dp)
                     .animateItem(),
             ) {
-                K4Card {
+                CampusCard {
                     TextButton(onClick = {
                         if (row.hasChildren) {
                             collapsed = if (expanded) ArrayList(collapsed + row.index)
@@ -236,7 +246,7 @@ internal fun EduResultScreen(page: EduResultActivity) {
                 K4Title(table.caption.ifBlank { if (grades) "成绩（${table.rows.size} 门）" else "查询结果（${table.rows.size} 行）" })
             }
             itemsIndexed(if (grades) table.rows else table.rows.take(200)) { _, row ->
-                K4Card {
+                CampusCard {
                     if (grades) K4Value(EduResultActivity.cell(row, columns[EduTableColumns.NAME]),
                         page.details(row, columns), EduResultActivity.cell(row, columns[EduTableColumns.SCORE]))
                     row.forEachIndexed { index, cell ->

@@ -1,11 +1,10 @@
 {
-  "version": "2.6.1-beta.3",
-  "versionCode": 1902,
+  "version": "2.7.1-beta.3",
+  "versionCode": 1967,
   "notes": [
-    "本预览版通过 Gradle 构建，用于验证从 Beta.2 覆盖安装及数据保留。",
-    "保留日常课表、教务、扫码和正常用水，欢迎反馈安装和使用情况。"
+    "修复账号页版本号的交互反馈。"
   ],
-  "bytes": 6031286,
-  "sha256": "b7ef26129e05dc849c05e47fb556b587407b663678a1d2aecbd3a70c3a80ecd3",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.6.1-beta.3/campuskit-2.6.1-beta.3.apk"
+  "bytes": 13856500,
+  "sha256": "eefdbaefa82b9de93d54b4f0c5a6dba93d9e654a2afe47a6ae0f1033c62b58cc",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.7.1-beta.3/campuskit-2.7.1-beta.3.apk"
 }

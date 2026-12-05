@@ -44,7 +44,7 @@ internal fun EvaluationScreen(page: EvaluationActivity, revision: Int) {
         item("account") { EduAccountActions(page::openAccount, page::openLogin, page::signOut) }
         if (ordered.isNotEmpty()) {
             item("filters") {
-                K4Card {
+                CampusCard {
                     K4Title("评价进度")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         evaluationFilters.forEachIndexed { index, (label, state) ->
@@ -70,7 +70,7 @@ internal fun EvaluationScreen(page: EvaluationActivity, revision: Int) {
 @Composable
 private fun EvaluationCard(page: EvaluationActivity, item: EduEvaluation.Item, enabled: Boolean) {
     var expanded by remember(item) { mutableStateOf(false) }
-    K4Card {
+    CampusCard {
         K4Value(item.course.ifBlank { "学生评价" }, page.face(item), item.statusWord.ifBlank {
             when {
                 item.done() -> "已评"
@@ -118,7 +118,7 @@ internal fun EvaluationFormScreen(page: EvaluationFormActivity, revision: Int) {
             entry.comment?.let { index ->
                 item("comment-$panelIndex") {
                     val value = remember(revision) { page.commentAt(index) }
-                    K4Card {
+                    CampusCard {
                         if (page.readOnly) {
                             K4Title("评语")
                             MainCaption(value.ifBlank { "学校没有记录评语" })
@@ -155,7 +155,7 @@ private fun FormQuestion(
     val selected = remember(revision, question) { answer.pick to answer.picks.toSet() }
     val text = remember(revision, question) { answer.text }
     val enabled = editable && !question.readOnly
-    K4Card {
+    CampusCard {
         K4Title(question.title.ifBlank { "评价项" })
         if (question.required && !page.readOnly) MainCaption("必填")
         when {

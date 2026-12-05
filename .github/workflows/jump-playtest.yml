@@ -1,0 +1,352 @@
+name: CampusKit Jump Playtest
+
+on:
+  push:
+    branches: [playtest/campus-jump-iso]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: campuskit-jump-playtest
+  cancel-in-progress: true
+
+jobs:
+  package:
+    if: github.repository == 'shynekoo/CampusKit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17.0.12+7'
+      - name: Restore Android SDK and pinned inputs
+        shell: bash
+        run: |
+          python scripts/bootstrap_android.py
+          chmod -R u+x tools/android-sdk/build-tools/*/bin 2>/dev/null || true
+          find tools/android-sdk/build-tools -maxdepth 2 -type f \( -name aapt2 -o -name apksigner -o -name zipalign \) -exec chmod u+x {} +
+          printf 'ANDROID_HOME=%s/tools/android-sdk\nANDROID_SDK_ROOT=%s/tools/android-sdk\nQZXY_ANDROID_SDK=%s/tools/android-sdk\n' "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          python - <<'PY'
+          from urllib.error import HTTPError, URLError
+          from scripts import fetch_gradle_inputs as inputs
+
+          sources = (inputs.MAVEN, "https://maven-central.storage-download.googleapis.com/maven2/")
+          for source in sources:
+              inputs.MAVEN = source
+              try:
+                  inputs.restore()
+              except HTTPError as error:
+                  if error.code != 429 and not 500 <= error.code <= 599:
+                      raise
+                  print(f"Dependency repository returned HTTP {error.code}")
+              except URLError as error:
+                  print(f"Dependency repository unavailable: {error.reason}")
+              else:
+                  break
+          else:
+              raise SystemExit("Both pinned dependency sources are unavailable")
+          PY
+      - name: Build isolated playtest APK
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              def addMirror = { repositories ->
+                  repositories.maven {
+                      url = uri(centralMirror)
+                      content {
+                          excludeGroupByRegex('com[.]android([.].*)?')
+                          excludeGroupByRegex('androidx([.].*)?')
+                          excludeGroupByRegex('com[.]google[.]android[.]gms([.].*)?')
+                      }
+                  }
+              }
+              addMirror(settings.pluginManagement.repositories)
+              addMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          GRADLE
+          bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.31 -Pg1.campusBeta.versionCode=1997 :app:assembleCampusBeta
+      - name: Verify short tap and sustained charge behavior
+        shell: bash
+        run: |
+          gradle_cache="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          compiler=$(find "$gradle_cache/wrapper/dists" -name 'kotlin-compiler-embeddable-*.jar' -print -quit)
+          test -n "$compiler"
+          lib=$(dirname "$compiler")
+          stdlib=$(find "$lib" -maxdepth 1 -name 'kotlin-stdlib-*.jar' -print -quit)
+          java -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+            -no-stdlib -no-reflect -classpath "$stdlib" -d "$RUNNER_TEMP/jump-test.jar" \
+            client/android/src-kotlin/io/qzxy/lite/preview/jump/JumpGame.kt \
+            client/android/src-test-kotlin/io/qzxy/lite/preview/jump/JumpChargeTest.kt
+          java -cp "$RUNNER_TEMP/jump-test.jar:$stdlib" io.qzxy.lite.preview.jump.JumpChargeTestKt
+      - name: Sign APK for verification
+        shell: bash
+        env:
+          PERSISTENT_PLAYTEST_KEY: ${{ secrets.CAMPUSKIT_PLAYTEST_KEYSTORE_B64 }}
+          PLAYTEST_KEY_PASSWORD: ${{ secrets.CAMPUSKIT_PLAYTEST_KEYSTORE_PASSWORD }}
+        run: |
+          find build/app/outputs/apk -name '*.apk' -print > "$RUNNER_TEMP/playtest-inputs"
+          test "$(wc -l < "$RUNNER_TEMP/playtest-inputs")" -eq 1
+          read -r unsigned_apk < "$RUNNER_TEMP/playtest-inputs"
+          apk_tools="$ANDROID_HOME/build-tools/36.0.0"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/playtest.p12"' EXIT
+          if [ -n "$PERSISTENT_PLAYTEST_KEY" ] && [ -n "$PLAYTEST_KEY_PASSWORD" ]; then
+            printf '%s' "$PERSISTENT_PLAYTEST_KEY" | base64 --decode > "$RUNNER_TEMP/playtest.p12"
+            echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
+          else
+            export PLAYTEST_KEY_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/playtest.p12" -storetype PKCS12 \
+              -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
+              -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=CampusKit Emulator Test"
+            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 26 for device verification' ]; then
+              echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
+              echo '::notice::This one-off public playtest uses a separate signature.'
+            else
+              echo 'PUBLISH_PLAYTEST=false' >> "$GITHUB_ENV"
+              echo '::notice::The persistent signing key is unavailable. The APK is only used on the emulator.'
+            fi
+          fi
+          mkdir -p playtest-dist
+          signed_apk=playtest-dist/CampusKit-jump-playtest-26.apk
+          "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
+          "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
+            --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
+          "$apk_tools/apksigner" verify --verbose "$signed_apk"
+          "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
+          grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-26.apk > SHA256SUMS.txt)
+      - name: Verify long-press release on Android
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          sdk=/usr/local/lib/android/sdk
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image='system-images;android-34;google_apis;x86_64'
+          sudo chmod a+rw /dev/kvm
+          "$manager" --install "$image"
+          printf 'no\n' | "$avdmanager" create avd --force --name jump-test --package "$image"
+          "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$sdk/platform-tools/adb"
+          adb_run() {
+            timeout 35 "$adb" "$@"
+          }
+          trap 'adb_run logcat -d -s AndroidRuntime:E 2>/dev/null | tail -40 || true; adb_run emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
+          timeout 180 "$adb" wait-for-device
+          for attempt in $(seq 1 90); do
+            if [ "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1
+          for attempt in $(seq 1 4); do
+            adb_run root || true
+            timeout 30 "$adb" wait-for-device
+            if [ "$(adb_run shell id -u | tr -d '\r')" = 0 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb_run shell id -u | tr -d '\r')" = 0
+          adb_run shell wm size 540x960
+          adb_run shell wm density 160
+          adb_run shell input keyevent 82
+          adb_run install playtest-dist/CampusKit-jump-playtest-26.apk
+          dump_ui() {
+            local xml="$1"
+            adb_run shell rm -f "$xml"
+            for attempt in 1 2 3 4; do
+              if adb_run shell uiautomator dump "$xml" && adb_run shell test -s "$xml"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          for hold_ms in 650 1500 3000; do
+            adb_run shell am force-stop io.qzxy.lite.statstest
+            adb_run shell am start -W \
+              -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+              --ez io.qzxy.lite.preview.JUMP_GAME true
+            dump_ui /sdcard/before.xml >/dev/null
+            adb_run shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
+            if [ "$hold_ms" = 650 ]; then
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-26.png
+              test -s playtest-dist/CampusKit-jump-playtest-26.png
+              adb_run shell screenrecord --size 540x960 --time-limit 4 /sdcard/jump-playtest.mp4 &
+              video_pid=$!
+              sleep .7
+            fi
+            if [ "$hold_ms" = 1500 ]; then
+              adb_run shell input swipe 270 500 270 500 "$hold_ms" &
+              touch_pid=$!
+              sleep .85
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-26-charge.png
+              test -s playtest-dist/CampusKit-jump-playtest-26-charge.png
+              wait "$touch_pid"
+            else
+              adb_run shell input swipe 270 500 270 500 "$hold_ms"
+            fi
+            sleep 2
+            dump_ui /sdcard/after.xml >/dev/null
+            if [ "$hold_ms" -ge 1500 ]; then
+              adb_run shell cat /sdcard/after.xml | grep -o 'text="本局得分 0"'
+            else
+              adb_run shell cat /sdcard/after.xml | grep -oE 'text="(得分 [1-9][0-9]*|本局得分 0)"'
+            fi
+            if [ "$hold_ms" = 650 ]; then
+              wait "$video_pid"
+              adb_run pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-26.mp4
+              test -s playtest-dist/CampusKit-jump-playtest-26.mp4
+            fi
+            printf 'Hold %s ms and release completed a jump on Android.\n' "$hold_ms"
+          done
+          adb_run shell am force-stop io.qzxy.lite.statstest
+          adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+            --ez io.qzxy.lite.preview.JUMP_GAME true
+          dump_ui /sdcard/before.xml >/dev/null
+          adb_run shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
+          adb_run shell 'input motionevent DOWN 270 500; sleep 1.5; input motionevent CANCEL 270 500'
+          sleep 2
+          dump_ui /sdcard/cancel.xml >/dev/null
+          adb_run shell cat /sdcard/cancel.xml | grep -o '触摸中断，已按当前蓄力起跳'
+          adb_run shell cat /sdcard/cancel.xml | grep -o 'text="本局得分 0"'
+          printf '%s\n' 'Long hold followed by ACTION_CANCEL launched and overshot on Android.'
+          landed=false
+          for attempt in $(seq 1 5); do
+            adb_run shell am force-stop io.qzxy.lite.statstest
+            adb_run shell am start -W \
+              -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+              --ez io.qzxy.lite.preview.JUMP_GAME true
+            dump_ui /sdcard/before.xml >/dev/null
+            adb_run shell input swipe 270 500 270 500 690
+            sleep .95
+            dump_ui /sdcard/landed.xml >/dev/null
+            if adb_run shell cat /sdcard/landed.xml | grep -oE 'text="得分 [1-9][0-9]*"'; then
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-26-landed.png
+              landed=true
+              break
+            fi
+          done
+          test "$landed" = true
+          test -s playtest-dist/CampusKit-jump-playtest-26-landed.png
+          adb_run shell am force-stop io.qzxy.lite.statstest
+          # Seed an existing eligible player in the isolated emulator installation.
+          printf '%s\n' '<map><int name="best" value="200"/><string name="skin">CAT</string></map>' > "$RUNNER_TEMP/jump-game.xml"
+          adb_run push "$RUNNER_TEMP/jump-game.xml" /data/local/tmp/jump-game.xml
+          adb_run shell 'app=/data/user/0/io.qzxy.lite.statstest; owner=$(stat -c %u:%g "$app"); cp /data/local/tmp/jump-game.xml "$app/shared_prefs/jump-game.xml"; chown "$owner" "$app/shared_prefs/jump-game.xml"; chmod 660 "$app/shared_prefs/jump-game.xml"; restorecon "$app/shared_prefs/jump-game.xml"'
+          adb_run shell am start -W \
+            -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+            --ez io.qzxy.lite.preview.JUMP_GAME true --ez campuskit.jump.platform_preview true
+          dump_ui /sdcard/route.xml >/dev/null
+          adb_run shell cat /sdcard/route.xml | grep '下一块 · 移动' >/dev/null
+          adb_run shell cat /sdcard/route.xml | grep -o 'text="最高 200"'
+          adb_run shell screenrecord --size 540x960 --time-limit 22 /sdcard/platform-route.mp4 &
+          route_pid=$!
+          sleep .65
+          previous_score=0
+          for jump in 1 2 3 4; do
+            adb_run shell input swipe 270 500 270 500 660
+            sleep 1
+            dump_ui /sdcard/route.xml >/dev/null
+            score=$(adb_run shell cat /sdcard/route.xml | sed -nE 's/.*text="得分 ([0-9]+)".*/\1/p')
+            test "$score" -gt "$previous_score"
+            if [ "$jump" = 1 ]; then
+              adb_run shell cat /sdcard/route.xml | grep '下一块 · 旋转' >/dev/null
+            fi
+            if [ "$jump" = 2 ]; then
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-26-platforms.png
+            fi
+            previous_score="$score"
+          done
+          # Hold and release from the spring while recording the moving assembly.
+          adb_run shell input swipe 270 500 270 500 560
+          wait "$route_pid"
+          adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-26-platforms.mp4
+          test -s playtest-dist/CampusKit-jump-playtest-26-platforms.mp4
+          test -s playtest-dist/CampusKit-jump-playtest-26-platforms.png
+          dump_ui /sdcard/before-pause.xml >/dev/null
+          adb_run shell cat /sdcard/before-pause.xml > "$RUNNER_TEMP/before-pause.xml"
+          read -r back_x back_y < <(python -c '
+          import re, sys, xml.etree.ElementTree as ET
+          node = next(n for n in ET.parse(sys.argv[1]).iter("node") if n.get("text") == "返回")
+          x1, y1, x2, y2 = map(int, re.findall(r"[0-9]+", node.get("bounds")))
+          print((x1+x2)//2, (y1+y2)//2)
+          ' "$RUNNER_TEMP/before-pause.xml")
+          adb_run shell input tap "$back_x" "$back_y"
+          dump_ui /sdcard/pause.xml >/dev/null
+          adb_run shell cat /sdcard/pause.xml > "$RUNNER_TEMP/pause.xml"
+          if grep -Fq 'text="音效"' "$RUNNER_TEMP/pause.xml"; then exit 1; fi
+          for choice in '返回游戏' '重新开始' '退出游戏'; do
+            grep -oF "text=\"$choice\"" "$RUNNER_TEMP/pause.xml"
+          done
+          adb_run shell input keyevent KEYCODE_BACK
+          sleep .6
+          dump_ui /sdcard/resumed.xml >/dev/null
+          adb_run shell cat /sdcard/resumed.xml | grep -oF 'text="最高 200"'
+          adb_run shell input keyevent KEYCODE_BACK
+          sleep .4
+          dump_ui /sdcard/system-pause.xml >/dev/null
+          adb_run shell cat /sdcard/system-pause.xml | grep -oF 'text="返回游戏"'
+          adb_run shell input keyevent KEYCODE_BACK
+          sleep .5
+          dump_ui /sdcard/audio-on.xml >/dev/null
+          adb_run shell cat /sdcard/audio-on.xml > "$RUNNER_TEMP/audio-on.xml"
+          read -r audio_x audio_y < <(python -c '
+          import re, sys, xml.etree.ElementTree as ET
+          node = next(n for n in ET.parse(sys.argv[1]).iter("node") if n.get("content-desc") == "关闭音效")
+          x1, y1, x2, y2 = map(int, re.findall(r"[0-9]+", node.get("bounds")))
+          print((x1+x2)//2, (y1+y2)//2)
+          ' "$RUNNER_TEMP/audio-on.xml")
+          adb_run shell input tap "$audio_x" "$audio_y"
+          dump_ui /sdcard/audio-off.xml >/dev/null
+          adb_run shell cat /sdcard/audio-off.xml | grep -oF 'content-desc="开启音效"'
+          adb_run shell input tap "$audio_x" "$audio_y"
+          # A real score earned after cumulative 999 grants the robot; no score-screen shortcut.
+          adb_run shell am force-stop io.qzxy.lite.statstest
+          printf '%s\n' '<map><int name="best" value="199"/><int name="total_score" value="999"/></map>' > "$RUNNER_TEMP/jump-gift.xml"
+          adb_run push "$RUNNER_TEMP/jump-gift.xml" /data/local/tmp/jump-gift.xml
+          adb_run shell 'app=/data/user/0/io.qzxy.lite.statstest; owner=$(stat -c %u:%g "$app"); cp /data/local/tmp/jump-gift.xml "$app/shared_prefs/jump-game.xml"; chown "$owner" "$app/shared_prefs/jump-game.xml"; chmod 660 "$app/shared_prefs/jump-game.xml"; restorecon "$app/shared_prefs/jump-game.xml"'
+          gifted=false
+          for attempt in $(seq 1 8); do
+            adb_run shell am force-stop io.qzxy.lite.statstest
+            adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+              --ez io.qzxy.lite.preview.JUMP_GAME true --ez campuskit.jump.platform_preview true
+            adb_run shell input swipe 270 500 270 500 690
+            sleep 1
+            dump_ui /sdcard/gift.xml >/dev/null
+            if adb_run shell cat /sdcard/gift.xml | grep -qF 'text="感谢同学的支持"'; then
+              gifted=true
+              break
+            fi
+          done
+          test "$gifted" = true
+          adb_run shell cat /sdcard/gift.xml | grep -oF 'text="感谢同学的支持"'
+          prefs=/data/user/0/io.qzxy.lite.statstest/shared_prefs/jump-game.xml
+          adb_run shell cat "$prefs" | grep -F 'name="robot_gift" value="true"'
+          adb_run shell cat "$prefs" | grep -F 'name="total_score" value="1000"'
+      - name: Publish standalone playtest prerelease
+        if: env.PUBLISH_PLAYTEST == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp client/android/res/raw/jump_sound_charge.wav playtest-dist/CampusKit-jump-playtest-26-charge.wav
+          cp client/android/res/raw/jump_sound_robot_charge.wav playtest-dist/CampusKit-jump-playtest-26-robot-charge.wav
+          assets=(playtest-dist/CampusKit-jump-playtest-26-robot-charge.wav playtest-dist/CampusKit-jump-playtest-26-charge.wav playtest-dist/CampusKit-jump-playtest-26.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-26.png playtest-dist/CampusKit-jump-playtest-26-charge.png playtest-dist/CampusKit-jump-playtest-26.mp4 playtest-dist/CampusKit-jump-playtest-26-landed.png playtest-dist/CampusKit-jump-playtest-26-platforms.png playtest-dist/CampusKit-jump-playtest-26-platforms.mp4)
+          gh release create jump-playtest-26 "${assets[@]}" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 26" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。棋子为柔和上滑哨音，机器人为电子充能音，松手即停。音效开关移到游戏右上角，返回面板显示分数和三项操作。机器人最高分 200 解锁，累计得分 1000 且最高分未达标时赠送。幽灵台可站立 3 秒。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

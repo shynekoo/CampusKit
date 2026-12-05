@@ -104,15 +104,54 @@ def main():
     require(activity, "showCompose(saved);", "TimetableActivity", "restore Compose before the initial render")
     require(compose_main, "stateHolder.SaveableStateProvider(tab)", "ComposeMain", "save scroll separately per tab")
     require(compose_main, "page.openTab(index)", "ComposeMain", "only MainNavigator changes the active tab")
+    require(compose_main, "Theme.floatingBottomBar()", "ComposeMain", "apply the shared saved bottom bar style")
     require(compose_main, "safeDrawingPadding().imePadding()", "ComposeMain", "honor system bars and IME")
-    require(compose_main, "detectHorizontalDragGestures", "ComposeMain", "edge tabs swipe back to the timetable")
-    require(compose_main, "tab == 0 && dragged > swipeThreshold", "ComposeMain",
+    require(compose_main, "then(capture).swipeIntoTimetable(page, tab)", "ComposeMain",
+            "both swipes are handled by the shared tab content")
+    require(compose_main, "awaitPointerEvent(PointerEventPass.Initial)", "ComposeMain",
+            "the parent resolves horizontal movement before child click and scroll handlers")
+    require(compose_main, "else -> return this", "ComposeMain", "week paging keeps its own gestures")
+    require(compose_main, "previousTab != tab && MotionSpec.shouldAnimate(page)", "ComposeMain",
+            "animate only a tab change when system motion is enabled")
+    require(compose_main, "Animatable(if (animate) 0f else 1f)", "ComposeMain",
+            "set the entering frame before drawing and show initial or restored tabs immediately")
+    require(compose_main, "val entryDirection = remember { if (tab > previousTab) 1f else -1f }",
+            "ComposeMain", "keep the entry direction based on tab order for the full transition")
+    require(compose_main, "translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)",
+            "ComposeMain", "slide the page horizontally in the direction implied by the navigation bar")
+    require(compose_main, "tween(MotionSpec.TAB_ENTER_DURATION.toInt())", "ComposeMain",
+            "use the shared tab transition timing")
+    require(compose_main, "0 -> 1 // Today", "ComposeMain",
             "today page swipes right into the timetable")
-    require(compose_main, "tab == 2 && dragged < -swipeThreshold", "ComposeMain",
+    require(compose_main, "2 -> -1 // Account", "ComposeMain",
             "account page swipes left into the timetable")
+    require(compose_main, "abs(delta.y) >= slop && abs(delta.y) >= abs(delta.x)", "ComposeMain",
+            "allow vertically dominant gestures to scroll without switching tabs")
+    require(compose_main, "if (tab == 0) page.showCurrentSchedule() else page.openTab(1)", "ComposeMain",
+            "preserve the current-week entry from Today and the selected-week entry from Account")
+    forbid(compose_today, ".pointerInput(", "ComposeToday", "do not install a second horizontal gesture handler")
     require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
     require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
     require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")
+    require(compose_week, "coerceAtLeast(0.dp).roundToPx() / sections", "ComposeWeek",
+            "size the grid from its measured viewport on first layout")
+    require(compose_week, "onClick = page::goCurrentWeek", "ComposeWeek", "locate icon reuses the week jump")
+    require(compose_week, "onClick = page::manage, enabled = !unreadable && !importing", "ComposeWeek",
+            "toolbar menu keeps the timetable management action and its import guard")
+    require(compose_week, 'MainIcon("menu"', "ComposeWeek", "the toolbar uses a three-line menu icon")
+    require(compose_week, 'MainIcon("current-week"', "ComposeWeek", "show a labelled icon instead of a second button row")
+    require(compose_week, "HorizontalPager(", "ComposeWeek", "drag outgoing and adjacent week together")
+    require(compose_week, "page.dayDate(it, boardWeek)", "ComposeWeek", "each visible board has its own dates")
+    require(compose_week, "if (animate) {\n                launch {\n                    pager.animateScrollToPage(destination, animationSpec = settle)",
+            "ComposeWeek", "return to the current week animates even across several pages")
+    require(compose_week, "snapAnimationSpec = settle", "ComposeWeek", "release settles with the same spring as button paging")
+    require(compose_week, "remember(boardWeek) { ScrollState(readingPosition) }", "ComposeWeek",
+            "settling does not replace the incoming board's scroll state")
+    require(compose_week, "remember(boardRevision, boardWeek)", "ComposeWeek",
+            "week selection does not rebuild the contents of already prepared boards")
+    require(compose_week, "snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }", "ComposeWeek", "commit only the settled week")
+    require(compose_main, "drawLayer(backdrop)", "ComposeMain", "sample the page behind floating glass")
+    require(compose_main, "frost.renderEffect = blur", "ComposeMain", "blur the sampled page behind the bar")
     require(compose_week, "page.shiftWeek(if (drag < 0) 1 else -1)", "ComposeWeek", "swipe commits a single week")
     require(compose_week, "page.showCourses(block.courses)", "ComposeWeek", "course details retain conflict resolution")
     require(compose_week, "page.edit(null, day, section)", "ComposeWeek", "empty cells keep their add target")
@@ -136,6 +175,10 @@ def main():
     require(compose_k5, "view is FrameLayout -> NativeControl(", "ComposeK5",
             "camera SurfaceView stays in the native preview")
     require(compose_k5, "page::onBackPressed", "ComposeK5", "return to the original Activity callback")
+    require(compose_k5, "if (stackedHeader)", "ComposeK5", "give account titles a separate row below back")
+    require(compose_k5, "item.view === scanActions", "ComposeK5", "lay out camera actions in the centered column")
+    require(compose_k5, "refresh.performClick()", "ComposeK5", "toolbar refresh reuses the original guarded action")
+    require(compose_k5, "it !== toolbarRefresh", "ComposeK5", "do not duplicate the refresh in the scrollable content")
 
     compose_k4 = (compose_dir / "ComposeK4.kt").read_text(encoding="utf-8")
     for activity_name, screen_name in (
@@ -296,7 +339,7 @@ def main():
             "academic categories must render as a tree, not one flat card per node")
     require(status, "node.depth <= 2", "AcademicStatusActivity",
             "first/second-level categories own the cards")
-    require(status, "dp(14) * Math.max(0, node.depth - 2)", "AcademicStatusActivity",
+    require(status, "dp(20) * Math.min(4, Math.max(0, node.depth - 2))", "AcademicStatusActivity",
             "nested rows must indent by depth so 一级/二级 read as levels")
     show_block = status[status.find("private void show(EduAcademic.Report report)"):status.find("private void tree(")]
     checks += 1
@@ -787,12 +830,12 @@ def main():
     require(privacy_src, '"edu-account-state"', "PrivacyActivity", "全部清除仍覆盖教务账号状态")
     require(notice_page, "LegalText.NOTICE", "NoticeActivity", "公告页读共享文案")
     require(notice_dialog, "LegalText.NOTICE", "NoticeDialog", "首次启动弹窗与公告页同源")
-    require(notice_dialog, "VERSION = 3", "NoticeDialog", "公告文案改版后应重新提醒一次")
+    require(notice_dialog, "VERSION = 4", "NoticeDialog", "公告文案改版后应重新提醒一次")
     require(manifest, 'android:name=".NoticeActivity"', "AndroidManifest",
             "使用公告页需要注册，否则入口点了会崩")
     require(manifest, 'android:name=".PrivacyActivity"', "AndroidManifest",
             "数据与隐私页仍在清单里")
-    # --- 匿名使用统计已整体删除：客户端不得再有任何入口、上报代码或构建开关 -----------
+    # --- 旧统计入口与实现不得恢复，新模块复用首次公告及现有清除操作 -----------
     more_src = (PREVIEW / "MoreActivity.java").read_text(encoding="utf-8")
     app_src = (PREVIEW / "App.java").read_text(encoding="utf-8")
     forbid(more_src, "analyticsSetting", "MoreActivity", "统计开关已删除，不再保留未调用的方法")
@@ -800,7 +843,36 @@ def main():
     forbid(app_src, "AnalyticsReporter", "App", "前台切换不再触发统计")
     forbid(privacy_src, "AnalyticsReporter", "PrivacyActivity", "隐私页不再请求删除统计记录")
     forbid(privacy_src, "匿名使用统计", "PrivacyActivity", "隐私页不得再描述已删除的统计功能")
-    forbid(legal, "匿名使用统计", "LegalText", "隐私说明已删除统计章节")
+    require(notice_dialog, "UsageStatistics.choose(activity, true)", "NoticeDialog", "明确同意后可采集")
+    require(notice_dialog, "UsageStatistics.choose(activity, false)", "NoticeDialog", "可拒绝并继续使用")
+    require(notice_page, "NoticeDialog.showForReview(this)", "NoticeActivity", "从原公告重新确认或撤回")
+    require(privacy_src, "UsageStatistics.choose(context, false)", "PrivacyActivity", "清除本机数据撤销同意")
+    stats = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/UsageStatistics.kt").read_text(encoding="utf-8")
+    require(stats, 'if (!available() || !consent(app).getBoolean("accepted-v1", false)', "UsageStatistics", "公告明确同意前不采样")
+    require(stats, 'if (consent(app).getBoolean("accepted-v1", false))', "UsageStatistics", "执行网络请求前再次核对同意")
+    require(stats, "application.noBackupFilesDir", "UsageStatistics", "安装标识排除在 Android 备份外")
+    require(stats, "runCatching { post(payload) }.getOrDefault(0)", "UsageStatistics", "网络失败与 Activity 线程隔离")
+    require(stats, "connection.instanceFollowRedirects = false", "UsageStatistics", "不向跳转地址发送统计事件")
+    # 版本号保留静默五连点，令牌不进构建配置或 APK。
+    stats_page = (PREVIEW / "StatisticsActivity.java").read_text(encoding="utf-8")
+    summary_src = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/StatsSummary.kt").read_text(encoding="utf-8")
+    compose_settings = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeSettings.kt").read_text(encoding="utf-8")
+    android_gradle = (ROOT / "client/android/build.gradle").read_text(encoding="utf-8")
+    compose_main_src = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeMain.kt").read_text(encoding="utf-8")
+    timetable_java = (PREVIEW / "TimetableActivity.java").read_text(encoding="utf-8")
+    require(compose_main_src, "detectTapGestures(onTap", "ComposeMain", "版本号手势不显示点击反馈")
+    require(compose_main_src, "if (StatsGate.tap()) page.startActivity", "ComposeMain", "五连点打开汇总")
+    require(timetable_java, "version.setSoundEffectsEnabled(false)", "TimetableActivity", "原生版本号无点击声")
+    require(timetable_java, "if(StatsGate.tap()) a.startActivity", "TimetableActivity", "原生页面保留五连点")
+    forbid(more_src, "StatisticsActivity", "MoreActivity", "更多页不得露出汇总入口")
+    forbid(compose_settings, "Intent(page, StatisticsActivity::class.java)", "ComposeSettings",
+           "设置页不得露出汇总入口")
+    forbid(android_gradle, "INTERNAL_STATS", "build.gradle", "汇总页不再依赖内部编译开关")
+    require(compose_settings, "is StatisticsActivity ->", "ComposeSettings", "Compose 设置容器仍承接汇总页")
+    require(summary_src, "connection.instanceFollowRedirects = false", "StatsSummary", "读取汇总不跟随跳转")
+    require(summary_src, '"Authorization"', "StatsSummary", "只读令牌只通过请求头传递")
+    require(summary_src, "valid(token)", "StatsSummary", "请求前校验令牌形态")
+    forbid(android_gradle, "statsReadToken", "build.gradle", "只读令牌不得作为构建属性写进安装包")
     assert not (PREVIEW / "AnalyticsPreferences.java").exists(), "统计偏好类应已删除"
     assert not (PREVIEW / "AnalyticsReporter.java").exists(), "统计上报类应已删除"
     # 老版本留下的偏好文件仍要被「清除全部本机数据」覆盖，否则升级用户会带着旧标识。
@@ -854,12 +926,16 @@ def main():
         except ValueError:
             failures.append("AppChangelog: %s 的发布日期不是合法日期（%s）" % (version, day))
 
-    # 与线上正式清单对齐：最新一条必须是 update.json 指向的那一版。发版忘了加日志、
-    # 或者把还没发布的版本写进来，这里都会红。
-    online = json.loads((ROOT / "delivery/update/update.json").read_text(encoding="utf-8"))
+    # 渠道可分批上线，版本记录以已同步的正式清单中 versionCode 最高的一份为准。
+    release_manifests = ("update.json", "update-github.json", "update-gitee.json")
+    online = max(
+        (json.loads((ROOT / "delivery/update" / name).read_text(encoding="utf-8"))
+         for name in release_manifests),
+        key=lambda manifest: int(manifest["versionCode"]),
+    )
     checks += 1
     if entries and (versions[0] != online["version"] or codes[0] != int(online["versionCode"])):
-        failures.append("AppChangelog: 最新条目（%s / %s）与线上 update.json（%s / %s）不一致"
+        failures.append("AppChangelog: 最新条目（%s / %s）与最新正式清单（%s / %s）不一致"
                         % (versions[0] if versions else "-", codes[0] if codes else "-",
                            online["version"], online["versionCode"]))
     checks += 1
@@ -946,6 +1022,7 @@ def main():
             "点弹窗外或返回键取消，开关也要拨回关闭")
     require(more_src, "() -> revert(moved, settling)", "MoreActivity", "旧 View 的取消回调复位开关")
     compose_settings = (ROOT / "client/android/src-kotlin/io/qzxy/lite/preview/ComposeSettings.kt").read_text(encoding="utf-8")
+    require(compose_settings, "page.setFloatingBottomBar(floating)", "ComposeSettings", "save the selected style through the existing theme settings")
     require(compose_settings, "page.changePreview(enabled", "ComposeSettings", "Compose 预览开关走共同确认入口")
     require(compose_settings, "page.confirm(true)", "ComposeSettings", "清除全部数据走原有确认入口")
     require(compose_settings, "page.confirm(false)", "ComposeSettings", "清除登录状态走原有确认入口")

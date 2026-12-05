@@ -217,6 +217,12 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
         add(column, row);
         caption(column, chosen == 0 ? "默认 #275DAD" : "自定义 " + hex(chosen) + "，长按任一卡片恢复默认。");
 
+        heading(column, "底栏样式");
+        LinearLayout bottomBar = card();
+        add(bottomBar, segmented(new String[]{"贴底", "悬浮玻璃"}, Theme.floatingBottomBar() ? 1 : 0,
+            value -> setFloatingBottomBar(value == 1)));
+        add(column, bottomBar);
+
         heading(column, "交互");
         LinearLayout motion = card();
         toggleRow(motion, "返回手势动画", "系统支持时跟手缩成卡片", Theme.slide(), value -> {
@@ -285,6 +291,7 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
     void setAppMode(int mode) { Theme.setMode(this, mode); render(); }
     void resetAppAccent() { Theme.setAccent(this, 0); render(); }
+    void setFloatingBottomBar(boolean enabled) { Theme.setFloatingBottomBar(this, enabled); render(); }
     void setBackAnimation(boolean enabled) {
         Theme.setSlide(this, enabled);
         refreshBackMode();
@@ -319,12 +326,11 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
         heading(column, "课程配色");
         LinearLayout palette = card();
-        add(palette, segmented(new String[]{"默认", "自定义"}, Theme.palette(), value -> {
-            if (value == Theme.BUILT_IN) Theme.resetCustomFills(this);
-            else Theme.setPalette(this, Theme.PICKED);
-            render();
-        }));
-        caption(palette, Theme.palette() == Theme.PICKED ? "点一格改一个颜色，恢复默认会把整组还原。" : "内置 18 色，按课程名分配，两门课不会撞色。");
+        paletteOption(palette, Theme.OCEAN, "海盐蓝绿");
+        paletteOption(palette, Theme.BUILT_IN, "经典");
+        paletteOption(palette, Theme.SUNSET, "落日橘粉");
+        paletteOption(palette, Theme.PICKED, "自定义");
+        caption(palette, Theme.palette() == Theme.PICKED ? "点一格改一个颜色。切换配色会保留已选的自定义颜色。" : "每套 18 色。切换配色时沿用课程的颜色位置。");
         if (Theme.palette() == Theme.PICKED) {
             gap(palette, 10);
             LinearLayout slots = new LinearLayout(this);
@@ -338,6 +344,10 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
                 TextView cell = new TextView(this);
                 int fill = Theme.fill(slot);
                 cell.setBackground(AppUi.shape(this, fill, 9));
+                cell.setText(String.valueOf(slot + 1));
+                cell.setTextSize(12);
+                cell.setTextColor(Theme.readableOn(fill));
+                cell.setGravity(Gravity.CENTER);
                 cell.setContentDescription("第 " + (slot + 1) + " 种课程颜色 " + hex(fill));
                 cell.setOnClickListener(v -> ColorDialog.show(this, "第 " + (index + 1) + " 种课程颜色", Theme.fill(index), color -> {
                     Theme.setCustomFill(this, index, color); render();
@@ -408,6 +418,35 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
 
         gap(column, 20);
         caption(column, "课表外观只作用于课表本身，不会改动课程的数据。");
+    }
+
+    private void paletteOption(LinearLayout parent, int option, String label) {
+        boolean selected = Theme.palette() == option;
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(10), dp(8), dp(10), dp(8));
+        row.setBackground(AppUi.shape(this, selected ? AppUi.SOFT : AppUi.SURFACE, 10));
+        row.setSelected(selected);
+        TextView title = bold(selected ? label + "  ✓" : label, 15);
+        add(row, title);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        for (int slot = 0; slot < io.qzxy.lite.core.TimetablePalette.SIZE; slot++) {
+            View swatch = new View(this);
+            swatch.setBackground(AppUi.shape(this, Theme.fill(slot, option), 3));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(14), 1);
+            params.setMarginEnd(dp(2));
+            strip.addView(swatch, params);
+        }
+        gap(row, 5);
+        add(row, strip);
+        row.setContentDescription(label + (selected ? "，已选中" : ""));
+        row.setOnClickListener(v -> {
+            Theme.setPalette(this, option);
+            render();
+        });
+        add(parent, row);
+        gap(parent, 4);
     }
 
     private void pickInk() {

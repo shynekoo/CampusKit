@@ -42,6 +42,9 @@ public final class ScanActivity extends K5Page implements SurfaceHolder.Callback
     private FrameLayout viewport;
     private TextView status, hint;
     private Button retry, useCode;
+    private LinearLayout scanActions;
+
+    View k5ScanActions() { return scanActions; }
     private ImageView torch;
     private LinearLayout zoomRow;
     private boolean torchOn;
@@ -91,19 +94,17 @@ public final class ScanActivity extends K5Page implements SurfaceHolder.Callback
             });
         }
 
-        // Header: one back link and one line naming the campus app this camera is aimed at.
-        LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = label("‹ 返回", 15); back.setTextColor(AppUi.ACCENT);
-        back.setPadding(dp(6), dp(12), dp(8), dp(12)); back.setContentDescription("返回");
-        back.setOnClickListener(v -> finish()); header.addView(back, new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(0, dp(2), 0, dp(6));
-        titles.addView(heading("扫一扫"));
+        back.setPadding(dp(2), dp(12), dp(8), dp(12)); back.setContentDescription("返回");
+        back.setOnClickListener(v -> finish());
+        root.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        TextView title = heading("扫一扫");
+        title.setTextSize(34);
+        root.addView(title);
         TextView mode = k5Text();
         mode.setText(life798 ? "慧生活798 · 对准设备上的二维码" : "趣智校园 · 对准设备上的二维码");
-        mode.setTextSize(12); mode.setTextColor(AppUi.MUTED); mode.setPadding(0, dp(1), 0, 0);
-        titles.addView(mode); header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(header);
+        mode.setTextSize(12); mode.setTextColor(AppUi.MUTED); mode.setPadding(0, dp(1), 0, dp(6));
+        root.addView(mode);
 
         // Camera: a dark rounded stage, the preview letterboxed inside it, and the target on top.
         viewport = new FrameLayout(this);
@@ -169,17 +170,19 @@ public final class ScanActivity extends K5Page implements SurfaceHolder.Callback
         panel.addView(status);
         root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
-        // Two equal halves: scan again, or open the keypad code when the sticker is out of reach.
-        LinearLayout actionRow = new LinearLayout(this);
-        retry = button("重新扫描", this::rescan);
+        scanActions = new LinearLayout(this);
+        scanActions.setOrientation(LinearLayout.VERTICAL);
+        scanActions.setGravity(Gravity.CENTER_HORIZONTAL);
+        retry = button(life798 ? "重新扫描" : "重新扫码", this::rescan);
         retry.setTextSize(15);
-        actionRow.addView(retry, new LinearLayout.LayoutParams(0, -2, 1));
+        scanActions.addView(retry, new LinearLayout.LayoutParams(-2, -2));
         useCode = button("使用码", () -> startActivity(new Intent(this, UseCodeActivity.class)));
         useCode.setTextSize(15);
         useCode.setVisibility(life798 ? View.GONE : View.VISIBLE);
-        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(0, -2, 1);
-        codeParams.leftMargin = dp(8); actionRow.addView(useCode, codeParams);
-        root.addView(actionRow);
+        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(-2, -2);
+        codeParams.topMargin = dp(6);
+        scanActions.addView(useCode, codeParams);
+        root.addView(scanActions, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root); root.requestApplyInsets();
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
@@ -195,7 +198,7 @@ public final class ScanActivity extends K5Page implements SurfaceHolder.Callback
         super.onRequestPermissionsResult(request, permissions, grants);
         if (request == CAMERA_PERMISSION) {
             if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) startCamera();
-            else status.setText("相机权限未开启，请授权后重新扫描。");
+            else status.setText("相机权限未开启，请授权后重试。");
         }
     }
     private void startCamera() {
@@ -334,7 +337,7 @@ public final class ScanActivity extends K5Page implements SurfaceHolder.Callback
             status.setText("设备二维码已识别，正在核对设备与订单状态…\n识别二维码不会开启用水。");
             verify();
         }
-        catch (IllegalArgumentException invalid) { status.setText(invalid.getMessage() + "。可点击重新扫描。"); }
+        catch (IllegalArgumentException invalid) { status.setText(invalid.getMessage() + "。可点击「" + retry.getText() + "」重试。"); }
     }
     /**
      * Hands the parsed code to the device page.

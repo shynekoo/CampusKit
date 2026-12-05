@@ -26,7 +26,7 @@ internal fun DiagnosticScreen(page: DiagActivity, revision: Int) {
         TextButton(onClick = page::openReport) { Text("故障报告") }
     }) {
         item("recording") {
-            K4Card {
+            CampusCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { K4Title(if (running) "正在记录" else "记录已暂停") }
                     Switch(running, page::changeRecording,
@@ -44,7 +44,7 @@ internal fun DiagnosticScreen(page: DiagActivity, revision: Int) {
             }
         }
         item("filters") {
-            K4Card {
+            CampusCard {
                 K4Title("筛选记录")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("全部等级" to 0, "错误" to DiagEvent.ERROR, "警告" to DiagEvent.WARN, "信息" to DiagEvent.INFO)
@@ -77,7 +77,7 @@ internal fun DiagnosticScreen(page: DiagActivity, revision: Int) {
 private fun DiagnosticCard(page: DiagActivity, entry: Diag.Entry) {
     var expanded by remember(entry.event.line) { mutableStateOf(false) }
     val event = entry.event
-    K4Card {
+    CampusCard {
         Text("${event.time} · ${DiagCatalog.module(event.module)} · ${DiagEvent.name(event.level)}",
             style = MaterialTheme.typography.labelMedium,
             color = if (event.atLeast(DiagEvent.ERROR)) MaterialTheme.colorScheme.error
@@ -109,7 +109,7 @@ internal fun DiagnosticReportScreen(page: DiagReportActivity, revision: Int) {
     val draft = remember(revision) { page.draftDescription }
     K4Screen("故障报告", page) {
         item("description") {
-            K4Card {
+            CampusCard {
                 K4Title("问题描述")
                 ModuleChoice(selected, DiagReportActivity.MODULES.map { it[0] to it[1] }, page::selectModule)
                 OutlinedTextField(
@@ -121,7 +121,7 @@ internal fun DiagnosticReportScreen(page: DiagReportActivity, revision: Int) {
             }
         }
         item("sharing") {
-            K4Card {
+            CampusCard {
                 K4Title("分享前请检查")
                 MainCaption("报告包含应用版本、系统版本、设备型号、所选模块、问题描述、最近 ${DiagReportActivity.MAX_RECORDS} 条脱敏记录和最近一次异常。")
                 MainCaption("请勿在问题描述中填写个人信息。报告由你自行复制或导出。")

@@ -38,11 +38,29 @@ import java.nio.charset.StandardCharsets;
 import io.qzxy.lite.core.UpdateSources;
 
 public final class MoreActivity extends SettingsPage {
+    public static final String EXTRA_JUMP_GAME = "io.qzxy.lite.preview.JUMP_GAME";
     private static final String REPO = "https://github.com/shynekoo/CampusKit";
 
     /** Project licence. Third-party components keep their own terms — see client/THIRD_PARTY.md. */
     private static final String LICENCE = "Mozilla Public License 2.0";
     private static final int LICENCE_TEXT = R.raw.mpl_license;
+
+    private Runnable jumpBackAction;
+
+    public void setJumpBackAction(Runnable action) {
+        jumpBackAction = action;
+    }
+
+    @Override
+    protected boolean backMayStay() {
+        return getIntent().getBooleanExtra(EXTRA_JUMP_GAME, false);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (jumpBackAction != null) jumpBackAction.run();
+        else super.onBackPressed();
+    }
 
     private int dp(int n) { return AppUi.dp(this, n); }
 
@@ -335,8 +353,13 @@ public final class MoreActivity extends SettingsPage {
         startActivity(new Intent(this, PrivacyActivity.class));
     }
 
+    @Override protected boolean usesCardBack() {
+        return !getIntent().getBooleanExtra(EXTRA_JUMP_GAME, false);
+    }
+
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (!usesCardBack()) CardLayer.clearPending();
         if (showCompose(saved)) return;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

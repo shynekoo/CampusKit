@@ -25,7 +25,7 @@ public final class PrivacyActivity extends SettingsPage {
     private static final int DANGER = 0xffb42318;
     static final String CLEARING_EXPLANATION =
         "清除登录状态只删趣智校园、慧生活798、教务系统三份会话，课表保留；"
-        + "清除全部会把课表、背景和组件设置一并删除，无法恢复，但课表之后可以从教务系统重新导入。";
+        + "清除全部会把课表、背景、组件设置和游戏最高分一并删除，无法恢复，但课表之后可以从教务系统重新导入。";
     /**
      * Everything the app writes as settings; cleared only by the "all" action.
      * pickup-widget no longer has a writer (the Cainiao widget host was removed), but installs from
@@ -33,7 +33,7 @@ public final class PrivacyActivity extends SettingsPage {
      */
     private static final String[] SETTINGS = {
         "campus-v1", "pickup-widget", "water-history",
-        "edu-account-state", "life798-login-ui", "notice-v1", "update-v1",
+        "edu-account-state", "life798-login-ui", "notice-v1", "update-v1", "jump-game",
         // 匿名统计已删除；这一项只为清掉老版本留下的开关、随机标识与待删除标记。
         "analytics-v1"
     };
@@ -181,6 +181,7 @@ public final class PrivacyActivity extends SettingsPage {
             } catch (Exception failure) { failed.append("教务登录态 "); }
             if (everything) {
                 try { new PendingUseVault(context).clear(); } catch (Exception failure) { failed.append("未结用水记录 "); }
+                UsageStatistics.choose(context, false);
                 TimetableStore.wipe(context);
                 for (String name : SETTINGS) context.getSharedPreferences(name, MODE_PRIVATE).edit().clear().commit();
             }

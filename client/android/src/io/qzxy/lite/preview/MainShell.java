@@ -21,6 +21,7 @@ final class MainShell extends LinearLayout {
     final FrameLayout headerHost;
     final FrameLayout contentHost;
     final AnimatedNavBar navBar;
+    private final LinearLayout navHolder;
 
     MainShell(Activity activity, AnimatedNavBar.Listener navListener) {
         super(activity);
@@ -31,11 +32,11 @@ final class MainShell extends LinearLayout {
         contentHost = new FrameLayout(activity);
         navBar = new AnimatedNavBar(activity, navListener);
 
-        LinearLayout navHolder = new LinearLayout(activity);
+        navHolder = new LinearLayout(activity);
         navHolder.setOrientation(LinearLayout.VERTICAL);
         // 外观修正：水平/底部留白从 8dp 收敛到 4dp，缩小无意义留白；顶部仍留 2dp 与内容分隔。
         // 左右边距仍叠加在 shell 的 AppUi.side() 自适应之上，系统导航栏 Insets 仍只在 shell 处理一次。
-        navHolder.setPadding(AppUi.dp(activity, 4), AppUi.dp(activity, 2), AppUi.dp(activity, 4), AppUi.dp(activity, 4));
+        refreshNavStyle();
         navHolder.addView(navBar, new LinearLayout.LayoutParams(-1, -2));
 
         addView(headerHost, new LinearLayout.LayoutParams(-1, -2));
@@ -54,5 +55,14 @@ final class MainShell extends LinearLayout {
             return insets;
         });
         setPadding(side, topGap, side, 0);
+    }
+
+    void refreshNavStyle() {
+        boolean floating = Theme.floatingBottomBar();
+        int side = AppUi.dp(getContext(), floating ? 16 : 4);
+        navHolder.setPadding(side, AppUi.dp(getContext(), floating ? 6 : 2), side,
+            AppUi.dp(getContext(), floating ? 8 : 4));
+        navHolder.setClipToPadding(!floating);
+        navBar.setElevation(AppUi.dp(getContext(), floating ? 6 : 0));
     }
 }

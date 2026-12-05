@@ -21,6 +21,20 @@ def prepared = layout.buildDirectory.dir('legacy-inputs')
 def pinFile = rootProject.file('gradle/legacy-dependencies.sha256')
 def pinnedFiles = pinFile.readLines().collect { rootProject.file(it.split(/\s+/, 2)[1]) }
 def versions = new JsonSlurper().parse(rootProject.file('release-versions.json'))
+def usageStatsUrl = providers.gradleProperty('usageStatsUrl').orElse('').get()
+def statsSummaryUrl = providers.gradleProperty('statsSummaryUrl').orElse('').get()
+def betaStatsSummaryUrl = providers.environmentVariable('CAMPUSKIT_BETA_STATS_SUMMARY_URL')
+        .orElse(statsSummaryUrl).get()
+def statsTest = providers.gradleProperty('statsTest').map { it.toBoolean() }.orElse(false).get()
+if (usageStatsUrl && !(usageStatsUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9\/_-]{1,100}/)) {
+    throw new GradleException('usageStatsUrl must be an HTTPS endpoint without credentials or query parameters')
+}
+if (statsSummaryUrl && !(statsSummaryUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9\/_-]{1,100}/)) {
+    throw new GradleException('statsSummaryUrl must be an HTTPS endpoint without credentials or query parameters')
+}
+if (betaStatsSummaryUrl && !(betaStatsSummaryUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9\/_-]{1,100}/)) {
+    throw new GradleException('CAMPUSKIT_BETA_STATS_SUMMARY_URL must be an HTTPS endpoint without credentials or query parameters')
+}
 def scratchCode = Math.max(versions.release.versionCode, versions.beta.versionCode)
 def variants = [
         campusRelease : versions.release,
@@ -52,6 +66,7 @@ android {
 
     defaultConfig {
         applicationId 'io.qzxy.lite'
+        manifestPlaceholders.apkAuthority = 'io.qzxy.lite.preview.apk'
         minSdk 28
         targetSdk 36
         buildConfigField 'boolean', 'COMPOSE_CHANGELOG',
@@ -66,6 +81,8 @@ android {
                 providers.gradleProperty('legacySettings').map { (!it.toBoolean()).toString() }.orElse('true').get()
         buildConfigField 'boolean', 'DEVICE_TESTS', 'false'
         buildConfigField 'boolean', 'DIAGNOSTICS', 'false'
+        buildConfigField 'String', 'USAGE_STATS_URL', '"' + usageStatsUrl + '"'
+        buildConfigField 'String', 'STATS_SUMMARY_URL', '"' + statsSummaryUrl + '"'
     }
     buildFeatures {
         buildConfig true
@@ -95,6 +112,11 @@ android {
         }
         beta {
             initWith release
+            buildConfigField 'String', 'STATS_SUMMARY_URL', '"' + betaStatsSummaryUrl + '"'
+            if (statsTest) {
+                applicationIdSuffix '.statstest'
+                manifestPlaceholders.apkAuthority = 'io.qzxy.lite.statstest.apk'
+            }
         }
         debug {
             applicationIdSuffix '.preview'
@@ -177,6 +199,7 @@ androidComponents {
                 commandLine rootProject.python.get(), 'scripts/gradle_support.py', 'check',
                         artifact.get().asFile, sdkDirectory.get().asFile,
                         variant.name, revision.versionName.get(), revision.versionCode.get()
+                if (statsTest && variant.name == 'campusBeta') args '--stats-test'
             }
         }
         tasks.matching { it.name == 'assemble' + title }.configureEach {

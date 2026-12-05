@@ -3,9 +3,9 @@
 
   // 与 update.json 保持一致；仅在网络读取失败时用于展示。
   var FALLBACK = {
-    version: '2.6.0',
-    bytes: 5486527,
-    url: 'https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.6.0.apk?sharecode=BZD63HRP4B'
+    version: '2.7.0',
+    bytes: 13823732,
+    url: 'https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.7.0.apk?sharecode=BZD63HRP4B'
   };
 
   var release = Object.assign({}, FALLBACK);

@@ -17,11 +17,8 @@ import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import io.qzxy.lite.core.MainNavigator;
-import io.qzxy.lite.core.PendingUse;
 import io.qzxy.lite.core.TimetableIndex;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -41,6 +38,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     private final List<JSONObject> courses = new ArrayList<>();
     private SharedPreferences store;
     private int week = 1;
+    private int timetableContentRevision;
     private String lastDay="";
     private android.graphics.Bitmap backgroundImage;
     private final android.os.Handler clockHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -128,8 +126,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     private WeekBoard.Pager pager;
     /** Navigation state lives in core so the back order is unit-tested; views read it via nav. */
     private MainNavigator nav = new MainNavigator();
-    private String pendingNote;
-    private boolean signedIn;
     private boolean accountVisible;
     /** De-dupes onResume checks, caches a good result briefly, and keeps network errors distinct
      * from a real logout. Time source is monotonic elapsedRealtime, not the wall clock. */
@@ -180,7 +176,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
                 else if(failed)sessionCheck.finishNetworkError(at);
                 else sessionCheck.finishValid(at);
                 if(isDestroyed()||isFinishing())return;
-                if(invalid){signedIn=false;showExpiredNotice();}
+                if(invalid)showExpiredNotice();
             });
         });
     }
@@ -194,33 +190,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     @Override public void onBackPressed() {
         if (nav.consumeBack()) { render(); return; }
         super.onBackPressed();
-    }
-
-    /**
-     * Reads the two local facts 趣智校园 shows: whether an account session is stored, and whether a past
-     * query left an unverified record. A record that cannot be read is reported as unreadable rather
-     * than hidden, and the view is only rebuilt when something actually changed.
-     */
-    private void loadLocalState() {
-        backgroundWorker.execute(() -> {
-            boolean signed = false;
-            try { signed = new AccountVault(getApplicationContext()).load() != null; }
-            catch (Exception unreadableSession) { /* Shown as "not signed in"; the account screen says more. */ }
-            String note = "";
-            try {
-                PendingUse record = new PendingUseVault(getApplicationContext()).load();
-                if (record != null) note = record.describe();
-            } catch (Exception unreadableRecord) {
-                note = "本机存在一条无法读取的用水记录。请重新扫码核对设备与订单，不要直接开水。";
-            }
-            final boolean loadedSignedIn = signed; final String loadedNote = note;
-            runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
-                boolean changed = signedIn != loadedSignedIn || !loadedNote.equals(pendingNote == null ? "" : pendingNote);
-                signedIn = loadedSignedIn; pendingNote = loadedNote;
-                if (changed && (nav.tab() == 2 || nav.tab() == 0)) render();
-            });
-        });
     }
 
     /**
@@ -457,7 +426,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         week = saved == null ? Math.max(1, Math.min(CoursePickers.LAST_WEEK, current)) : Math.max(1, Math.min(CoursePickers.LAST_WEEK, saved.getInt("week", 1)));
         if (saved != null) {
             nav = new MainNavigator(saved.getInt("tab"), saved.getInt("campusView"));
-            pendingNote = saved.getString("pendingNote");
         }
         showCompose(saved);
         render();
@@ -471,7 +439,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putString("lastDay",lastDay);
         out.putInt("week", week); out.putInt("tab", nav.tab()); out.putInt("campusView", nav.campusView());
-        out.putString("pendingNote", pendingNote);
         super.onSaveInstanceState(out);
     }
     /**
@@ -504,10 +471,12 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
             return (int) Math.floorDiv(days, 7L) + 1;
         } catch (Exception invalid) { return 0; }
     }
-    String dayDate(int day) {
+    String dayDate(int day) { return dayDate(day, week); }
+
+    String dayDate(int day, int targetWeek) {
         if (monday.isEmpty()) return "";
         try {
-            Date date = new Date(parseMonday(monday).getTime() + ((week - 1L) * 7L + day) * 86400000L);
+            Date date = new Date(parseMonday(monday).getTime() + ((targetWeek - 1L) * 7L + day) * 86400000L);
             return " · " + dateFormat().format(date).substring(5);
         } catch (Exception invalid) { return ""; }
     }
@@ -754,7 +723,9 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     private void applyWeek(int delta) {
         int next=Math.max(1,Math.min(CoursePickers.LAST_WEEK,week+delta));if(next==week)return;
         int scroll=pager==null?0:pager.verticalPosition();
-        week=next;render();
+        week=next;
+        if (refreshCompose()) return;
+        render();
         if(pager!=null)pager.restoreVerticalPosition(scroll);
         if(root!=null)root.announceForAccessibility("第 "+week+" 周");
     }
@@ -784,6 +755,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         int next=Math.max(1,Math.min(CoursePickers.LAST_WEEK,week+delta));if(next==week)return;
         int scroll=pager==null?0:pager.verticalPosition();
         week=next;
+        if (refreshCompose()) return;
         if (root==null) { render(); return; }
         // Hand the reading position to renderContent's restore, which runs after the new board is
         // laid out; keeping it on the old pager would leave the new one at the top.
@@ -806,10 +778,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         JSONObject c=group.get(0);
         String detail=DAYS[c.optInt("day")]+"  ·  第 "+c.optInt("first")+"—"+c.optInt("last")+" 节\n\n"+c.optString("room")+"\n"+c.optString("teacher")+"\n\n"+CourseWeeks.label(c);
         Theme.dialog(this).setTitle(c.optString("name")).setMessage(detail).setPositiveButton("编辑课程",(d,w)->edit(c)).setNegativeButton("关闭",null).show();
-    }
-    private android.graphics.drawable.GradientDrawable rounded(int color,int radius) {
-        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
-        shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
     }
     private void gap(LinearLayout parent,int height){parent.addView(new View(this),new LinearLayout.LayoutParams(1,dp(height)));}
     private TextView bold(String value,int size){TextView view=text(value,size);view.setTypeface(null,android.graphics.Typeface.BOLD);return view;}
@@ -877,7 +845,15 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         TextView caption=text(subtitle,UiTokens.BODY_SMALL);caption.setTextColor(AppUi.MUTED);caption.setPadding(0,0,0,dp(6));heading.addView(caption);
         if(nav.tab()==1&&monday.isEmpty()&&!unreadable)caption.setOnClickListener(v->semester());
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        if(nav.tab()==1){Button settings=weekAction(importing?"识别中…":"管理",this::manage);settings.setEnabled(!unreadable&&!importing);header.addView(settings,new LinearLayout.LayoutParams(dp(76),dp(48)));}
+        if(nav.tab()==1){
+            Button settings=weekAction("",this::manage);
+            settings.setContentDescription(importing?"正在识别课表":"课表管理");
+            settings.setTooltipText(settings.getContentDescription());
+            settings.setCompoundDrawables(AppUi.icon(this,"menu",unreadable||importing?AppUi.MUTED:AppUi.ACCENT,24),null,null,null);
+            settings.setPadding(dp(12),0,dp(12),0);
+            settings.setEnabled(!unreadable&&!importing);
+            header.addView(settings,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        }
         else if(nav.tab()==2&&nav.campusView()==1){TextView back=text("‹ 返回",14);back.setTextColor(AppUi.ACCENT);back.setPadding(dp(10),dp(10),0,dp(10));back.setOnClickListener(v->{nav.openCampusList();render();});header.addView(back);}
         shell.headerHost.addView(header,new FrameLayout.LayoutParams(-1,-2));
     }
@@ -1030,6 +1006,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
 
     /** Ordinary full rebuild (data / theme / course change / back). Never animates a tab entrance. */
     private void render() {
+        timetableContentRevision++;
         // tab / campusView 刚变过，返回该不该缩卡片也跟着变；refreshBackMode 内部有记忆，
         // 方式没变时什么也不做。
         refreshBackMode();
@@ -1043,6 +1020,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         renderHeader();
         renderContent(false, 0);
         navBar.refreshPalette();           // 主题换色后胶囊底色/文字取新的 AppUi 调色板
+        shell.refreshNavStyle();
         navBar.select(nav.tab(), false);   // keep capsule in sync without animating
         if (Diag.DETAIL) Diag.event(Diag.INFO, "UI", "render.done", "stage", "timetable",
             "courses", courses.size(), "week", week);
@@ -1051,6 +1029,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
     /** The only user-driven tab switch path. Header, content and capsule update in a fixed order. */
     int selectedTab() { return nav.tab(); }
     int selectedWeek() { return week; }
+    int timetableContentRevision() { return timetableContentRevision; }
     boolean inCampusDetail() { return nav.campusView()==1; }
     void leaveCampusDetail() { nav.openCampusList(); render(); }
     boolean scheduleUnreadable() { return unreadable; }
@@ -1134,33 +1113,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         view.setMinWidth(0);view.setMinimumWidth(0);view.setPadding(dp(8),0,dp(8),0);
         AppUi.press(view,0x00ffffff,8);return view;
     }
-    private void openQzxy(){
-        Intent intent=getPackageManager().getLaunchIntentForPackage("com.klcxkj.zqxy");
-        if(intent==null){notice("请先安装趣智校园原版应用。");return;}
-        try{startActivity(intent);}catch(Exception e){notice("无法打开趣智校园，请检查原版是否已安装并启用。");}
-    }
-    private void records(LinearLayout parent) {
-        if(pendingNote!=null&&!pendingNote.isEmpty()) {
-            // A warning keeps its warm tint in both themes, but the tint itself has to be the dark
-            // theme's idea of warm — the light one is a cream box that glows on a dark page.
-            boolean dark=Theme.dark();
-            LinearLayout panel=column();panel.setPadding(dp(16),dp(14),dp(16),dp(14));
-            panel.setBackground(rounded(dark?0xff2a2318:0xfffff7ed,14));
-            TextView headline=bold("待核实的用水记录",16);
-            if(dark)headline.setTextColor(0xffe8c793);
-            panel.addView(headline);gap(panel,8);
-            TextView detail=text("这条记录来自上一次没有查清的订单。它描述的是过去，不是现在，必须重新扫码联网核对才能判断。",12);
-            detail.setTextColor(dark?0xffcfae7c:0xff7c4a12);panel.addView(detail);
-            parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));gap(parent,14);
-        }
-        LinearLayout panel=column();panel.setPadding(dp(16),dp(14),dp(16),dp(14));panel.setBackground(rounded(AppUi.SURFACE,14));
-        panel.addView(bold("消费记录尚未接入",16));gap(panel,8);
-        TextView body=text("读取趣智校园账单需要先确认账单接口的真实返回结构。接入后这里会按时间列出每次用水的时长与扣费。",12);
-        body.setTextColor(AppUi.MUTED);panel.addView(body);gap(panel,10);
-        TextView more=text("当前可用的是扫码页的只读订单查询，它会告诉你设备是否空闲、是否是你的订单。",12);
-        more.setTextColor(AppUi.MUTED);panel.addView(more);
-        parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-    }
     /**
      * A row of colour swatches for the course editor. Index 0 is "自动", which keeps the colour derived
      * from the course name; 1..PALETTE pin an explicit colour. Each swatch previews its own ink, so a
@@ -1206,12 +1158,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         parent.addView(text(title, 14)); EditText field = new EditText(this); field.setSingleLine(true); field.setText(value);
         field.setInputType(number ? android.text.InputType.TYPE_CLASS_NUMBER : android.text.InputType.TYPE_CLASS_TEXT);
         parent.addView(field); return field;
-    }
-    private Spinner choices(LinearLayout parent, String[] values, int selected) {
-        Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, values);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter); spinner.setSelection(selected); parent.addView(spinner); return spinner;
     }
     private void edit(JSONObject original) { edit(original, -1, -1); }
     /**
@@ -1325,7 +1271,14 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
                 MainEntry item=entries.get(i);
                 entry(card,item.icon,item.title,item.subtitle,item.action,i<entries.size()-1);
             }
-            a.gap(card,10);card.addView(a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端"));content.addView(card);
+            a.gap(card,10);
+            TextView version=a.body("科信小助手 "+AppUi.version(a)+" · 第三方校园客户端");
+            version.setSoundEffectsEnabled(false);
+            version.setOnClickListener(v->{
+                if(StatsGate.tap()) a.startActivity(new Intent(a,StatisticsActivity.class));
+            });
+            card.addView(version);
+            content.addView(card);
         }
 
         List<MainEntry> entries() {
@@ -1512,7 +1465,16 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
             Button next=a.weekAction("›",()->a.shiftWeek(1));next.setTextSize(26);next.setContentDescription("下一周");next.setEnabled(a.week<CoursePickers.LAST_WEEK);
             navigation.addView(previous,new LinearLayout.LayoutParams(arrow,a.dp(48)));
             navigation.addView(next,new LinearLayout.LayoutParams(arrow,a.dp(48)));
-            if(a.week!=a.currentWeek()&&a.currentWeek()>=1&&a.currentWeek()<=CoursePickers.LAST_WEEK)navigation.addView(a.weekAction("回本周",a::goCurrentWeek),new LinearLayout.LayoutParams(compact?a.dp(64):a.dp(76),a.dp(48)));
+            int current = a.currentWeek();
+            if (current >= 1 && current <= CoursePickers.LAST_WEEK) {
+                Button locate = a.weekAction("", a::goCurrentWeek);
+                locate.setContentDescription("定位到本周");
+                locate.setTooltipText("定位到本周");
+                locate.setCompoundDrawables(AppUi.icon(a, "current-week", AppUi.ACCENT, 24), null, null, null);
+                locate.setPadding(a.dp(12), 0, a.dp(12), 0);
+                locate.setEnabled(current != a.week);
+                navigation.addView(locate, new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
+            }
             a.root.addView(navigation);
             List<JSONObject> visible=new ArrayList<>();for(JSONObject c:a.courses)if(a.appears(c))visible.add(c);
             WeekBoard.Listener listener=new WeekBoard.Listener(){
@@ -1524,7 +1486,6 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
             };
             if(a.unreadable)a.root.addView(a.text("课表读取失败，原数据已保留。可从管理中恢复备份。",14));
             else if(a.courses.isEmpty()) {TextView hint=a.text("还没有课程 · 点击右上角管理，导入教务课表",12);hint.setGravity(android.view.Gravity.CENTER);a.root.addView(hint);}
-            else if(visible.isEmpty()) {TextView hint=a.text("这一周没有课程",12);hint.setGravity(android.view.Gravity.CENTER);a.root.addView(hint);}
             // Colours are resolved from the whole course list, not just this week, so a course keeps its
             // colour while paging through weeks.
             final int shownWeek=a.week;

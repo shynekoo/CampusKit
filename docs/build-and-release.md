@@ -36,6 +36,7 @@ GitHub 与 Gitee 独立处理。同一版本的两个渠道使用同一份签名
 - 状态只有 PASS / DEFERRED / UNVERIFIED，DEFERRED 不等于发布成功，不会写成 PASS。
 - 用同一条命令续传：已上传且摘要一致的附件不重传，同名不同内容会被阻断，不会覆盖已发布的其他内容。
 - 清单类错误可能是 CDN 缓存滞后：脚本优先通过渠道 API 读取资产并重试比对，不必手工改清单。
+- GitHub 附件通过发行 API 获取下载地址，大附件分段回读。任何范围或长度异常都不会作为完整附件使用，发布仍以完整文件的字节数和 SHA-256 为准。
 - 确认没有发布进程后再清理残留的 `build/beta-publish/.active` 锁。
 
 ### 构建环境
@@ -119,6 +120,10 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 
 ## 构建开关
 
+Android 使用统计通过 Gradle 项目属性 `usageStatsUrl` 配置 HTTPS 地址。普通构建不配置地址，旧 Python 受控回退包不包含上报实现，测试 APK 仅指向测试集合。发行候选须先核对生产端点、隐私权利、平台额度和备份恢复，见 [使用统计](usage-statistics.md)。管理员凭据由本地看板进程持有。
+
+汇总页随每个包一起编译，只有账号页版本号上的隐藏手势能打开（`StatsGate`），任何菜单、发行说明与更新日志都不列入口；它需要本机填写的只读令牌才能读到数字。读取端点默认内置，可用 Gradle 属性 `statsSummaryUrl` 覆盖。见 [使用统计](usage-statistics.md#隐藏汇总页)。
+
 `scripts/build_preview.py` 的 `write_build_flags()` 生成 `BuildFlags`：
 
 | 参数 | 效果 |
@@ -191,6 +196,8 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 
 ## 正式版发布清单
 
+GitHub 的预览安装包只保留最新一份。清理前核对 `preview/beta.json` 指向的 APK 可下载，再删除旧预览 Release 的 APK 附件，保留 tag 与源码记录。
+
 1. 在版本真源填写正式版及独立更新日志，在干净的受控检出执行 `python scripts/build_gradle.py --channel release --sign --output build/dist/stable`。用同批 APK 和报告生成三份正式清单的草稿，并保留三份 Beta 清单。将六份文件放在独立目录，运行 `python scripts/publish.py --channel release --version <版本> --delivery-dir build/dist/stable --manifests <清单目录> --dry-run`。
 2. 真机验收和完整闸门 PASS 后，取得正式发版批准，再同步源码、建立与报告提交一致的 `vX.Y.Z` 和正式 Release。上传 APK、构建报告、正式更新清单并同步版本文档。正式版没有自动发布工作流。
    - **Release 说明必须写明该版本的源码**：`源码：https://github.com/shynekoo/CampusKit/tree/vX.Y.Z`。这是 MPL-2.0 第 3.2 节对分发可执行形式的要求，也是 README「每个版本都能拿到对应源码」这句的依据；App 内「更多 → 开源许可」弹窗会显示同样的地址与本机版本号。**不再写 `…/tree/preview`**——`preview` 的源码归档是最后一次上传时的提交，会与分发的 APK 脱节。
@@ -198,7 +205,7 @@ UNVERIFIED**，并在 `deferred` 列表里逐条列出。理由必填，`--defer
 4. 发布后核对线上页面与 APK 直链均返回 200。若本机网络到 `release-assets.githubusercontent.com` 不通（TLS 超时），
    用 `gh release view <tag> --json assets` 读资产的服务端 `digest` 与本地比对，并**在文档与汇报里写明「公网直链未实测」**——
    拿 API 摘要代替直链实测可以，但不能说成「直链已核对」。
-5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与 `update.json` 不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
+5. **在 `AppChangelog.java` 顶部追加本版条目**（版本号、版本代码、发布日期、面向用户的 2–5 条说明），否则 `test_ui_contract.py` 会以「最新条目与最新正式清单不一致」失败——这是「发版忘了写更新日志」的自动拦截。**预览版不进 `AppChangelog`**：那是已发布正式版的记录，Beta 的说明来自 `beta.json` 的 `notes`。
 6. 同步更新 `CHANGELOG.md` 与 [`agent-handoff.md`](agent-handoff.md)；核对版本号与对应 Git Commit；检查无敏感信息写入文档。
 7. GitHub Beta 走独立工作流。其余 Beta 渠道获准后可用同一批签名产物补发，通过闸门后再按以下惯例上传。
    - `delivery/update/beta.json` 归国内站，`beta-github.json` 和 `beta-gitee.json` 分别指向各自的固定版本 Release。参与同次发布的清单除 `url` 外字段一致，`bytes` 与 `sha256` 来自同一次构建。延期渠道继续保留已上线版本的清单。

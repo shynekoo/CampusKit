@@ -316,7 +316,7 @@ public final class AcademicStatusActivity extends K4Page {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setMinimumHeight(dp(30));
-        line.setPadding(dp(14) * Math.max(0, node.depth - 2), node.depth == 3 ? dp(9) : dp(5), 0, dp(5));
+        line.setPadding(dp(20) * Math.min(4, Math.max(0, node.depth - 2)), node.depth == 3 ? dp(9) : dp(5), 0, dp(5));
 
         TextView name = new TextView(this);
         name.setText(node.name);

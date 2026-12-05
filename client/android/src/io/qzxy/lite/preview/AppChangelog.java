@@ -8,7 +8,7 @@ package io.qzxy.lite.preview;
  * 或 {@code CHANGELOG.md} 里的发布记录，日期、版本代码照抄，不推测、不补写。
  * {@code CHANGELOG.md} 里的「未发布」段落属于开发记录，不能出现在这里——
  * {@code scripts/test_ui_contract.py} 会核对本表与 {@code delivery/update/update.json}
- * 的版本代码，发版忘了加日志会直接失败。</p>
+ * 等各渠道正式清单中的最高版本代码，发版忘了加日志会直接失败。</p>
  *
  * <p>排版在 {@link ChangelogActivity}，这里只放数据。第二阶段要做「升级后弹出本次更新」时，
  * 直接按 {@link Entry#code} 取区间即可（{@code lastSeen < code <= 当前}），不必改这棵树。</p>
@@ -77,6 +77,11 @@ final class AppChangelog {
      * 收录口径写在这里，免得下次有人以为漏了。</p>
      */
     static final Entry[] ENTRIES = {
+        new Entry("2.7.0", 1956, "2026-12-03", null,
+            new Item(Kind.OTHER, "Per aspera ad astra."),
+            new Item(Kind.OTHER, "历经风雨，终见繁星。"),
+            new Item(Kind.IMPROVED, "界面整体换成 Material 3：今日、课表、账号、更多、更新日志、外观、教务、成绩、评价、诊断、扫码全部重绘。"),
+            new Item(Kind.ADDED, "新增课表海盐蓝绿、落日橘粉配色与悬浮玻璃底栏")),
         new Entry("2.6.0", 236, "2026-11-21", null,
             new Item(Kind.ADDED, "教务新增「学生评价」：一次看清哪些教学班还没评、哪些已评、哪些只存了草稿，可按状态筛选；答题页支持单选、多选、十级评分和主观题，能先暂存，提交后在应用里回看自己的答案"),
             new Item(Kind.ADDED, "「更多」里可以选择更新渠道（国内 / GitHub / Gitee），并新增「接收预览版更新」开关，默认关闭"),

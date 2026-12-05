@@ -33,7 +33,9 @@ public final class ApkProvider extends ContentProvider {
     }
 
     static Uri uriFor(Context context, File file) {
-        return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(file.getName()).build();
+        String authority = "io.qzxy.lite.statstest".equals(context.getPackageName())
+            ? "io.qzxy.lite.statstest.apk" : AUTHORITY;
+        return new Uri.Builder().scheme("content").authority(authority).appendPath(file.getName()).build();
     }
 
     @Override public boolean onCreate() { return true; }

@@ -4,23 +4,23 @@
 
 > 本文档只记录**现状与结论**。逐轮排查过程、请求形态试验与调试细节属开发期材料，不入公开仓库；需要时从 Git 历史查对应提交。
 
-## 一、现状快照（2026-12-01，安全审计整改已发布预览版）
+## 一、现状快照（2026-12-03，2.7.0 正式版）
 
 | 项 | 值 |
 | :-- | :-- |
-| 技术栈 | Java + 原生 Android View + Gradle。更新日志使用 Kotlin 与 Compose，保留 Python 校验和旧 View 回退出包 |
-| 线上正式版 | **2.6.0 / versionCode 236**（tag `v2.6.0`）；GitHub Latest、国内下载站、Gitee `release` 三渠道均已上线并核对 200 |
-| 已提交 HEAD | `main` 已提交并推送本轮安全整改（69 个文件） |
-| 当前开发分支 | 无。`feat/diag-2.5.8.9` 与 `feat/analytics` 均已并入 `main`；匿名统计已整体删除 |
-| 线上最新包 | 正式 `delivery/科信小助手-2.6.0.apk`（236，5,486,527 B）；预览 `2.6.1-beta.2`（238，6,203,327 B，`sha256 c51ee3aa…30ed7c1`，tag `v2.6.1-beta.2`） |
-| 本地待发布 | 无。等真机验收后再决定出 2.6.1 正式版 |
-| 线上预览 | **2.6.1-beta.2 / 238**（GitHub `v2.6.1-beta.2` + `preview` 清单入口、国内下载站）；Gitee `preview` 仍是 2.6.0-beta.18，本轮按发布者要求未处理 |
+| 技术栈 | Java、Kotlin、Jetpack Compose、Material 3 与 Gradle，保留旧 View 回退与 Python 校验脚本 |
+| 使用统计 | 支付宝云独立测试集合已部署。生产端点、完整平台验收和 Beta 条件见 [使用统计](usage-statistics.md) |
+| 线上正式版 | **2.7.0 / versionCode 1956**（tag `v2.7.0`，源码 `d3af666`）；GitHub Latest、Gitee `release`、国内下载站三处清单及 APK 已核对 |
+| 发布分支 | `refactor/gradle-g1` |
+| 线上最新包 | 2.7.0 正式 APK，13,823,732 B，`sha256 f9fa1ca3…db30b` |
+| 2.7.0 真机验收 | 本次按维护者决定跳过，UNVERIFIED。模拟器覆盖安装及三页导航检查已通过 |
+| 线上预览 | GitHub、Gitee 为 2.6.1-beta.17 / 1955；国内下载站为 2.6.1-beta.4 / 1903 |
 | 核心断言 | 实测见本文第三节；UI 契约 385 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2026-12-01 发布 `2.6.1-beta.2` 成功，`SITES_ACCOUNT_MISMATCH` 未再出现，页面 / `beta.json` / APK 直链均 200。若日后又切到别的账号，该错误会复现，届时按本文记录处理。
+1. **WorkBuddy 下载站**：2026-12-03 发布 `2.7.0` 正式版成功，`SITES_ACCOUNT_MISMATCH` 未再出现，页面 / `update.json` / APK 直链均 200。若日后又切到别的账号，该错误会复现，届时按本文记录处理。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -60,6 +60,15 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 
 **构建环境注意**：Gradle 构建必须用仓库自带 `tools/gradle-g1-jdk/jdk-17.0.12`。系统 PATH 若指向 JDK 24，
 `:core:check` 会在创建 `Test` 任务时报 `Type T not present`，与代码无关。
+
+**`2.7.1-beta.1` 发布核对（2026-12-03）**：三渠道清单均指向 `2.7.1-beta.1`（1959），APK 13,856,500 B、
+`sha256 0e2e8c7e…3f76c`。WorkBuddy 站点 `beta.json` 与 APK 直链实测 200（长度一致），`update.json` 仍为
+2.7.0；GitHub `preview` 的 `beta.json` 与 APK 经 API 回读一致（公网 CDN 直链本机代理未实测）；Gitee
+`preview` 的 `beta.json` 回读一致、APK 直链 200。该版只含隐藏入口与内部细节，更新日志未列入口。
+
+**隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
+版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需
+本机填写只读令牌（云端 `STATS_READ_SHA256`）。`scripts/build_internal_stats.py` 与 `statsInternal` 开关已删除。
 
 **未执行（不得标记通过）**：
 

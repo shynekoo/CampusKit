@@ -13,6 +13,7 @@ abstract class K5Page extends SettingsPage {
     private boolean installing, mounted;
     private View presentation;
     private String heading = "";
+    private Button toolbarRefresh;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -42,6 +43,8 @@ abstract class K5Page extends SettingsPage {
     final View presentation() { return presentation; }
     final String k5Heading() { return heading; }
     final void k5Heading(String value) { heading = value; }
+    final Button k5ToolbarRefresh() { return toolbarRefresh; }
+    final void k5ToolbarRefresh(Button control) { toolbarRefresh = control; }
 
     final TextView k5Text() {
         return new TextView(this) {
@@ -51,6 +54,7 @@ abstract class K5Page extends SettingsPage {
             }
 
             @Override public void setVisibility(int value) {
+                if (getVisibility() == value) return;
                 super.setVisibility(value);
                 refreshCompose();
             }
@@ -65,11 +69,13 @@ abstract class K5Page extends SettingsPage {
             }
 
             @Override public void setEnabled(boolean value) {
+                if (isEnabled() == value) return;
                 super.setEnabled(value);
                 refreshCompose();
             }
 
             @Override public void setVisibility(int value) {
+                if (getVisibility() == value) return;
                 super.setVisibility(value);
                 refreshCompose();
             }
@@ -79,6 +85,7 @@ abstract class K5Page extends SettingsPage {
     final LinearLayout k5Section() {
         return new LinearLayout(this) {
             @Override public void setVisibility(int value) {
+                if (getVisibility() == value) return;
                 super.setVisibility(value);
                 refreshCompose();
             }

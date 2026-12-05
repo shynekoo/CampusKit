@@ -30,9 +30,11 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import os
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -380,6 +382,126 @@ def download(url, target, timeout=20):
         return "下载失败：%s" % type(error).__name__
 
 
+GITHUB_ASSET = re.compile(
+    r"https://github\.com/([^/]+)/([^/]+)/releases/download/([^/?#]+)/([^/?#]+)")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def github_asset_ranges(endpoint, size, target):
+    """Read an authenticated GitHub asset using bounded CDN requests."""
+    token = subprocess.check_output(["gh", "auth", "token", "--hostname", "github.com"],
+                                    stderr=subprocess.DEVNULL, text=True, timeout=15).strip()
+    opener = urllib.request.build_opener(NoRedirect)
+    request = urllib.request.Request(f"https://api.github.com/{endpoint}", headers={
+        "Authorization": "Bearer " + token, "Accept": "application/octet-stream",
+        "User-Agent": "CampusKit-release-check/1.0",
+    })
+    try:
+        with opener.open(request, timeout=25):
+            return False
+    except urllib.error.HTTPError as response:
+        with response:
+            url = response.headers.get("Location") if response.code == 302 else None
+    address = urllib.parse.urlsplit(url or "")
+    if address.scheme != "https" or address.netloc not in {
+        "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+    }:
+        return False
+
+    chunk_size = 128 * 1024
+
+    def read_part(start):
+        end = min(start + chunk_size, size) - 1
+        part = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}",
+                                                    "User-Agent": "CampusKit-release-check/1.0"})
+        for attempt in range(2):
+            try:
+                with opener.open(part, timeout=35) as response:
+                    expected = end - start + 1
+                    full_response = response.status == 200 and expected == size
+                    matching_range = (response.status == 206 and
+                                      response.headers.get("Content-Range") == f"bytes {start}-{end}/{size}")
+                    if not (full_response or matching_range):
+                        raise ValueError("GitHub 返回的分段范围不符")
+                    data = response.read(expected + 1)
+                    if len(data) != expected:
+                        raise ValueError("GitHub 返回的分段大小不符")
+                    return data
+            except (urllib.error.URLError, OSError):
+                if attempt == 1:
+                    raise
+
+    with ThreadPoolExecutor(max_workers=12) as pool, target.open("wb") as sink:
+        for part in pool.map(read_part, range(0, size, chunk_size)):
+            sink.write(part)
+    return target.stat().st_size == size
+
+
+def download_github_asset(owner, repo, asset_id, size, target):
+    endpoint = f"repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/releases/assets/{int(asset_id)}"
+    if 0 < size <= 128 * 1024 * 1024:
+        try:
+            if github_asset_ranges(endpoint, size, target):
+                return True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    try:
+        with target.open("wb") as sink:
+            saved = subprocess.run(
+                ["gh", "api", endpoint, "-H", "Accept: application/octet-stream"],
+                stdout=sink, stderr=subprocess.PIPE, timeout=90)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return not saved.returncode and size > 0 and target.stat().st_size == size
+
+
+def github_asset(url, target):
+    """Save a release asset through the GitHub API when the CDN read fails.
+
+    The public {@code releases/download} route answers through a CDN that some networks
+    cannot reach or reach only very slowly, while {@code gh api} uses the API host. Both
+    paths return the same bytes, and the caller still checks the size and SHA-256 against
+    the manifest, so this is a transport fallback, not a weaker check. Returns whether the
+    file was written.
+    """
+    match = GITHUB_ASSET.fullmatch(url)
+    if not match:
+        return False
+    owner, repo, tag, name = match.groups()
+    try:
+        listing = subprocess.run(
+            ["gh", "api", f"repos/{owner}/{repo}/releases/tags/{urllib.parse.unquote(tag)}",
+             "--jq", '.assets | map({id, name, size})'],
+            capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if listing.returncode:
+        return False
+    try:
+        archive = next((asset for asset in json.loads(listing.stdout)
+                        if asset["name"] == urllib.parse.unquote(name)), None)
+        return archive is not None and download_github_asset(owner, repo, archive["id"], archive["size"], target)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def fetch(url, target, timeout=20):
+    """Read an address, preferring the GitHub API for release assets.
+
+    {@code releases/download} answers through a CDN that is unreachable or very slow on
+    some networks, and it can also serve a stale generation of a rewritten asset. The API
+    route returns the same bytes, so it is tried first and the public URL stays the
+    fallback for every other host.
+    """
+    if github_asset(url, target):
+        return ""
+    return download(url, target, timeout=timeout)
+
+
 def update_urls():
     source = ROOT / "client/core/src/io/qzxy/lite/core/UpdateSources.java"
     return dict(re.findall(r'\b((?:WORKBUDDY|GITHUB|GITEE)_(?:RELEASE|BETA))\s*=\s*"([^"]+)"',
@@ -389,7 +511,7 @@ def update_urls():
 def require_new_github_version(version, code, path):
     urls = update_urls()
     for key in ("GITHUB_RELEASE", "GITHUB_BETA"):
-        error = download(urls[key], path)
+        error = fetch(urls[key], path)
         if error:
             raise RuntimeError(f"{key} 线上版本无法核实：{error}")
         published, error = load_manifest(path)
@@ -412,7 +534,7 @@ def verify_remote(report, channel, loaded, tmp):
 def verify_remote_manifest(report, name, url, local, tmp):
     check = f"remote:{name}"
     path = tmp / ("remote-" + name)
-    error = download(url, path)
+    error = fetch(url, path)
     if error:
         report.note(check + ":manifest", error)
         return
@@ -426,7 +548,7 @@ def verify_remote_manifest(report, name, url, local, tmp):
         return
     report.ok(check + ":manifest")
     apk = tmp / (name + ".apk")
-    error = download(remote["url"], apk, timeout=45)
+    error = fetch(remote["url"], apk, timeout=45)
     if error:
         report.note(check + ":apk", error + "（不能据此判定 PASS）")
         return

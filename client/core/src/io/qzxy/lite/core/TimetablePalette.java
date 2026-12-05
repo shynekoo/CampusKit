@@ -23,6 +23,17 @@ public final class TimetablePalette {
         0xffddefdb,0xffe0e2f8,0xfff8dfd3,0xffd8eef3,0xfff0dff1,0xffe3ead8,
         0xffd9eaf0,0xfff6edcf,0xffecdeda,0xfff7e0dc,0xffe2e8ef,0xffd4efef
     };
+    private static final int[] OCEAN_FILLS = {
+        0xffc9e7f7,0xffc3ebe5,0xffd3e8d7,0xffd5dff6,0xffbee4ed,0xffd7efea,
+        0xffd4e7f6,0xffd4dfea,0xffbcddd3,0xffe1edce,0xffc8dcf0,0xffcaebe9,
+        0xffdcdff2,0xffbfe7dc,0xffd7eee2,0xffb8d9ed,0xffbfddd9,0xffcadae6
+    };
+    private static final int[] SUNSET_FILLS = {
+        0xfff8d8c0,0xfff4c7d1,0xfff6e1b7,0xffeacddd,0xfff7c8b1,0xffe8d1c5,
+        0xfff2d6c9,0xfff6d9b0,0xffecc4cd,0xffedddc2,0xfff6d1b1,0xffe9c9e1,
+        0xfff0c6b6,0xfff4dec1,0xffe6c5d3,0xfff7cbbf,0xffe7d3ce,0xfff2d8de
+    };
+    public static final int OCEAN = 2, SUNSET = 3;
     private static final int[] INKS = {
         0xff225f50,0xff57417d,0xff795026,0xff315982,0xff803d59,0xff566127,
         0xff386333,0xff454d86,0xff874328,0xff255d70,0xff754078,0xff4a5f35,
@@ -38,6 +49,14 @@ public final class TimetablePalette {
     /** Fill for an explicit choice (1..SIZE); index 0 and out-of-range give the neutral swatch. */
     public static int fill(int choice) {
         return choice >= 1 && choice <= SIZE ? FILLS[choice - 1] : AUTO_FILL;
+    }
+
+    /** A preset changes the paint in each slot without changing its course assignment. */
+    public static int fill(int choice, int preset) {
+        if (choice < 1 || choice > SIZE) return AUTO_FILL;
+        if (preset == OCEAN) return OCEAN_FILLS[choice - 1];
+        if (preset == SUNSET) return SUNSET_FILLS[choice - 1];
+        return fill(choice);
     }
 
     /** Ink for an explicit choice (1..SIZE); index 0 and out-of-range give the neutral ink. */

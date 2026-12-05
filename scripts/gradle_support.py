@@ -174,12 +174,16 @@ def component_names(xml_dump):
     return components
 
 
-def check_candidate(folder, sdk, variant, version, code):
+def check_candidate(folder, sdk, variant, version, code, *, stats_test=False):
     check_version_name(version, variant == "campusBeta")
     check_version_code(code, allowed_lower=False, existing_version=version)
     water = variant.startswith("campus")
     internal = variant == "campusInternal"
     application_id = TEST_APP if internal else APP
+    if stats_test:
+        if variant != "campusBeta":
+            raise RuntimeError("Statistics test package requires campusBeta")
+        application_id = "io.qzxy.lite.statstest"
     candidates = list(folder.glob("*.apk"))
     if len(candidates) != 1:
         raise RuntimeError(f"{variant}: expected exactly one APK")
@@ -261,13 +265,15 @@ def main():
     candidate.add_argument("variant", choices=("campusRelease", "campusBeta", "readonlyDebug", "campusInternal"))
     candidate.add_argument("version")
     candidate.add_argument("code", type=int)
+    candidate.add_argument("--stats-test", action="store_true")
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.output)
     elif args.command == "test":
         run_tests()
     else:
-        check_candidate(args.folder, args.sdk, args.variant, args.version, args.code)
+        check_candidate(args.folder, args.sdk, args.variant, args.version, args.code,
+                        stats_test=args.stats_test)
 
 
 if __name__ == "__main__":

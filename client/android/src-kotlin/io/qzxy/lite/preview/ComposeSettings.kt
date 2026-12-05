@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.qzxy.lite.core.UpdateSources
+import io.qzxy.lite.preview.jump.JumpScreen
+import io.qzxy.lite.preview.jump.EXTRA_JUMP_GAME
 
 internal object ComposeSettings {
     @JvmStatic
@@ -64,19 +66,27 @@ internal object ComposeSettings {
         CampusComposeRenderer(page, saved, R.id.settings_compose, "campuskit.settings.compose") { revision ->
             CampusTheme(revision) {
                 when (page) {
-                    is MoreActivity -> MoreScreen(page)
+                    is MoreActivity -> {
+                        if (page.intent.getBooleanExtra(EXTRA_JUMP_GAME, false)) {
+                            val preview = page.packageName == "io.qzxy.lite.statstest" &&
+                                page.intent.getBooleanExtra("campuskit.jump.platform_preview", false)
+                            JumpScreen(page, platformPreview = preview)
+                        }
+                        else MoreScreen(page)
+                    }
                     is AppearanceActivity -> AppearanceScreen(page, revision)
                     is PrivacyActivity -> PrivacyScreen(page, revision)
                     is NoticeActivity -> SettingsScreen("使用公告", "个人开发的第三方客户端", page::finish) {
                         LegalSections(LegalText.NOTICE)
                     }
+                    is StatisticsActivity -> StatisticsScreen(page, revision)
                 }
             }
         }
 }
 
 @Composable
-private fun SettingsScreen(
+internal fun SettingsScreen(
     title: String,
     subtitle: String,
     back: () -> Unit,
@@ -103,7 +113,7 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp)) {
         Text(title, Modifier.padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
@@ -224,6 +234,7 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
             val mode = remember(revision) { Theme.mode() }
             val accent = remember(revision) { Theme.accentChoice() }
             val slide = remember(revision) { Theme.slide() }
+            val floatingBottomBar = remember(revision) { Theme.floatingBottomBar() }
             Section("明暗模式") {
                 Column(Modifier.selectableGroup()) {
                     listOf(Theme.AUTO to "跟随系统", Theme.LIGHT to "浅色", Theme.DARK to "深色")
@@ -243,6 +254,23 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
                     if (accent == 0) "默认 #275DAD" else String.format("#%06X", accent and 0xffffff),
                     page::pickAccent)
                 if (accent != 0) TextButton(page::resetAppAccent) { Text("恢复默认主题色") }
+            }
+            Section("底栏样式") {
+                Column(Modifier.selectableGroup()) {
+                    listOf(false to "贴底", true to "悬浮玻璃").forEach { (floating, label) ->
+                        val selected = floating == floatingBottomBar
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = UiTokens.MIN_TOUCH.dp)
+                                .selectable(selected, role = Role.RadioButton, onClick = { page.setFloatingBottomBar(floating) })
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(label)
+                        }
+                    }
+                }
             }
             Section("交互") {
                 SwitchRow("info", "返回手势动画", "系统支持时跟手缩成卡片", slide, page::setBackAnimation)
