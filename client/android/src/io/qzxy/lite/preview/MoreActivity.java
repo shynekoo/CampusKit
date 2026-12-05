@@ -52,7 +52,7 @@ public final class MoreActivity extends SettingsPage {
     }
 
     @Override
-    protected boolean interceptsSystemBack() {
+    protected boolean backMayStay() {
         return getIntent().getBooleanExtra(EXTRA_JUMP_GAME, false);
     }
 

@@ -290,13 +290,18 @@ jobs:
           dump_ui /sdcard/pause.xml >/dev/null
           adb_run shell cat /sdcard/pause.xml > "$RUNNER_TEMP/pause.xml"
           for choice in '返回游戏' '重新开始' '退出游戏'; do
-            grep -F "text=\"$choice\"" "$RUNNER_TEMP/pause.xml"
+            grep -oF "text=\"$choice\"" "$RUNNER_TEMP/pause.xml"
           done
           adb_run shell input keyevent KEYCODE_BACK
+          sleep .6
+          dump_ui /sdcard/resumed.xml >/dev/null
+          adb_run shell cat /sdcard/resumed.xml | grep -oF 'text="最高 200"'
           adb_run shell input keyevent KEYCODE_BACK
+          sleep .4
           dump_ui /sdcard/system-pause.xml >/dev/null
-          adb_run shell cat /sdcard/system-pause.xml | grep -F 'text="返回游戏"'
+          adb_run shell cat /sdcard/system-pause.xml | grep -oF 'text="返回游戏"'
           adb_run shell input keyevent KEYCODE_BACK
+          sleep .5
           # The best-score node must consume taps and keep the score intact.
           dump_ui /sdcard/cheat.xml >/dev/null
           adb_run shell cat /sdcard/cheat.xml > "$RUNNER_TEMP/cheat.xml"

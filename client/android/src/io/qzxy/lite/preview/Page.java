@@ -212,14 +212,10 @@ public class Page extends Activity {
         }
     }
 
-    protected boolean interceptsSystemBack() {
-        return false;
-    }
-
     private void applyCallback(int mode) {
         unregisterBackCallback();
         if (Build.VERSION.SDK_INT < 33) return;
-        if (mode == BACK_CARD && cardLayer != null && !interceptsSystemBack()) {
+        if (mode == BACK_CARD && cardLayer != null) {
             registerCardBack();
             return;
         }
