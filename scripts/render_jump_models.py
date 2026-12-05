@@ -2,7 +2,8 @@
 """Render original CampusKit models with Blender.
 
 blender -b -t 4 -P scripts/render_jump_models.py -- /tmp/campus-jump
-Combine numbered PNGs in a six-column, 112-pixel-cell lossless WebP.
+Pack frames 00–10 in a six-column atlas with 112-pixel cells.
+Pack frames 11–36 in a separate six-column atlas with 224-pixel cells.
 """
 import math
 import sys
@@ -16,9 +17,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 48
 scene.cycles.use_denoising = False
-scene.render.resolution_x = scene.render.resolution_y = 112
 scene.render.resolution_percentage = 100
 scene.render.film_transparent = True
 scene.view_settings.view_transform = "AgX"
@@ -178,8 +177,8 @@ def robot(crouch=0., rise=0., fall=0.):
     for side in (-1, 1):
         lift = (rise*.10 + fall*.045)*(1 if side < 0 else .60)
         x, y = side*.095, -side*.095
-        box((x+.023, y, .044+lift), (.198, .161, .088), dark, .028)
-        box((x+.031, y, .079+lift), (.181, .145, .093), teal, .034)
+        box((x+.011, y, .039+lift), (.211, .166, .078), dark, .016)
+        box((x+.016, y, .084+lift), (.188, .151, .092), teal, .019)
         knee = (x+.078+.096*crouch, y, (hip_z+.12+lift)/2)
         rounded_between((x+.02, y, .11+lift), knee, .10, .105, teal)
         rounded_between(knee, (x+lean, y, hip_z), .092, .099, dark)
@@ -193,16 +192,19 @@ def robot(crouch=0., rise=0., fall=0.):
         rounded_between(elbow, hand, .081, .085, teal)
     head_z = hip_z+.31-.055*crouch
     head_x = lean+.045+.054*crouch
-    box((head_x, 0, head_z), (.347, .35, .295), orange, .092)
+    box((head_x, 0, head_z), (.347, .35, .295), orange, .071)
     # Face both visible sides of the three-quarter helmet toward the player's right.
-    box((head_x+.069, -.153, head_z+.004), (.246, .10, .182), visor, .044)
+    box((head_x+.069, -.153, head_z+.004), (.253, .10, .182), visor, .033)
     for x in (-.003, .108):
-        box((head_x+x+.03, -.204, head_z+.016), (.042, .012, .060-.034*crouch), mint, .013)
+        box((head_x+x+.03, -.204, head_z+.016), (.048, .017, .061-.028*crouch), mint, .013)
     box((head_x-.104, .151, head_z+.008), (.071, .056, .126), teal, .021)
     cylinder((head_x-.107, .065, head_z+.155), .022, .05, dark)
 
 
 def bake(index, model, span, target_z=0.):
+    frame_size = 224 if index >= 11 else 112
+    scene.render.resolution_x = scene.render.resolution_y = frame_size
+    scene.cycles.samples = 256 if index >= 11 else 48
     origin = Vector((0, 0, target_z))
     camera.location = origin + Vector((-6, -6, 6))
     aim(camera, origin)

@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -120,7 +121,9 @@ private fun DrawScope.roundPlatform(
     drawPath(cap, Color.White, alpha = alpha * .30f, style = Stroke(view.scale * .014f))
 }
 
-internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap, models: ImageBitmap) {
+internal fun DrawScope.drawJumpScene(
+    game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap, models: ImageBitmap, robot: ImageBitmap,
+) {
     val scale = minOf(size.width / 6.25f, size.height / 6.8f)
     if (scale <= 0f) return
     val focus = game.camera
@@ -136,9 +139,10 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sp
     val standing = game.phase != JumpPhase.AIRBORNE && game.phase != JumpPhase.FALLING && game.phase != JumpPhase.FINISHED
     val currentTop = platformTop(game, game.current)
     val footLevel = if (standing && game.current.kind == PlatformKind.BOUNCE) {
-        membraneHeight(game, game.current, game.position)
+        // Both soles share a level model. Rest on the higher of their two contact points.
+        JUMP_BOOT_OFFSETS.maxOf { membraneHeight(game, game.current, game.position + it) }
     } else currentTop
-    val drawCharacter = { drawRobot(game, view, footLevel, models) }
+    val drawCharacter = { drawRobot(game, view, footLevel, robot) }
 
     for (pad in pads) {
         val shadow = view.point(pad.position(game.time) + GroundPoint(.065f, -.085f), -.68f)
@@ -159,7 +163,7 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sp
     var characterDrawn = false
     for (pad in pads.sortedByDescending { it.position(game.time).let { center -> center.x + center.z } }) {
         val center = pad.position(game.time)
-        if (!characterDrawn && pad !== game.current && center.x + center.z < game.position.x + game.position.z) {
+        if (!standing && !characterDrawn && pad !== game.current && center.x + center.z < game.position.x + game.position.z) {
             drawCharacter()
             characterDrawn = true
         }
@@ -247,21 +251,23 @@ private fun DrawScope.drawCourtyardFloor(view: IsoView, game: JumpGame) {
     }
 }
 
-private const val MODEL_CELL = 112
+private const val PLATFORM_CELL = 112
+private const val ROBOT_CELL = 224
 private const val MODEL_COLUMNS = 6
 // Pixels per world unit for the Blender camera at (-6, -6, 6).
 private const val MODEL_PROJECTION = .8164966f
 
 private fun DrawScope.drawModel(
-    atlas: ImageBitmap, frame: Int, anchor: Offset, extent: Float, originY: Float = .5f,
+    atlas: ImageBitmap, frame: Int, anchor: Offset, extent: Float, cell: Int, originY: Float = .5f,
 ) {
     val pixels = extent.roundToInt().coerceAtLeast(1)
     drawImage(
         atlas,
-        srcOffset = IntOffset(frame % MODEL_COLUMNS * MODEL_CELL, frame / MODEL_COLUMNS * MODEL_CELL),
-        srcSize = IntSize(MODEL_CELL, MODEL_CELL),
+        srcOffset = IntOffset(frame % MODEL_COLUMNS * cell, frame / MODEL_COLUMNS * cell),
+        srcSize = IntSize(cell, cell),
         dstOffset = IntOffset((anchor.x - pixels * .5f).roundToInt(), (anchor.y - pixels * originY).roundToInt()),
         dstSize = IntSize(pixels, pixels),
+        filterQuality = FilterQuality.Medium,
     )
 }
 
@@ -276,7 +282,7 @@ private fun DrawScope.drawPlatformModel(
     }
     // Align the baked top with the live collision plane, including intermediate compression.
     val origin = top + if (pad.kind == PlatformKind.SPRING) springFrame * (.42f / 8f) * pad.half else 0f
-    drawModel(models, frame, view.point(center, origin), view.scale * pad.half * 3.80f / MODEL_PROJECTION)
+    drawModel(models, frame, view.point(center, origin), view.scale * pad.half * 3.80f / MODEL_PROJECTION, PLATFORM_CELL)
 }
 
 private fun DrawScope.drawStonePlatform(
@@ -352,6 +358,20 @@ private fun DrawScope.drawFracture(game: JumpGame, view: IsoView) {
 private fun DrawScope.drawRobotShadow(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float) {
     if (game.height < -.02f || !pad.solid(game.time) || pad.footClearance(game.position, game.time) < 0f ||
         game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED) return
+    if (game.phase != JumpPhase.AIRBORNE && pad === game.current) {
+        for (offset in JUMP_BOOT_OFFSETS) {
+            val foot = game.position + offset
+            val surface = if (pad.kind == PlatformKind.BOUNCE) membraneHeight(game, pad, foot) else top
+            val contact = view.point(foot, surface)
+            val radius = view.scale * .135f
+            scale(1f, .56f, pivot = contact) {
+                drawCircle(Brush.radialGradient(
+                    listOf(Color(0x40182939), Color(0x00182939)), center = contact, radius = radius,
+                ), radius, contact)
+            }
+        }
+        return
+    }
     val height = game.height.coerceAtLeast(0f)
     val span = view.scale * (.42f + height * .12f)
     val shadowTop = if (pad.kind == PlatformKind.BOUNCE) membraneHeight(game, pad, game.position) else top
@@ -403,7 +423,7 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float, model
     if (charge > .02f) drawChargeParticles(view, game, top, foreground = false)
     rotate(game.tilt, pivot = if (edge == null) feet else view.point(pivot, top)) {
         scale(facing, 1f, pivot = feet) {
-            drawModel(models, frame, feet, view.scale * 1.62f / MODEL_PROJECTION,
+            drawModel(models, frame - 11, feet, view.scale * 1.62f / MODEL_PROJECTION, ROBOT_CELL,
                 originY = .5f + .33f * MODEL_PROJECTION / 1.62f)
         }
     }
@@ -530,8 +550,12 @@ private fun DrawScope.drawSpecialPlatform(
                 block(view, foot, half * .15f, -.04f, -.36f, steel, bevel = half * .07f)
             }
             roundPlatform(view, center, half, top, -.086f, color, 1f)
-            roundPlatform(view, center, half * .79f, top + .002f, top, steel, 1f)
-            val width = half * .75f
+            val membrane = (0 until 24).map { index ->
+                val angle = index * PI.toFloat() / 12f
+                center + GroundPoint(cos(angle), sin(angle)) * (half * .80f)
+            }
+            drawPath(polygon(membrane.map { view.point(it, membraneHeight(game, pad, it)) }), steel.side)
+            val width = half * .78f
             for (axis in 0..1) {
                 for (line in -3..3) {
                     val side = line * width / 4f
@@ -557,7 +581,7 @@ private fun membraneHeight(game: JumpGame, pad: JumpPlatform, point: GroundPoint
     if (hit.platform !== pad) return 0f
     val progress = ((game.time - hit.time) / .28f).coerceIn(0f, 1f)
     val reach = (1f - (point - hit.position).length() / (pad.half * .9f)).coerceIn(0f, 1f)
-    val rim = ((pad.half * .84f - (point - pad.center).length()) / (pad.half * .24f)).coerceIn(0f, 1f)
+    val rim = ((pad.half * .80f - (point - pad.center).length()) / (pad.half * .24f)).coerceIn(0f, 1f)
     return -.14f * sin(progress * PI.toFloat()) * reach * rim
 }
 

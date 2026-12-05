@@ -47,6 +47,7 @@ internal fun JumpScreen(back: () -> Unit) {
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
     val models = ImageBitmap.imageResource(R.drawable.jump_models)
+    val robot = ImageBitmap.imageResource(R.drawable.jump_robot)
     var frame by remember(session) { mutableIntStateOf(0) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
@@ -148,7 +149,7 @@ internal fun JumpScreen(back: () -> Unit) {
                         }
                     },
                 ) {
-                    frame.let { drawJumpScene(session, scoreText, sparks, models) }
+                    frame.let { drawJumpScene(session, scoreText, sparks, models, robot) }
                 }
                 if (frame.let { session.canRelease }) {
                     LinearProgressIndicator(
