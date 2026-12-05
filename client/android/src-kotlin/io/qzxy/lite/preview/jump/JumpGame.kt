@@ -29,17 +29,20 @@ internal data class GroundPoint(val x: Float, val z: Float) {
 }
 
 internal enum class JumpSkin(val title: String, val requiredBest: Int, val visible: Boolean = true) {
-    PAWN("棋子", 0), ROBOT("小机器人", 100), CAT("橘猫", 200, visible = false);
+    PAWN("棋子", 0), ROBOT("小机器人", 200), CAT("橘猫", 200, visible = false);
 
-    fun unlocked(best: Int, allUnlocked: Boolean = false) = visible && (allUnlocked || best >= requiredBest)
+    fun unlocked(best: Int, robotGifted: Boolean = false) = visible && (best >= requiredBest || (this == ROBOT && robotGifted))
 
     companion object {
         val catalog = entries.filter { it.visible }
 
-        fun equipped(saved: String?, best: Int, allUnlocked: Boolean = false) =
-            catalog.firstOrNull { it.name == saved && it.unlocked(best, allUnlocked) } ?: PAWN
+        fun equipped(saved: String?, best: Int, robotGifted: Boolean = false) =
+            catalog.firstOrNull { it.name == saved && it.unlocked(best, robotGifted) } ?: PAWN
     }
 }
+
+internal fun shouldGiftRobot(best: Int, totalScore: Int, robotGifted: Boolean): Boolean =
+    totalScore >= 1000 && !JumpSkin.ROBOT.unlocked(best, robotGifted)
 
 internal class SkinUnlockGesture {
     private var first = 0L
@@ -47,13 +50,13 @@ internal class SkinUnlockGesture {
     private var taps = 0
 
     fun tap(now: Long): Boolean {
-        if (taps == 0 || now - first > 3000 || now - last > 600) {
+        if (taps == 0 || now - first > 2200 || now - last > 600) {
             first = now
             taps = 0
         }
         last = now
         taps++
-        if (taps < 10) return false
+        if (taps < 5) return false
         taps = 0
         return true
     }

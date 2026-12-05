@@ -325,13 +325,17 @@ jobs:
           print((x1+x2)//2, (y1+y2)//2)
           ' "$RUNNER_TEMP/cheat.xml")
           best_before=$(grep -o 'text="最高 [0-9]*"' "$RUNNER_TEMP/cheat.xml")
-          adb_run shell "for i in 1 2 3 4 5 6 7 8 9 10; do cmd input tap $best_x $best_y; done"
+          adb_run shell "for i in 1 2 3 4 5; do cmd input tap $best_x $best_y; done"
           prefs=/data/user/0/io.qzxy.lite.statstest/shared_prefs/jump-game.xml
           for attempt in 1 2 3; do
-            if adb_run shell cat "$prefs" | grep -F 'name="all_skins" value="true"'; then break; fi
+            if adb_run shell cat "$prefs" | grep -F 'name="robot_gift" value="true"'; then break; fi
             sleep .25
           done
-          adb_run shell cat "$prefs" | grep -F 'name="all_skins" value="true"'
+          adb_run shell cat "$prefs" | grep -F 'name="robot_gift" value="true"'
+          dump_ui /sdcard/gift.xml >/dev/null
+          adb_run shell cat /sdcard/gift.xml | grep -oF 'text="感谢同学的支持"'
+          adb_run shell input keyevent KEYCODE_BACK
+          sleep .5
           dump_ui /sdcard/cheat.xml >/dev/null
           adb_run shell cat /sdcard/cheat.xml | grep -F "$best_before" >/dev/null
       - name: Publish standalone playtest prerelease
@@ -345,4 +349,4 @@ jobs:
           assets=(playtest-dist/CampusKit-jump-playtest-26-robot-charge.wav playtest-dist/CampusKit-jump-playtest-26-charge.wav playtest-dist/CampusKit-jump-playtest-26.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-26.png playtest-dist/CampusKit-jump-playtest-26-charge.png playtest-dist/CampusKit-jump-playtest-26.mp4 playtest-dist/CampusKit-jump-playtest-26-landed.png playtest-dist/CampusKit-jump-playtest-26-platforms.png playtest-dist/CampusKit-jump-playtest-26-platforms.mp4)
           gh release create jump-playtest-26 "${assets[@]}" \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 26" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。棋子为柔和上滑哨音，机器人为电子充能音，松手即停。音效开关移到游戏右上角，返回面板显示分数和三项操作。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。棋子为柔和上滑哨音，机器人为电子充能音，松手即停。音效开关移到游戏右上角，返回面板显示分数和三项操作。机器人最高分 200 解锁，累计 1000 分仍未达标会赠送，也可快速连点最高分五次。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

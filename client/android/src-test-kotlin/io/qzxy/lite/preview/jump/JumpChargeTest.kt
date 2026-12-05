@@ -125,17 +125,21 @@ fun main() {
     check(abs(pressure.platformDepth(pressedPad)) < .001f)
 
     val cheat = SkinUnlockGesture()
-    repeat(9) { check(!cheat.tap(it * 200L)) }
-    check(cheat.tap(1800))
-    repeat(9) { check(!cheat.tap(4000 + it * 200L)) }
+    repeat(4) { check(!cheat.tap(it * 200L)) }
+    check(cheat.tap(800))
+    repeat(4) { check(!cheat.tap(4000 + it * 200L)) }
     check(!cheat.tap(6500))
     val slowCheat = SkinUnlockGesture()
-    repeat(10) { check(!slowCheat.tap(it * 400L)) }
+    repeat(5) { check(!slowCheat.tap(it * 650L)) }
+    check(!shouldGiftRobot(199, 999, false))
+    check(shouldGiftRobot(199, 1000, false))
+    check(!shouldGiftRobot(200, 1000, false))
+    check(!shouldGiftRobot(199, 1000, true))
     check(JumpSkin.catalog == listOf(JumpSkin.PAWN, JumpSkin.ROBOT))
-    check(JumpSkin.PAWN.unlocked(0) && !JumpSkin.ROBOT.unlocked(99) && JumpSkin.ROBOT.unlocked(100))
-    check(JumpSkin.ROBOT.unlocked(0, allUnlocked = true))
-    check(!JumpSkin.CAT.unlocked(200) && !JumpSkin.CAT.unlocked(200, allUnlocked = true))
-    check(JumpSkin.equipped("CAT", 200, allUnlocked = true) == JumpSkin.PAWN)
+    check(JumpSkin.PAWN.unlocked(0) && !JumpSkin.ROBOT.unlocked(199) && JumpSkin.ROBOT.unlocked(200))
+    check(JumpSkin.ROBOT.unlocked(0, robotGifted = true))
+    check(!JumpSkin.CAT.unlocked(200) && !JumpSkin.CAT.unlocked(200, robotGifted = true))
+    check(JumpSkin.equipped("CAT", 200, robotGifted = true) == JumpSkin.PAWN)
     check(JumpSkin.equipped("ROBOT", 200) == JumpSkin.ROBOT)
     check(JumpSkin.equipped(null, 202) == JumpSkin.PAWN)
 

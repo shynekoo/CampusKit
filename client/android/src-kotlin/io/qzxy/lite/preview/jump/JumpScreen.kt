@@ -96,9 +96,13 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     val session = game
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
-    var allUnlocked by remember(records) { mutableStateOf(records.getBoolean("all_skins", false)) }
+    var robotGifted by remember(records) {
+        mutableStateOf(records.getBoolean("robot_gift", false) || records.getBoolean("all_skins", false))
+    }
+    var totalScore by remember(records) { mutableIntStateOf(records.getInt("total_score", best)) }
+    var showRobotGift by remember(records) { mutableStateOf(records.getBoolean("robot_gift_pending", false)) }
     val unlockGesture = remember(session) { SkinUnlockGesture() }
-    var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best, allUnlocked)) }
+    var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best, robotGifted)) }
     var showSkins by remember { mutableStateOf(false) }
     var unlockNotice by remember { mutableStateOf<String?>(null) }
     var frame by remember(session) { mutableIntStateOf(0) }
@@ -117,6 +121,19 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     val audio = remember(context) { JumpAudio(context) }
     var soundEnabled by remember(records) { mutableStateOf(records.getBoolean("sound", true)) }
 
+    fun presentRobotGift() {
+        session.cancelCharge()
+        audio.stopAll()
+        phase = session.phase
+        frame++
+        showRobotGift = true
+    }
+
+    fun dismissRobotGift() {
+        records.edit().remove("robot_gift_pending").apply()
+        showRobotGift = false
+    }
+
     fun openPause() {
         session.cancelCharge()
         audio.stopAll()
@@ -127,6 +144,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
 
     val onSystemBack by rememberUpdatedState(newValue = {
         when {
+            showRobotGift -> dismissRobotGift()
             showSkins -> showSkins = false
             paused -> paused = false
             else -> openPause()
@@ -158,8 +176,8 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(session, active, paused, showSkins, models != null) {
-        if (!active || paused || showSkins || models == null) return@LaunchedEffect
+    LaunchedEffect(session, active, paused, showSkins, showRobotGift, models != null) {
+        if (!active || paused || showSkins || showRobotGift || models == null) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
@@ -179,15 +197,22 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                         (oldPhase != JumpPhase.FALLING || hadRescue)) audio.falling()
                     if (session.phase == JumpPhase.FINISHED && oldPhase != JumpPhase.FINISHED) audio.finished()
                 }
-                if (session.score > oldScore) hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                if (session.score > best) {
-                    if (!allUnlocked) {
-                        JumpSkin.catalog.lastOrNull { !it.unlocked(best) && it.unlocked(session.score) }?.let {
-                            unlockNotice = "已解锁${it.title}"
-                        }
+                if (session.score > oldScore) {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    totalScore = (totalScore.toLong() + session.score - oldScore).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    val newBest = maxOf(best, session.score)
+                    if (!JumpSkin.ROBOT.unlocked(best, robotGifted) && JumpSkin.ROBOT.unlocked(newBest)) {
+                        unlockNotice = "已解锁小机器人"
                     }
-                    best = session.score
-                    records.edit().putInt("best", best).apply()
+                    best = newBest
+                    val gift = shouldGiftRobot(best, totalScore, robotGifted)
+                    val update = records.edit().putInt("best", best).putInt("total_score", totalScore)
+                    if (gift) {
+                        robotGifted = true
+                        update.putBoolean("robot_gift", true).putBoolean("robot_gift_pending", true)
+                    }
+                    update.apply()
+                    if (gift) presentRobotGift()
                 }
             }
         }
@@ -249,11 +274,11 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                 Text("得分 ${session.score}", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "最高 $best",
-                    Modifier.clickable(enabled = !allUnlocked) {
+                    Modifier.clickable {
                         if (unlockGesture.tap(SystemClock.elapsedRealtime())) {
-                            records.edit().putBoolean("all_skins", true).apply()
-                            allUnlocked = true
-                            unlockNotice = "已解锁全部皮肤"
+                            records.edit().putBoolean("robot_gift", true).putBoolean("robot_gift_pending", true).apply()
+                            robotGifted = true
+                            presentRobotGift()
                         }
                     }.padding(horizontal = 10.dp, vertical = 12.dp),
                     color = colors.onSurfaceVariant,
@@ -268,8 +293,8 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
             }
             Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp))) {
                 Canvas(
-                    Modifier.fillMaxSize().onSizeChanged { boardSize = it }.pointerInput(session, active, paused, showSkins, models != null) {
-                        if (!active || paused || showSkins || models == null) return@pointerInput
+                    Modifier.fillMaxSize().onSizeChanged { boardSize = it }.pointerInput(session, active, paused, showSkins, showRobotGift, models != null) {
+                        if (!active || paused || showSkins || showRobotGift || models == null) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             if (!session.canPress) return@awaitEachGesture
@@ -281,7 +306,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                     if (change == null || !change.pressed) {
-                                        if (active && !paused && !showSkins && session.canRelease) {
+                                        if (active && !paused && !showSkins && !showRobotGift && session.canRelease) {
                                             touchInterrupted = change == null || change.isConsumed
                                             val end = if (touchInterrupted) SystemClock.uptimeMillis()
                                                 else checkNotNull(change).uptimeMillis
@@ -336,8 +361,17 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
         }
     }
 
+    if (showRobotGift) {
+        AlertDialog(
+            onDismissRequest = ::dismissRobotGift,
+            title = { Text("感谢同学的支持") },
+            text = { Text("手残党也不要紧的，小机器人皮肤已赠送。") },
+            confirmButton = { TextButton(onClick = ::dismissRobotGift) { Text("收下") } },
+        )
+    }
+
     if (showSkins) {
-        SkinPicker(skin, best, allUnlocked, onDismiss = { showSkins = false }) { selected ->
+        SkinPicker(skin, best, totalScore, robotGifted, onDismiss = { showSkins = false }) { selected ->
             skin = selected
             records.edit().putString("skin", selected.name).apply()
             showSkins = false
@@ -414,7 +448,7 @@ private fun JumpSkin.atlas(right: Boolean = true) = when (this) {
 }
 
 @Composable
-private fun SkinPicker(equipped: JumpSkin, best: Int, allUnlocked: Boolean, onDismiss: () -> Unit, onEquip: (JumpSkin) -> Unit) {
+private fun SkinPicker(equipped: JumpSkin, best: Int, totalScore: Int, robotGifted: Boolean, onDismiss: () -> Unit, onEquip: (JumpSkin) -> Unit) {
     var previewFrame by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -442,10 +476,13 @@ private fun SkinPicker(equipped: JumpSkin, best: Int, allUnlocked: Boolean, onDi
                         }
                         Column(Modifier.weight(1f)) {
                             Text(skin.title, style = MaterialTheme.typography.titleMedium)
-                            if (!skin.unlocked(best, allUnlocked)) Text("最高分达到 ${skin.requiredBest} 解锁 · $best / ${skin.requiredBest}")
+                            if (!skin.unlocked(best, robotGifted)) {
+                                Text("最高分达到 ${skin.requiredBest} 解锁")
+                                Text("累计得分 $totalScore / 1000 可领取")
+                            }
                             else if (skin == equipped) Text("已装备")
                         }
-                        if (skin.unlocked(best, allUnlocked) && skin != equipped) TextButton(onClick = { onEquip(skin) }) { Text("装备") }
+                        if (skin.unlocked(best, robotGifted) && skin != equipped) TextButton(onClick = { onEquip(skin) }) { Text("装备") }
                     }
                 }
             }
