@@ -141,14 +141,7 @@ jobs:
           sudo chmod a+rw /dev/kvm
           "$manager" --install "$image"
           printf 'no\n' | "$avdmanager" create avd --force --name jump-test --package "$image"
-          audio_flags=(-no-audio)
-          if command -v pactl >/dev/null && command -v ffmpeg >/dev/null && pactl info >/dev/null 2>&1; then
-            if pactl load-module module-null-sink sink_name=jump_capture >/dev/null; then
-              export PULSE_SINK=jump_capture
-              audio_flags=()
-            fi
-          fi
-          "$sdk/emulator/emulator" -avd jump-test -no-window "${audio_flags[@]}" -no-boot-anim \
+          "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$sdk/platform-tools/adb"
           adb_run() {
@@ -263,12 +256,6 @@ jobs:
           adb_run shell cat /sdcard/route.xml | grep -o 'text="最高 200"'
           adb_run shell screenrecord --size 540x960 --time-limit 22 /sdcard/platform-route.mp4 &
           route_pid=$!
-          sound_pid=
-          if [ "${PULSE_SINK:-}" = jump_capture ]; then
-            ffmpeg -nostdin -loglevel error -f pulse -i jump_capture.monitor \
-              -t 22 "$RUNNER_TEMP/platform-audio.wav" &
-            sound_pid=$!
-          fi
           sleep .65
           previous_score=0
           for jump in 1 2 3 4; do
@@ -289,17 +276,6 @@ jobs:
           adb_run shell input swipe 270 500 270 500 560
           wait "$route_pid"
           adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-25-platforms.mp4
-          if [ -n "$sound_pid" ]; then
-            wait "$sound_pid" || true
-            if [ -s "$RUNNER_TEMP/platform-audio.wav" ] &&
-              ffmpeg -hide_banner -i "$RUNNER_TEMP/platform-audio.wav" -af volumedetect -f null - 2>&1 |
-                grep -Eq 'max_volume: -?([0-5]?[0-9])\.[0-9] dB'; then
-              video=playtest-dist/CampusKit-jump-playtest-25-platforms.mp4
-              ffmpeg -nostdin -loglevel error -i "$video" -i "$RUNNER_TEMP/platform-audio.wav" \
-                -c:v copy -c:a aac -shortest "$RUNNER_TEMP/platform-with-audio.mp4"
-              mv "$RUNNER_TEMP/platform-with-audio.mp4" "$video"
-            fi
-          fi
           test -s playtest-dist/CampusKit-jump-playtest-25-platforms.mp4
           test -s playtest-dist/CampusKit-jump-playtest-25-platforms.png
           dump_ui /sdcard/before-pause.xml >/dev/null
