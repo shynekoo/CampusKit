@@ -150,6 +150,13 @@ jobs:
             sleep 2
           done
           test "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1
+          for attempt in $(seq 1 4); do
+            "$adb" root || true
+            timeout 30 "$adb" wait-for-device
+            if [ "$("$adb" shell id -u | tr -d '\r')" = 0 ]; then break; fi
+            sleep 2
+          done
+          test "$("$adb" shell id -u | tr -d '\r')" = 0
           "$adb" shell wm size 540x960
           "$adb" shell wm density 160
           "$adb" shell input keyevent 82
