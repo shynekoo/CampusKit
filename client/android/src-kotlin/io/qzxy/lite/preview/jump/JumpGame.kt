@@ -13,7 +13,8 @@ internal const val MAX_JUMP_DISTANCE = 3.55f
 internal const val FULL_CHARGE_SECONDS = 1.2f
 internal const val SPRING_CHARGE_SECONDS = .9f
 internal const val COYOTE_SECONDS = .12f
-private const val MIN_FOOT_SUPPORT = .02f
+private const val MIN_FOOT_SUPPORT = .03f
+private const val LANDING_EDGE_INSET = .025f
 private const val FIXED_STEP = 1.0 / 120.0
 internal val JUMP_BOOT_OFFSETS = listOf(GroundPoint(-.095f, .095f), GroundPoint(.095f, -.095f))
 private const val PHANTOM_CYCLE_SECONDS = 6.5f
@@ -54,13 +55,27 @@ internal data class JumpPlatform(
 
     val round: Boolean get() = kind == PlatformKind.PORTAL || kind == PlatformKind.BOUNCE
 
-    // The inset keeps tiny corner overlaps from counting as a landing.
-    fun footClearance(feet: GroundPoint, time: Float): Float =
-        JUMP_BOOT_OFFSETS.maxOf { clearance(feet + it, time) } - MIN_FOOT_SUPPORT
+    val bevel: Float get() = half * when (kind) {
+        PlatformKind.PLAIN, PlatformKind.FRAGILE -> .12f
+        PlatformKind.SPRING -> .16f
+        PlatformKind.ICE, PlatformKind.PHANTOM -> .17f
+        PlatformKind.MOVING -> .18f
+        PlatformKind.PORTAL, PlatformKind.TURNING, PlatformKind.BOUNCE -> 0f
+    }
+
+    fun footClearance(feet: GroundPoint, time: Float): Float {
+        val body = clearance(feet, time) - LANDING_EDGE_INSET
+        val boot = JUMP_BOOT_OFFSETS.maxOf { clearance(feet + it, time) } - MIN_FOOT_SUPPORT
+        return minOf(body, boot)
+    }
 
     fun clearance(point: GroundPoint, time: Float): Float {
         val local = rotate(point - position(time), -angle(time))
-        return half - (if (round) local.length() else maxOf(abs(local.x), abs(local.z)))
+        if (round) return half - local.length()
+        val x = abs(local.x)
+        val z = abs(local.z)
+        val face = half - maxOf(x, z)
+        return if (bevel == 0f) face else minOf(face, (2f * half - bevel - x - z) * .7071068f)
     }
 }
 

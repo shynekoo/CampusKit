@@ -89,7 +89,7 @@ fun main() {
 
     val edge = opening(PlatformKind.PLAIN)
     edge.press(true)
-    edge.releaseAt(edge.target.center.length() - edge.target.half - .12f)
+    edge.releaseAt(edge.target.center.length() - edge.target.half - .043f)
     repeat(50) { edge.advance(.01f) }
     check(edge.phase == JumpPhase.FALLING)
     check(edge.edgeContact?.platform === edge.target)
@@ -115,9 +115,14 @@ fun main() {
     check(ghostLanding.phase == JumpPhase.FALLING || ghostLanding.phase == JumpPhase.FINISHED)
 
     val support = JumpPlatform(GroundPoint(0f, 0f), .5f)
-    check(support.clearance(GroundPoint(.55f, 0f), 0f) < 0f)
-    check(support.footClearance(GroundPoint(.55f, 0f), 0f) > 0f)
-    check(support.footClearance(GroundPoint(.60f, 0f), 0f) < 0f)
+    check(support.footClearance(GroundPoint(.45f, 0f), 0f) > 0f)
+    check(support.footClearance(GroundPoint(.49f, 0f), 0f) < 0f)
+    check(support.clearance(GroundPoint(.55f, 0f) + JUMP_BOOT_OFFSETS.first(), 0f) > 0f)
+    check(support.footClearance(GroundPoint(.55f, 0f), 0f) < 0f)
+    check(support.clearance(GroundPoint(.48f, .48f), 0f) < 0f)
+    val round = support.copy(kind = PlatformKind.PORTAL)
+    check(round.footClearance(GroundPoint(.34f, .34f), 0f) < 0f)
+    check(round.footClearance(GroundPoint(.29f, .29f), 0f) > 0f)
     val padTurn = JumpPlatform(GroundPoint(0f, 0f), .5f, PlatformKind.TURNING)
     check(padTurn.footClearance(GroundPoint(.60f, 0f), 0f) < 0f)
     check(padTurn.footClearance(GroundPoint(.60f, 0f), .98f) > 0f)

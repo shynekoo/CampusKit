@@ -164,10 +164,13 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sp
         val alpha = platformOpacity(pad, game.time)
         val top = platformTop(game, pad)
         if (game.fracture?.platform === pad) continue
-        val color = palette(pad.kind)
+        val style = if (pad.kind == PlatformKind.PLAIN) deckStyle(pad) else null
+        val color = style?.colors ?: palette(pad.kind)
         if (pad.kind == PlatformKind.SPRING) {
-            drawSpring(view, center, pad.half, top, color)
-        } else if (pad.kind == PlatformKind.PLAIN || pad.kind == PlatformKind.FRAGILE) {
+            drawSpring(view, center, pad.half, top, color, pad.bevel)
+        } else if (style != null) {
+            drawCampusDeck(pad, style, view, center, top)
+        } else if (pad.kind == PlatformKind.FRAGILE) {
             drawStonePlatform(pad, view, center, top, color)
         } else {
             drawSpecialPlatform(game, pad, view, center, top, color, alpha)
@@ -250,6 +253,69 @@ private fun DrawScope.drawCourtyardFloor(view: IsoView, game: JumpGame) {
     }
 }
 
+private enum class CampusDeck(val colors: Palette) {
+    CERAMIC(Palette(Color(0xFFD1EBE5), Color(0xFF79B9AE), Color(0xFF426F77))),
+    TERRAZZO(Palette(Color(0xFFDDCCAA), Color(0xFFAF906E), Color(0xFF796957))),
+    POWER(Palette(Color(0xFF9DAEC6), Color(0xFF5C7094), Color(0xFF374C6B))),
+}
+
+private fun deckStyle(pad: JumpPlatform): CampusDeck {
+    val position = pad.center
+    val code = (position.x.toBits() xor Integer.rotateLeft(position.z.toBits(), 13))
+    return CampusDeck.entries[Math.floorMod(code, CampusDeck.entries.size)]
+}
+
+private fun DrawScope.drawCampusDeck(pad: JumpPlatform, style: CampusDeck, view: IsoView, center: GroundPoint, top: Float) {
+    val half = pad.half
+    val material = style.colors
+    val frame = Palette(Color(0xFF7C8996), Color(0xFF516578), Color(0xFF354856))
+    when (style) {
+        CampusDeck.CERAMIC -> {
+            for (x in listOf(-.64f, .64f)) {
+                for (z in listOf(-.64f, .64f)) {
+                    val foot = center + GroundPoint(x, z) * half
+                    block(view, foot, half * .22f, -.22f, -.51f, frame, bevel = half * .06f)
+                }
+            }
+            block(view, center, half * .9f, top - .12f, -.25f, frame, bevel = half * .14f)
+            block(view, center, half, top, top - .12f, material, bevel = pad.bevel)
+            drawDeckDetails(view, center, half, top, material)
+        }
+        CampusDeck.TERRAZZO -> {
+            block(view, center, half * .91f, -.44f, -.54f, frame, bevel = half * .16f)
+            block(view, center, half * .76f, top - .12f, -.44f, material, bevel = half * .14f)
+            block(view, center, half, top, top - .12f, material, bevel = pad.bevel)
+            for (chip in 0..39) {
+                val x = ((chip * 41 + 13) % 89) / 89f * 1.6f - .8f
+                val z = ((chip * 73 + 19) % 83) / 83f * 1.6f - .8f
+                val tint = if (chip % 3 == 0) material.side else Color(0xFFFFF3D8)
+                drawCircle(tint.copy(alpha = .63f), view.scale * (.009f + chip % 4 * .002f),
+                    view.point(center + GroundPoint(x, z) * half, top))
+            }
+        }
+        CampusDeck.POWER -> {
+            block(view, center, half * .72f, -.36f, -.52f, frame, bevel = half * .20f)
+            block(view, center, half * .93f, top - .11f, -.36f, material, bevel = half * .18f)
+            block(view, center, half, top, top - .11f, material, bevel = pad.bevel)
+            for (rib in -3..3) {
+                val foot = center + GroundPoint(-half * .938f, rib * half * .20f)
+                val from = view.point(foot, -.29f)
+                val to = view.point(foot, top - .15f)
+                drawLine(frame.side, from, to, view.scale * .043f, cap = StrokeCap.Round)
+                drawLine(material.top.copy(alpha = .68f), from - Offset(view.scale * .015f, 0f),
+                    to - Offset(view.scale * .015f, 0f), view.scale * .012f)
+            }
+            val highlight = GroundPoint(.67f, -.67f) * half
+            for (side in listOf(-1f, 1f)) {
+                val rail = center + highlight * side
+                drawLine(Color(0xFFE9CC8F), view.point(rail - GroundPoint(.13f, .13f) * half, top),
+                    view.point(rail + GroundPoint(.13f, .13f) * half, top),
+                    view.scale * .025f, cap = StrokeCap.Round)
+            }
+        }
+    }
+}
+
 private fun DrawScope.drawStonePlatform(
     pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float, color: Palette,
 ) {
@@ -260,8 +326,7 @@ private fun DrawScope.drawStonePlatform(
     block(view, center, half * .74f, -.39f, -.53f, plinth, bevel = half * .16f)
     block(view, center, half * .86f, -.29f, -.40f, band, bevel = half * .14f)
     block(view, center, half * .91f, top - .12f, -.30f, color, bevel = half * .14f)
-    block(view, center, half, top, top - .125f, frame, bevel = half * .12f)
-    if (pad.kind == PlatformKind.PLAIN) drawDeckDetails(view, center, half, top, color)
+    block(view, center, half, top, top - .125f, frame, bevel = pad.bevel)
 
     val height = top - .182f
     val faceX = center + GroundPoint(-half * .913f, 0f)
@@ -283,9 +348,13 @@ private fun DrawScope.drawChargeOnDeck(view: IsoView, game: JumpGame, pad: JumpP
         center - Offset(radius, radius * .5f), Size(radius * 2f, radius))
     val pivot = center - Offset(radius, radius * .5f)
     val ellipse = Size(radius * 2f, radius)
-    drawOval(glow.copy(alpha = .40f + power * .30f), pivot, ellipse, style = Stroke(scale * .019f))
-    drawArc(glow, startAngle = -90f, sweepAngle = power * 360f, useCenter = false, topLeft = pivot,
-        size = ellipse, style = Stroke(scale * (.022f + power * .019f), cap = StrokeCap.Round))
+    drawOval(Color(0xFF254A61).copy(alpha = .42f), pivot, ellipse, style = Stroke(scale * .038f))
+    drawOval(glow.copy(alpha = .51f + power * .30f), pivot, ellipse, style = Stroke(scale * .018f))
+    val sweep = power * 360f
+    drawArc(glow.copy(alpha = .47f), startAngle = -90f, sweepAngle = sweep, useCenter = false,
+        topLeft = pivot, size = ellipse, style = Stroke(scale * .075f, cap = StrokeCap.Round))
+    drawArc(lerp(glow, Color.White, .40f), startAngle = -90f, sweepAngle = sweep, useCenter = false,
+        topLeft = pivot, size = ellipse, style = Stroke(scale * (.027f + power * .021f), cap = StrokeCap.Round))
 }
 
 private fun DrawScope.drawDeckDetails(view: IsoView, center: GroundPoint, half: Float, top: Float, color: Palette) {
@@ -319,7 +388,9 @@ private fun platformTop(game: JumpGame, pad: JumpPlatform): Float {
     return -travel * maxOf(charge, release * .72f, impact * .42f)
 }
 
-private fun DrawScope.drawSpring(view: IsoView, center: GroundPoint, half: Float, top: Float, color: Palette) {
+private fun DrawScope.drawSpring(
+    view: IsoView, center: GroundPoint, half: Float, top: Float, color: Palette, bevel: Float,
+) {
     val steel = Palette(Color(0xFF52697A), Color(0xFF384C60), Color(0xFF28394D))
     block(view, center, half * .88f, -.38f, -.51f, steel, bevel = half * .18f)
     val path = Path()
@@ -332,7 +403,7 @@ private fun DrawScope.drawSpring(view: IsoView, center: GroundPoint, half: Float
     }
     drawPath(path, steel.side, style = Stroke(view.scale * .064f))
     drawPath(path, Color(0xFFFFC46C), style = Stroke(view.scale * .033f))
-    block(view, center, half, top, top - .095f, color, bevel = half * .16f)
+    block(view, center, half, top, top - .095f, color, bevel = bevel)
     block(view, center, half * .65f, top + .002f, top, steel, bevel = half * .17f)
 }
 
@@ -428,22 +499,7 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
     val feet = view.point(game.position, (if (game.phase == JumpPhase.AIRBORNE) 0f else top) + game.height)
     val boot = Palette(Color(0xFF9BD7D0), Color(0xFF43898F), Color(0xFF245769))
     val shell = Palette(Color(0xFFFFDF9A), Color(0xFFCC8C51), Color(0xFF985742))
-    if (charge > .02f) {
-        val color = lerp(Color(0xFFB0F5F5), Color(0xFFFFDC8C), charge)
-        for (index in 0..11) {
-            val age = (game.time * (1.48f + charge * .63f) + index * .371f) % 1f
-            val angle = index * 2.39996f + age * 1.8f
-            val reach = (.57f - age * .46f)
-            val point = game.position + GroundPoint(cos(angle), sin(angle)) * reach
-            val trail = game.position + GroundPoint(cos(angle - .13f), sin(angle - .13f)) * (reach + .058f)
-            val height = (.05f + age * (.17f + charge * .25f))
-            val head = view.point(point, (top + game.height) + height)
-            val tail = view.point(trail, (top + game.height) + height - .023f)
-            val alpha = sin(age * PI.toFloat()) * (.17f + charge * .77f)
-            drawLine(color.copy(alpha = alpha * .63f), tail, head, scale * .018f, cap = StrokeCap.Round)
-            drawCircle(color.copy(alpha = alpha), scale * (.012f + charge * .013f), head)
-        }
-    }
+    if (charge > .02f) drawChargeParticles(view, game, top, foreground = false)
     rotate(game.tilt, pivot = if (edge == null) feet else view.point(pivot)) {
         val footHeight = (feet.y - view.point(game.position).y) / -scale
         val lean = charge * .068f + flight * .055f + push * .043f
@@ -467,6 +523,33 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
         val head = hip + Offset(facing * (.035f + charge * .064f + flight * .05f),
             -.237f + charge * .064f + impact * .025f - push * .045f) * scale
         drawRobotHelmet(head, scale, facing, charge, game.time, shell, boot)
+    }
+    if (charge > .02f) drawChargeParticles(view, game, top, foreground = true)
+}
+
+private fun DrawScope.drawChargeParticles(view: IsoView, game: JumpGame, surface: Float, foreground: Boolean) {
+    val power = game.charge
+    val scale = view.scale
+    val color = lerp(Color(0xFF85EAF6), Color(0xFFFFCD6F), power)
+    val light = lerp(color, Color.White, .63f)
+    for (index in 0..17) {
+        val age = (game.time * (1.38f + power * .64f) + index * .379f) % 1f
+        val angle = index * 2.39996f + age * 2.25f
+        val direction = GroundPoint(cos(angle), sin(angle))
+        if ((direction.x + direction.z < 0f) != foreground) continue
+        val reach = .77f - age * .59f
+        val height = .065f + age * (.36f + power * .25f)
+        val point = view.point(game.position + direction * reach, surface + game.height + height)
+        val priorAngle = angle - .24f
+        val trail = GroundPoint(cos(priorAngle), sin(priorAngle)) * (reach + .105f)
+        val tail = view.point(game.position + trail, surface + game.height + height - .065f)
+        val alpha = sin(age * PI.toFloat()) * (.47f + power * .51f)
+        val radius = scale * (.020f + power * .015f + index % 2 * .008f)
+        drawLine(Color(0xFF355875).copy(alpha = alpha * .50f), tail, point, radius * 1.75f,
+            cap = StrokeCap.Round)
+        drawLine(color.copy(alpha = alpha * .89f), tail, point, radius, cap = StrokeCap.Round)
+        drawCircle(color.copy(alpha = alpha * .48f), radius * 1.60f, point)
+        drawCircle(light.copy(alpha = alpha), radius * .58f, point)
     }
 }
 
@@ -580,7 +663,7 @@ private fun DrawScope.drawSpecialPlatform(
             block(view, center, half * .73f, -.34f, -.48f, steel, bevel = half * .18f)
             block(view, center, half * .92f, -.16f, -.37f, steel, bevel = half * .14f)
             block(view, center, half * .96f, top - .095f, -.23f, rim, bevel = half * .16f)
-            block(view, center, half, top, top - .13f, color, alpha = .91f, bevel = half * .17f)
+            block(view, center, half, top, top - .13f, color, alpha = .91f, bevel = pad.bevel)
             val glass = polygon(listOf(
                 view.point(center + GroundPoint(-half * .83f, -half * .35f), top),
                 view.point(center + GroundPoint(half * .56f, half * .83f), top),
@@ -602,7 +685,7 @@ private fun DrawScope.drawSpecialPlatform(
                 }
             }
             block(view, center, half * .67f, top - .09f, -.33f, steel, bevel = half * .20f)
-            block(view, center, half, top, top - .13f, color, bevel = half * .18f)
+            block(view, center, half, top, top - .13f, color, bevel = pad.bevel)
         }
         PlatformKind.TURNING -> {
             roundPlatform(view, center, half * .70f, -.32f, -.46f, steel, 1f)
@@ -620,7 +703,7 @@ private fun DrawScope.drawSpecialPlatform(
         PlatformKind.PHANTOM -> {
             if (pad.solid(game.time)) {
                 block(view, center, half * .84f, top - .12f, -.31f, rim, alpha = alpha * .72f, bevel = half * .18f)
-                block(view, center, half, top, top - .12f, color, alpha = alpha, bevel = half * .17f)
+                block(view, center, half, top, top - .12f, color, alpha = alpha, bevel = pad.bevel)
             }
             val corners = listOf(GroundPoint(-half, -half), GroundPoint(half, -half),
                 GroundPoint(half, half), GroundPoint(-half, half))
