@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -139,13 +140,17 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sp
 
     for (pad in pads) {
         val shadow = view.point(pad.position(game.time) + GroundPoint(.065f, -.085f), -.68f)
-        val width = scale * pad.half * if (pad.round) 2.25f else 3.1f
+        val radius = scale * pad.half * if (pad.round) 1.32f else 1.80f
         val opacity = platformOpacity(pad, game.time)
-        for (layer in 0..2) {
-            val span = width * (1.18f - layer * .14f)
-            val height = span * .38f
-            drawOval(Color(0xFF1B3041).copy(alpha = .08f * opacity),
-                shadow - Offset(span / 2f, height / 2f), Size(span, height))
+        val shade = Color(0xFF1B3041)
+        this.scale(scaleX = 1f, scaleY = .4f, pivot = shadow) {
+            drawCircle(Brush.radialGradient(
+                0f to shade.copy(alpha = .27f * opacity),
+                .48f to shade.copy(alpha = .18f * opacity),
+                .79f to shade.copy(alpha = .065f * opacity),
+                1f to shade.copy(alpha = 0f),
+                center = shadow, radius = radius,
+            ), radius, shadow)
         }
     }
 
