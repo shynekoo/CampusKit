@@ -129,6 +129,7 @@ jobs:
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
           (cd playtest-dist && sha256sum CampusKit-jump-playtest-21.apk > SHA256SUMS.txt)
       - name: Verify long-press release on Android
+        timeout-minutes: 8
         shell: bash
         run: |
           sdk=/usr/local/lib/android/sdk
@@ -143,29 +144,32 @@ jobs:
           "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$sdk/platform-tools/adb"
-          trap '"$adb" logcat -d -s AndroidRuntime:E 2>/dev/null | tail -40 || true; "$adb" emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
+          adb_run() {
+            timeout 35 "$adb" "$@"
+          }
+          trap 'adb_run logcat -d -s AndroidRuntime:E 2>/dev/null | tail -40 || true; adb_run emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
           timeout 180 "$adb" wait-for-device
           for attempt in $(seq 1 90); do
-            if [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            if [ "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 2
           done
-          test "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1
+          test "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1
           for attempt in $(seq 1 4); do
-            "$adb" root || true
+            adb_run root || true
             timeout 30 "$adb" wait-for-device
-            if [ "$("$adb" shell id -u | tr -d '\r')" = 0 ]; then break; fi
+            if [ "$(adb_run shell id -u | tr -d '\r')" = 0 ]; then break; fi
             sleep 2
           done
-          test "$("$adb" shell id -u | tr -d '\r')" = 0
-          "$adb" shell wm size 540x960
-          "$adb" shell wm density 160
-          "$adb" shell input keyevent 82
-          "$adb" install playtest-dist/CampusKit-jump-playtest-21.apk
+          test "$(adb_run shell id -u | tr -d '\r')" = 0
+          adb_run shell wm size 540x960
+          adb_run shell wm density 160
+          adb_run shell input keyevent 82
+          adb_run install playtest-dist/CampusKit-jump-playtest-21.apk
           dump_ui() {
             local xml="$1"
-            "$adb" shell rm -f "$xml"
+            adb_run shell rm -f "$xml"
             for attempt in 1 2 3 4; do
-              if "$adb" shell uiautomator dump "$xml" && "$adb" shell test -s "$xml"; then
+              if adb_run shell uiautomator dump "$xml" && adb_run shell test -s "$xml"; then
                 return 0
               fi
               sleep 2
@@ -173,98 +177,98 @@ jobs:
             return 1
           }
           for hold_ms in 650 1500 3000; do
-            "$adb" shell am force-stop io.qzxy.lite.statstest
-            "$adb" shell am start -W \
+            adb_run shell am force-stop io.qzxy.lite.statstest
+            adb_run shell am start -W \
               -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
               --ez io.qzxy.lite.preview.JUMP_GAME true
             dump_ui /sdcard/before.xml >/dev/null
-            "$adb" shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
+            adb_run shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
             if [ "$hold_ms" = 650 ]; then
-              "$adb" exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21.png
               test -s playtest-dist/CampusKit-jump-playtest-21.png
-              "$adb" shell screenrecord --size 540x960 --time-limit 4 /sdcard/jump-playtest.mp4 &
+              adb_run shell screenrecord --size 540x960 --time-limit 4 /sdcard/jump-playtest.mp4 &
               video_pid=$!
               sleep .7
             fi
             if [ "$hold_ms" = 1500 ]; then
-              "$adb" shell input swipe 270 500 270 500 "$hold_ms" &
+              adb_run shell input swipe 270 500 270 500 "$hold_ms" &
               touch_pid=$!
               sleep .85
-              "$adb" exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-charge.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-charge.png
               test -s playtest-dist/CampusKit-jump-playtest-21-charge.png
               wait "$touch_pid"
             else
-              "$adb" shell input swipe 270 500 270 500 "$hold_ms"
+              adb_run shell input swipe 270 500 270 500 "$hold_ms"
             fi
             sleep 2
             dump_ui /sdcard/after.xml >/dev/null
             if [ "$hold_ms" -ge 1500 ]; then
-              "$adb" shell cat /sdcard/after.xml | grep -o 'text="本局得分 0"'
+              adb_run shell cat /sdcard/after.xml | grep -o 'text="本局得分 0"'
             else
-              "$adb" shell cat /sdcard/after.xml | grep -oE 'text="(得分 [1-9][0-9]*|本局得分 0)"'
+              adb_run shell cat /sdcard/after.xml | grep -oE 'text="(得分 [1-9][0-9]*|本局得分 0)"'
             fi
             if [ "$hold_ms" = 650 ]; then
               wait "$video_pid"
-              "$adb" pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-21.mp4
+              adb_run pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-21.mp4
               test -s playtest-dist/CampusKit-jump-playtest-21.mp4
             fi
             printf 'Hold %s ms and release completed a jump on Android.\n' "$hold_ms"
           done
-          "$adb" shell am force-stop io.qzxy.lite.statstest
-          "$adb" shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
+          adb_run shell am force-stop io.qzxy.lite.statstest
+          adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
             --ez io.qzxy.lite.preview.JUMP_GAME true
           dump_ui /sdcard/before.xml >/dev/null
-          "$adb" shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
-          "$adb" shell 'input motionevent DOWN 270 500; sleep 1.5; input motionevent CANCEL 270 500'
+          adb_run shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
+          adb_run shell 'input motionevent DOWN 270 500; sleep 1.5; input motionevent CANCEL 270 500'
           sleep 2
           dump_ui /sdcard/cancel.xml >/dev/null
-          "$adb" shell cat /sdcard/cancel.xml | grep -o '触摸中断，已按当前蓄力起跳'
-          "$adb" shell cat /sdcard/cancel.xml | grep -o 'text="本局得分 0"'
+          adb_run shell cat /sdcard/cancel.xml | grep -o '触摸中断，已按当前蓄力起跳'
+          adb_run shell cat /sdcard/cancel.xml | grep -o 'text="本局得分 0"'
           printf '%s\n' 'Long hold followed by ACTION_CANCEL launched and overshot on Android.'
           landed=false
           for attempt in $(seq 1 5); do
-            "$adb" shell am force-stop io.qzxy.lite.statstest
-            "$adb" shell am start -W \
+            adb_run shell am force-stop io.qzxy.lite.statstest
+            adb_run shell am start -W \
               -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
               --ez io.qzxy.lite.preview.JUMP_GAME true
             dump_ui /sdcard/before.xml >/dev/null
-            "$adb" shell input swipe 270 500 270 500 690
+            adb_run shell input swipe 270 500 270 500 690
             sleep .95
             dump_ui /sdcard/landed.xml >/dev/null
-            if "$adb" shell cat /sdcard/landed.xml | grep -oE 'text="得分 [1-9][0-9]*"'; then
-              "$adb" exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-landed.png
+            if adb_run shell cat /sdcard/landed.xml | grep -oE 'text="得分 [1-9][0-9]*"'; then
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-landed.png
               landed=true
               break
             fi
           done
           test "$landed" = true
           test -s playtest-dist/CampusKit-jump-playtest-21-landed.png
-          "$adb" shell am force-stop io.qzxy.lite.statstest
-          "$adb" shell am start -W \
+          adb_run shell am force-stop io.qzxy.lite.statstest
+          adb_run shell am start -W \
             -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
             --ez io.qzxy.lite.preview.JUMP_GAME true --ez campuskit.jump.platform_preview true
           dump_ui /sdcard/route.xml >/dev/null
-          "$adb" shell cat /sdcard/route.xml | grep '下一块 · 移动' >/dev/null
-          "$adb" shell screenrecord --size 540x960 --time-limit 18 /sdcard/platform-route.mp4 &
+          adb_run shell cat /sdcard/route.xml | grep '下一块 · 移动' >/dev/null
+          adb_run shell screenrecord --size 540x960 --time-limit 18 /sdcard/platform-route.mp4 &
           route_pid=$!
           sleep .65
           previous_score=0
           for jump in 1 2 3; do
-            "$adb" shell input swipe 270 500 270 500 660
+            adb_run shell input swipe 270 500 270 500 660
             sleep 1
             dump_ui /sdcard/route.xml >/dev/null
-            score=$("$adb" shell cat /sdcard/route.xml | sed -nE 's/.*text="得分 ([0-9]+)".*/\1/p')
+            score=$(adb_run shell cat /sdcard/route.xml | sed -nE 's/.*text="得分 ([0-9]+)".*/\1/p')
             test "$score" -gt "$previous_score"
             if [ "$jump" = 1 ]; then
-              "$adb" shell cat /sdcard/route.xml | grep '下一块 · 旋转' >/dev/null
+              adb_run shell cat /sdcard/route.xml | grep '下一块 · 旋转' >/dev/null
             fi
             if [ "$jump" = 2 ]; then
-              "$adb" exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-platforms.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-platforms.png
             fi
             previous_score="$score"
           done
           wait "$route_pid"
-          "$adb" pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-21-platforms.mp4
+          adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-21-platforms.mp4
           test -s playtest-dist/CampusKit-jump-playtest-21-platforms.mp4
           test -s playtest-dist/CampusKit-jump-playtest-21-platforms.png
       - name: Publish standalone playtest prerelease
