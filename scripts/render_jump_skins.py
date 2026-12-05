@@ -143,22 +143,23 @@ def cat(crouch, flight, impact, direction, idle=0.):
             obj.matrix_world=rotation @ Matrix.Translation(Vector((-.18 * max(flight, impact), 0, 0))) @ obj.matrix_world
 
 
-if "idle" in sys.argv:
-    for direction in range(2):
-        for frame in range(6):
-            swing = .073 * math.sin(frame * math.tau / 6)
-            bake(120 + direction*6 + frame, lambda: cat(0, 0, 0, direction, swing), 2.04, .30, samples=72)
-else:
-    for skin in ("pawn", "cat"):
+if __name__ == "__main__":
+    if "idle" in sys.argv:
         for direction in range(2):
-            offset = (0 if skin == "pawn" else 60) + direction*30
-            for frame in range(30):
-                charge = frame/7 if frame < 8 else 0
-                flight = (frame-8)/15 if 8 <= frame < 24 else 0
-                impact = ((29-frame)/5)**2 if frame >= 24 else 0
-                if skin == "pawn":
-                    angle=math.tau*flight*flight*(3-2*flight)*(-1 if direction == 0 else 1)
-                    model=lambda: pawn(charge+.36*impact,angle)
-                else:
-                    model=lambda: cat(charge,flight,impact,direction)
-                bake(offset+frame, model, 2.04, .30, samples=72)
+            for frame in range(6):
+                swing = .073 * math.sin(frame * math.tau / 6)
+                bake(120 + direction*6 + frame, lambda: cat(0, 0, 0, direction, swing), 2.04, .30, samples=72)
+    else:
+        for skin in ("pawn", "cat"):
+            for direction in range(2):
+                offset = (0 if skin == "pawn" else 60) + direction*30
+                for frame in range(30):
+                    charge = frame/7 if frame < 8 else 0
+                    flight = (frame-8)/15 if 8 <= frame < 24 else 0
+                    impact = ((29-frame)/5)**2 if frame >= 24 else 0
+                    if skin == "pawn":
+                        angle=math.tau*flight*flight*(3-2*flight)*(-1 if direction == 0 else 1)
+                        model=lambda: pawn(charge+.36*impact,angle)
+                    else:
+                        model=lambda: cat(charge,flight,impact,direction)
+                    bake(offset+frame, model, 2.04, .30, samples=72)

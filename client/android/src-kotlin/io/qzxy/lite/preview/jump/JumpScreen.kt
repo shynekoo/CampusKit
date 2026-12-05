@@ -91,9 +91,9 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
     val unlockGesture = remember(session) { SkinUnlockGesture() }
     var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best, allUnlocked)) }
     var showSkins by remember { mutableStateOf(false) }
-    val avatar = ImageBitmap.imageResource(skin.atlas())
     var unlockNotice by remember { mutableStateOf<String?>(null) }
     var frame by remember(session) { mutableIntStateOf(0) }
+    val avatar = ImageBitmap.imageResource(skin.atlas(frame.let { session.avatarFacingRight }))
     var boardSize by remember { mutableStateOf(IntSize.Zero) }
     val highFrames = frame.let { highResolutionPlatforms(session, boardSize) }
     val models = loadPlatformModels(highFrames)
@@ -279,10 +279,10 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
 }
 
 
-private fun JumpSkin.atlas() = when (this) {
+private fun JumpSkin.atlas(right: Boolean = true) = when (this) {
     JumpSkin.PAWN -> R.drawable.jump_pawn
     JumpSkin.ROBOT -> R.drawable.jump_robot
-    JumpSkin.CAT -> R.drawable.jump_cat
+    JumpSkin.CAT -> if (right) R.drawable.jump_cat_right else R.drawable.jump_cat_left
 }
 
 @Composable
@@ -302,13 +302,14 @@ private fun SkinPicker(equipped: JumpSkin, best: Int, allUnlocked: Boolean, onDi
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (skin in JumpSkin.entries) {
-                    val atlas = ImageBitmap.imageResource(skin.atlas())
+                    val atlas = ImageBitmap.imageResource(if (skin == JumpSkin.CAT) R.drawable.jump_cat_portrait else skin.atlas())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(64.dp)) {
                             val frame = if (skin == JumpSkin.ROBOT) previewFrame * 25 / 29 else previewFrame
-                            val offset = androidx.compose.ui.unit.IntOffset(frame % 6 * 224, frame / 6 * 224)
+                            val cell = if (skin == JumpSkin.CAT) 512 else 224
+                            val offset = androidx.compose.ui.unit.IntOffset(frame % 6 * cell, frame / 6 * cell)
                             val pixels = size.width.toInt().coerceAtLeast(1)
-                            drawImage(atlas, srcOffset = offset, srcSize = androidx.compose.ui.unit.IntSize(224, 224),
+                            drawImage(atlas, srcOffset = offset, srcSize = androidx.compose.ui.unit.IntSize(cell, cell),
                                 dstSize = androidx.compose.ui.unit.IntSize(pixels, pixels))
                         }
                         Column(Modifier.weight(1f)) {

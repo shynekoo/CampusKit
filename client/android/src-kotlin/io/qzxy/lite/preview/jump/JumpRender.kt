@@ -425,8 +425,7 @@ private fun DrawScope.drawContactEffects(
 }
 
 private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin: JumpSkin, models: ImageBitmap) {
-    val aim = game.aimPoint - game.position
-    val facing = if (aim.x >= aim.z) 1f else -1f
+    val facing = if (game.avatarFacingRight) 1f else -1f
     val impactAge = game.touchdown?.let { game.time - it.time } ?: 1f
     val airborne = game.phase == JumpPhase.AIRBORNE
     val charge = game.charge
@@ -451,7 +450,7 @@ private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin
                     originY = .5f + .33f * MODEL_PROJECTION / 1.62f)
             }
         } else {
-            val direction = if (facing > 0) 0 else 30
+            val direction = if (skin == JumpSkin.CAT || facing > 0) 0 else 30
             val frame = when {
                 airborne -> 8 + (game.flightProgress * 15f).roundToInt().coerceIn(0, 15)
                 charge > 0f -> (charge * 7f).roundToInt().coerceIn(0, 7)
@@ -459,9 +458,9 @@ private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin
                 else -> 0
             }
             val atlasFrame = if (skin == JumpSkin.CAT && frame == 0 && charge == 0f && !airborne) {
-                60 + (if (facing > 0) 0 else 6) + (game.time * 4f).toInt() % 6
+                30 + (game.time * 4f).toInt() % 6
             } else direction + frame
-            drawModel(models, atlasFrame, feet, view.scale * 2.04f / MODEL_PROJECTION, ROBOT_CELL,
+            drawModel(models, atlasFrame, feet, view.scale * 2.04f / MODEL_PROJECTION, if (skin == JumpSkin.CAT) 512 else ROBOT_CELL,
                 originY = .5f + .30f * MODEL_PROJECTION / 2.04f)
         }
     }

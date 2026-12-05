@@ -95,6 +95,21 @@ fun main() {
     check(edge.edgeContact?.platform === edge.target)
     check(edge.touchdown == null && edge.reward == null)
 
+    // Flight heading remains fixed even after crossing the target center.
+    for (right in listOf(true, false)) {
+        val heading = (0..100).asSequence().map { JumpGame(Random(it)) }
+            .first { (it.target.center.x > it.target.center.z) == right }
+        heading.press(right)
+        heading.advanceFrame(.72)
+        heading.release(.72f)
+        val locked = heading.avatarFacingRight
+        check(locked == right)
+        while (heading.phase == JumpPhase.AIRBORNE) {
+            check(heading.avatarFacingRight == locked)
+            heading.advanceFrame(.008)
+        }
+    }
+
     val cheat = SkinUnlockGesture()
     repeat(9) { check(!cheat.tap(it * 200L)) }
     check(cheat.tap(1800))

@@ -76,7 +76,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.28 -Pg1.campusBeta.versionCode=1994 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.29 -Pg1.campusBeta.versionCode=1995 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
         run: |
@@ -111,7 +111,7 @@ jobs:
               -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
               -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
               -dname "CN=CampusKit Emulator Test"
-            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 23 for device verification' ]; then
+            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 24 for device verification' ]; then
               echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
               echo '::notice::This one-off public playtest uses a separate signature.'
             else
@@ -120,14 +120,14 @@ jobs:
             fi
           fi
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-23.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-24.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-23.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-24.apk > SHA256SUMS.txt)
       - name: Verify long-press release on Android
         timeout-minutes: 10
         shell: bash
@@ -164,7 +164,7 @@ jobs:
           adb_run shell wm size 540x960
           adb_run shell wm density 160
           adb_run shell input keyevent 82
-          adb_run install playtest-dist/CampusKit-jump-playtest-23.apk
+          adb_run install playtest-dist/CampusKit-jump-playtest-24.apk
           dump_ui() {
             local xml="$1"
             adb_run shell rm -f "$xml"
@@ -184,8 +184,8 @@ jobs:
             dump_ui /sdcard/before.xml >/dev/null
             adb_run shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
             if [ "$hold_ms" = 650 ]; then
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-23.png
-              test -s playtest-dist/CampusKit-jump-playtest-23.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-24.png
+              test -s playtest-dist/CampusKit-jump-playtest-24.png
               adb_run shell screenrecord --size 540x960 --time-limit 4 /sdcard/jump-playtest.mp4 &
               video_pid=$!
               sleep .7
@@ -194,8 +194,8 @@ jobs:
               adb_run shell input swipe 270 500 270 500 "$hold_ms" &
               touch_pid=$!
               sleep .85
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-23-charge.png
-              test -s playtest-dist/CampusKit-jump-playtest-23-charge.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-24-charge.png
+              test -s playtest-dist/CampusKit-jump-playtest-24-charge.png
               wait "$touch_pid"
             else
               adb_run shell input swipe 270 500 270 500 "$hold_ms"
@@ -209,8 +209,8 @@ jobs:
             fi
             if [ "$hold_ms" = 650 ]; then
               wait "$video_pid"
-              adb_run pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-23.mp4
-              test -s playtest-dist/CampusKit-jump-playtest-23.mp4
+              adb_run pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-24.mp4
+              test -s playtest-dist/CampusKit-jump-playtest-24.mp4
             fi
             printf 'Hold %s ms and release completed a jump on Android.\n' "$hold_ms"
           done
@@ -236,13 +236,13 @@ jobs:
             sleep .95
             dump_ui /sdcard/landed.xml >/dev/null
             if adb_run shell cat /sdcard/landed.xml | grep -oE 'text="得分 [1-9][0-9]*"'; then
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-23-landed.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-24-landed.png
               landed=true
               break
             fi
           done
           test "$landed" = true
-          test -s playtest-dist/CampusKit-jump-playtest-23-landed.png
+          test -s playtest-dist/CampusKit-jump-playtest-24-landed.png
           adb_run shell am force-stop io.qzxy.lite.statstest
           # Seed an existing eligible player in the isolated emulator installation.
           printf '%s\n' '<map><int name="best" value="200"/><string name="skin">CAT</string></map>' > "$RUNNER_TEMP/jump-game.xml"
@@ -268,16 +268,16 @@ jobs:
               adb_run shell cat /sdcard/route.xml | grep '下一块 · 旋转' >/dev/null
             fi
             if [ "$jump" = 2 ]; then
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-23-platforms.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-24-platforms.png
             fi
             previous_score="$score"
           done
           # Hold and release from the spring while recording the moving assembly.
           adb_run shell input swipe 270 500 270 500 560
           wait "$route_pid"
-          adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-23-platforms.mp4
-          test -s playtest-dist/CampusKit-jump-playtest-23-platforms.mp4
-          test -s playtest-dist/CampusKit-jump-playtest-23-platforms.png
+          adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-24-platforms.mp4
+          test -s playtest-dist/CampusKit-jump-playtest-24-platforms.mp4
+          test -s playtest-dist/CampusKit-jump-playtest-24-platforms.png
           # The best-score node must consume taps and keep the score intact.
           dump_ui /sdcard/cheat.xml >/dev/null
           adb_run shell cat /sdcard/cheat.xml > "$RUNNER_TEMP/cheat.xml"
@@ -303,7 +303,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(playtest-dist/CampusKit-jump-playtest-23.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-23.png playtest-dist/CampusKit-jump-playtest-23-charge.png playtest-dist/CampusKit-jump-playtest-23.mp4 playtest-dist/CampusKit-jump-playtest-23-landed.png playtest-dist/CampusKit-jump-playtest-23-platforms.png playtest-dist/CampusKit-jump-playtest-23-platforms.mp4)
-          gh release create jump-playtest-23 "${assets[@]}" \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 23" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。重做整套平台模型，静态平台采用 1024 像素母版。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          assets=(playtest-dist/CampusKit-jump-playtest-24.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-24.png playtest-dist/CampusKit-jump-playtest-24-charge.png playtest-dist/CampusKit-jump-playtest-24.mp4 playtest-dist/CampusKit-jump-playtest-24-landed.png playtest-dist/CampusKit-jump-playtest-24-platforms.png playtest-dist/CampusKit-jump-playtest-24-platforms.mp4)
+          gh release create jump-playtest-24 "${assets[@]}" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 24" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。重建橘猫连续表面、尖耳、四足和条纹，采用 1024 像素母版与 512 像素游戏帧。猫头与跳跃路线对齐，腾空锁定朝向。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

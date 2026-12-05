@@ -172,6 +172,14 @@ internal class JumpGame(
         private set
 
     val aimPoint: GroundPoint get() = if (phase == JumpPhase.AIRBORNE) destination else target.position(time)
+    val avatarFacingRight: Boolean get() {
+        val direction = if (phase == JumpPhase.AIRBORNE || phase == JumpPhase.FALLING ||
+            phase == JumpPhase.FINISHED || (touchdown?.let { time - it.time < .22f } == true)) {
+            jumpDirection
+        } else target.position(time) - position
+        return direction.x >= direction.z
+    }
+
     val flightProgress: Float get() = if (phase == JumpPhase.AIRBORNE) (elapsed / duration).coerceIn(0f, 1f) else 0f
 
     val canPress: Boolean get() = phase == JumpPhase.READY || (phase == JumpPhase.SLIDING && !slideCharging)
