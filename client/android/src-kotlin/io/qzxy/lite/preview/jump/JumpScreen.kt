@@ -38,11 +38,11 @@ internal fun openJumpGame(activity: Activity) {
 }
 
 @Composable
-internal fun JumpScreen(back: () -> Unit) {
+internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
     val context = LocalContext.current
     val records = remember(context) { context.getSharedPreferences("jump-game", Context.MODE_PRIVATE) }
     var best by remember(records) { mutableIntStateOf(records.getInt("best", 0)) }
-    var game by remember { mutableStateOf(JumpGame()) }
+    var game by remember(platformPreview) { mutableStateOf(JumpGame(platformPreview = platformPreview)) }
     val session = game
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
@@ -166,7 +166,7 @@ internal fun JumpScreen(back: () -> Unit) {
                         Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("本局得分 ${session.score}", style = MaterialTheme.typography.titleLarge)
                             Spacer(Modifier.height(10.dp))
-                            Button(onClick = { game = JumpGame() }) { Text("再跳一次") }
+                            Button(onClick = { game = JumpGame(platformPreview = platformPreview) }) { Text("再跳一次") }
                         }
                     }
                 }
@@ -189,7 +189,7 @@ internal fun JumpScreen(back: () -> Unit) {
             onDismissRequest = { paused = false },
             title = { Text("游戏暂停") },
             confirmButton = { TextButton(onClick = { paused = false }) { Text("继续") } },
-            dismissButton = { TextButton(onClick = { game = JumpGame(); paused = false }) { Text("重新开始") } },
+            dismissButton = { TextButton(onClick = { game = JumpGame(platformPreview = platformPreview); paused = false }) { Text("重新开始") } },
         )
     }
 }

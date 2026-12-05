@@ -40,6 +40,8 @@ internal data class JumpPlatform(
     val bonus: Int = 0,
     val visibleSince: Float = 0f,
     val roundDeck: Boolean = false,
+    val instrumentCase: Boolean = kind == PlatformKind.PLAIN && !roundDeck &&
+        ((center.x.toBits() xor center.z.toBits()) and 2) != 0,
 ) {
     fun position(time: Float): GroundPoint =
         if (kind == PlatformKind.MOVING) center + GroundPoint(sin(time * 2.2f) * .22f, 0f) else center
@@ -91,7 +93,10 @@ internal data class JumpContact(val position: GroundPoint, val time: Float, val 
 
 internal data class JumpReward(val amount: Int, val contact: JumpContact)
 
-internal class JumpGame(private val random: Random = Random.Default) {
+internal class JumpGame(
+    private val random: Random = Random.Default,
+    val platformPreview: Boolean = false,
+) {
     var phase = JumpPhase.READY
         private set
     var position = GroundPoint(0f, 0f)
@@ -106,7 +111,8 @@ internal class JumpGame(private val random: Random = Random.Default) {
         private set
     var current = JumpPlatform(position, .61f)
         private set
-    var next = listOf(makePlatform(random.nextBoolean(), 1.66f + random.nextFloat() * .49f, 0f))
+    var next = listOf(if (platformPreview) JumpPlatform(GroundPoint(2f, 0f), .54f, PlatformKind.MOVING)
+        else makePlatform(random.nextBoolean(), 1.66f + random.nextFloat() * .49f, 0f))
         private set
     var previous: JumpPlatform? = null
         private set
@@ -360,6 +366,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
     }
 
     private fun generatePlatforms(): List<JumpPlatform> {
+        if (platformPreview && turns <= 2) {
+            return listOf(if (turns == 1) JumpPlatform(GroundPoint(2f, 2f), .54f, PlatformKind.TURNING)
+                else JumpPlatform(GroundPoint(4f, 2f), .54f, instrumentCase = true))
+        }
         val gap = 1.65f + random.nextFloat() * .59f
         if (turns >= forkTurn) {
             forkTurn += random.nextInt(5, 9)

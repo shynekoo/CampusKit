@@ -179,7 +179,7 @@ internal fun DrawScope.drawJumpScene(
         when (pad.kind) {
             PlatformKind.PLAIN, PlatformKind.SPRING -> drawPlatformModel(models, view, pad, center, top)
             PlatformKind.FRAGILE -> drawStonePlatform(pad, view, center, top, color)
-            else -> drawSpecialPlatform(game, pad, view, center, top, color, alpha)
+            else -> drawSpecialPlatform(game, pad, view, center, top, color, alpha, models)
         }
         if (pad.kind == PlatformKind.FRAGILE) {
             drawCracks(game, pad, view, center, top, color.side)
@@ -197,6 +197,7 @@ internal fun DrawScope.drawJumpScene(
             Size(radius * 2, radius * 1.04f),
             style = Stroke(scale * if (marked) .024f else .014f),
         )
+        if (game.platformPreview) drawPlatformOutline(view, pad, center, top, game.time)
         if (pad === game.current && standing && !characterDrawn) {
             drawCharacter()
             characterDrawn = true
@@ -256,7 +257,7 @@ private fun DrawScope.drawCourtyardFloor(view: IsoView, game: JumpGame) {
     }
 }
 
-private const val PLATFORM_CELL = 112
+private const val PLATFORM_CELL = 224
 private const val ROBOT_CELL = 224
 private const val MODEL_COLUMNS = 6
 // Pixels per world unit for the Blender camera at (-6, -6, 6).
@@ -283,11 +284,36 @@ private fun DrawScope.drawPlatformModel(
     val frame = when {
         pad.kind == PlatformKind.SPRING -> 2 + springFrame
         pad.round -> 1
+        pad.instrumentCase -> 11
         else -> 0
     }
     // Align the baked top with the live collision plane, including intermediate compression.
     val origin = top + if (pad.kind == PlatformKind.SPRING) springFrame * (.42f / 8f) * pad.half else 0f
-    drawModel(models, frame, view.point(center, origin), view.scale * pad.half * 3.80f / MODEL_PROJECTION, PLATFORM_CELL)
+    drawPlatformSprite(models, frame, view, center, origin, pad.half)
+}
+
+private fun DrawScope.drawPlatformSprite(
+    models: ImageBitmap, frame: Int, view: IsoView, center: GroundPoint, height: Float, half: Float,
+) = drawModel(models, frame, view.point(center, height), view.scale * half * 3.80f / MODEL_PROJECTION, PLATFORM_CELL)
+
+private fun DrawScope.drawPlatformOutline(view: IsoView, pad: JumpPlatform, center: GroundPoint, top: Float, time: Float) {
+    val color = Color(0xB2F4FFF5)
+    if (pad.round) {
+        groundRing(view, center, top, pad.half, color, .014f)
+        return
+    }
+    val half = pad.half
+    val inset = half - pad.bevel
+    val angle = pad.angle(time)
+    val corners = listOf(
+        GroundPoint(-half, -inset), GroundPoint(-inset, -half), GroundPoint(inset, -half),
+        GroundPoint(half, -inset), GroundPoint(half, inset), GroundPoint(inset, half),
+        GroundPoint(-inset, half), GroundPoint(-half, inset),
+    )
+    val outline = polygon(corners.map { (x, z) ->
+        view.point(center + GroundPoint(x * cos(angle) - z * sin(angle), x * sin(angle) + z * cos(angle)), top)
+    })
+    drawPath(outline, color, style = Stroke(view.scale * .014f))
 }
 
 private fun DrawScope.drawStonePlatform(
@@ -462,7 +488,7 @@ private fun platformOpacity(pad: JumpPlatform, time: Float): Float =
 
 private fun DrawScope.drawSpecialPlatform(
     game: JumpGame, pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float,
-    color: Palette, alpha: Float,
+    color: Palette, alpha: Float, models: ImageBitmap,
 ) {
     val half = pad.half
     val steel = Palette(Color(0xFF52728A), Color(0xFF354D68), Color(0xFF263951))
@@ -482,32 +508,23 @@ private fun DrawScope.drawSpecialPlatform(
             drawPath(glass, Color.White.copy(alpha = .43f))
         }
         PlatformKind.MOVING -> {
-            for (side in listOf(-1f, 1f)) {
-                val rail = pad.center + GroundPoint(0f, side * half * .52f)
-                val span = GroundPoint(half + .26f, 0f)
-                val start = view.point(rail - span, -.34f)
-                val end = view.point(rail + span, -.34f)
-                drawLine(steel.side, start, end, view.scale * .084f)
-                drawLine(color.top, start, end, view.scale * .023f)
-                for (cap in listOf(-1f, 1f)) {
-                    block(view, rail + span * cap, .051f, -.31f, -.43f, steel)
-                }
-            }
-            block(view, center, half * .67f, top - .09f, -.33f, steel, bevel = half * .20f)
-            block(view, center, half, top, top - .13f, color, bevel = pad.bevel)
+            drawPlatformSprite(models, 12, view, pad.center, 0f, half)
+            drawPlatformSprite(models, 13, view, center, top, half)
         }
         PlatformKind.TURNING -> {
-            roundPlatform(view, center, half * .70f, -.32f, -.46f, steel, 1f)
-            roundPlatform(view, center, half * .34f, top - .11f, -.32f, rim, 1f)
+            drawPlatformSprite(models, 14, view, center, 0f, half)
             val angle = pad.angle(game.time)
-            block(view, center, half, top, top - .14f, color, angle)
-            val tip = GroundPoint(cos(angle), sin(angle))
-            val side = GroundPoint(-tip.z, tip.x)
-            drawPath(polygon(listOf(
-                view.point(center + tip * (half * .94f), top),
-                view.point(center + tip * (half * .43f) + side * (half * .24f), top),
-                view.point(center + tip * (half * .43f) - side * (half * .24f), top),
-            )), steel.front)
+            val machining = Palette(Color(0xFFA6BFC2), Color(0xFF597780), Color(0xFF35505F))
+            block(view, center, half * .96f, top - .13f, top - .22f, steel, angle)
+            block(view, center, half, top, top - .13f, machining, angle)
+            val forward = GroundPoint(cos(angle), sin(angle))
+            val across = GroundPoint(-forward.z, forward.x)
+            fun point(u: Float, v: Float) = view.point(center + (forward * u + across * v) * half, top)
+            for (groove in listOf(-.54f, 0f, .54f)) {
+                drawLine(steel.side, point(-.80f, groove), point(.80f, groove), view.scale * .015f)
+                drawLine(Color(0xFFD3DFD9), point(-.80f, groove + .034f), point(.80f, groove + .034f), view.scale * .011f)
+            }
+            drawPath(polygon(listOf(point(.91f, 0f), point(.59f, -.16f), point(.59f, .16f))), Color(0xFFFFC069))
         }
         PlatformKind.PHANTOM -> {
             if (pad.solid(game.time)) {

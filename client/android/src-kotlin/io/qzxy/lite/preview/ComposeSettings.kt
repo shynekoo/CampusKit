@@ -67,7 +67,11 @@ internal object ComposeSettings {
             CampusTheme(revision) {
                 when (page) {
                     is MoreActivity -> {
-                        if (page.intent.getBooleanExtra(EXTRA_JUMP_GAME, false)) JumpScreen(page::finish)
+                        if (page.intent.getBooleanExtra(EXTRA_JUMP_GAME, false)) {
+                            val preview = page.packageName == "io.qzxy.lite.statstest" &&
+                                page.intent.getBooleanExtra("campuskit.jump.platform_preview", false)
+                            JumpScreen(page::finish, platformPreview = preview)
+                        }
                         else MoreScreen(page)
                     }
                     is AppearanceActivity -> AppearanceScreen(page, revision)

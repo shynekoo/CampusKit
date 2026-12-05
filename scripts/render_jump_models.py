@@ -2,7 +2,7 @@
 """Render original CampusKit models with Blender.
 
 blender -b -t 4 -P scripts/render_jump_models.py -- /tmp/campus-jump
-Pack frames 00–10 in a six-column atlas with 112-pixel cells.
+Pack platform frames 00–10 and 37–40 in a six-column atlas with 224-pixel cells.
 Pack frames 11–36 in a separate six-column atlas with 224-pixel cells.
 """
 import math
@@ -201,10 +201,51 @@ def robot(crouch=0., rise=0., fall=0.):
     cylinder((head_x-.107, .065, head_z+.155), .022, .05, dark)
 
 
+def instrument_case():
+    shell = material("Powder coated aluminium", (.35, .43, .45), .30)
+    box((0, 0, -.43), (1.96, 1.96, .57), shell, .095)
+    box((0, 0, -.76), (1.89, 1.89, .16), rubber, .064)
+    deck(0, -.17, .12, teal)
+    for x in (-.62, .62):
+        box((x, -1.02, -.27), (.26, .12, .29), dark, .035)
+        box((x, -1.09, -.26), (.17, .053, .20), gold, .023)
+    for x in (-.31, .31):
+        box((x, -1.09, -.46), (.105, .135, .23), dark, .038)
+    box((0, -1.15, -.56), (.71, .12, .105), dark, .044)
+    for x in (-.82, .82):
+        box((x, 0, .002), (.030, 1.38, .005), steel, .002)
+
+
+def guide_rails():
+    box((0, 0, -.80), (3.35, 1.48, .15), rubber, .06)
+    for y in (-.57, .57):
+        box((0, y, -.52), (3.08, .18, .16), steel, .036)
+        for x in (-1.59, 1.59):
+            box((x, y, -.55), (.19, .39, .31), gold, .035)
+
+
+def carriage():
+    deck(0, -.19, .18, teal)
+    box((0, 0, -.26), (1.66, 1.77, .18), rubber, .041)
+    for y in (-.57, .57):
+        for offset in (-.23, .23):
+            box((0, y + offset, -.39), (1.52, .18, .24), steel, .04)
+    for x in (-.72, .72):
+        box((x, -.85, .002), (.23, .09, .005), gold, .002)
+
+
+def turntable_base():
+    cylinder((0, 0, -.81), .94, .19, rubber, .046)
+    cylinder((0, 0, -.63), .83, .22, steel, .053)
+    cylinder((0, 0, -.43), .45, .29, rubber, .033)
+    cylinder((0, 0, -.26), .39, .12, steel, .027)
+    box((-.76, -.76, -.56), (.19, .41, .14), gold, .028)
+
+
 def bake(index, model, span, target_z=0.):
-    frame_size = 224 if index >= 11 else 112
+    frame_size = 224
     scene.render.resolution_x = scene.render.resolution_y = frame_size
-    scene.cycles.samples = 256 if index >= 11 else 48
+    scene.cycles.samples = 256
     origin = Vector((0, 0, target_z))
     camera.location = origin + Vector((-6, -6, 6))
     aim(camera, origin)
@@ -217,6 +258,10 @@ def bake(index, model, span, target_z=0.):
             bpy.data.objects.remove(obj, do_unlink=True)
 
 
+bake(37, instrument_case, 3.80)
+bake(38, guide_rails, 3.80)
+bake(39, carriage, 3.80)
+bake(40, turntable_base, 3.80)
 bake(0, books, 3.80)
 bake(1, weight, 3.80)
 for frame in range(9):
