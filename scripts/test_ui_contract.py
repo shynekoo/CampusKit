@@ -933,13 +933,21 @@ def main():
          for name in release_manifests),
         key=lambda manifest: int(manifest["versionCode"]),
     )
+    # 正式 APK 的日志在签名前写入，线上清单在产物核验之后才切换。
+    candidate = json.loads((ROOT / "release-versions.json").read_text(encoding="utf-8"))["release"]
+    staged_entry = bool(entries and versions[0] == candidate["version"]
+                        and codes[0] == int(candidate["versionCode"])
+                        and codes[0] > int(online["versionCode"]))
+    published_index = int(staged_entry)
     checks += 1
-    if entries and (versions[0] != online["version"] or codes[0] != int(online["versionCode"])):
+    if entries and (len(entries) <= published_index or versions[published_index] != online["version"]
+                    or codes[published_index] != int(online["versionCode"])):
         failures.append("AppChangelog: 最新条目（%s / %s）与最新正式清单（%s / %s）不一致"
                         % (versions[0] if versions else "-", codes[0] if codes else "-",
                            online["version"], online["versionCode"]))
     checks += 1
-    leaked = [v for v, c in zip(versions, codes) if c > int(online["versionCode"])]
+    leaked = [v for v, c in zip(versions[published_index:], codes[published_index:])
+              if c > int(online["versionCode"])]
     if leaked:
         failures.append("AppChangelog: 这些版本还没发布，不能写进更新日志：%s" % ", ".join(leaked))
 

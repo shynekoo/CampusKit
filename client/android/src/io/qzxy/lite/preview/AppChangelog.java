@@ -77,6 +77,8 @@ final class AppChangelog {
      * 收录口径写在这里，免得下次有人以为漏了。</p>
      */
     static final Entry[] ENTRIES = {
+        new Entry("2.7.1", 1972, "2026-12-05", null,
+            new Item(Kind.ADDED, "新增小游戏跳一跳（测试版）")),
         new Entry("2.7.0", 1956, "2026-12-03", null,
             new Item(Kind.OTHER, "Per aspera ad astra."),
             new Item(Kind.OTHER, "历经风雨，终见繁星。"),
