@@ -23,8 +23,8 @@ internal fun DrawScope.drawCampusBackdrop(game: JumpGame, scale: Float) {
     val sky = lerp(lerp(Color(0xFF74A7BA), Color(0xFFBF8190), dusk), Color(0xFF101D3D), night)
     val light = lerp(lerp(Color(0xFFF4E1C4), Color(0xFFFFB797), dusk), Color(0xFF797397), night)
     val haze = lerp(Color(0xFFBBCBC2), Color(0xFF455672), night)
-    val ground = lerp(Color(0xFF72938D), Color(0xFF253750), night)
-    drawRect(Brush.verticalGradient(0f to sky, .42f to light, .68f to haze, 1f to ground))
+    val ground = lerp(Color(0xFF78968D), Color(0xFF26344A), night)
+    drawRect(Brush.verticalGradient(0f to sky, .42f to light, .61f to haze, 1f to ground))
 
     val horizon = size.height * .43f
     drawSkyDetails(game.time, scale, horizon, night, dusk, light)
