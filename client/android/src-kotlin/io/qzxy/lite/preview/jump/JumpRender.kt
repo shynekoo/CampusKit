@@ -135,10 +135,15 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sp
     val drawCharacter = { drawRobot(game, view, footLevel) }
 
     for (pad in pads) {
-        val shadow = view.point(pad.position(game.time), -.72f)
-        val alpha = .24f * platformOpacity(pad, game.time)
-        drawOval(Color(0xFF182D3D).copy(alpha = alpha),
-            shadow - Offset(scale * pad.half, scale * pad.half / 2), Size(scale * pad.half * 2, scale * pad.half))
+        val shadow = view.point(pad.position(game.time) + GroundPoint(.065f, -.085f), -.68f)
+        val width = scale * pad.half * if (pad.round) 2.25f else 3.1f
+        val opacity = platformOpacity(pad, game.time)
+        for (layer in 0..2) {
+            val span = width * (1.18f - layer * .14f)
+            val height = span * .38f
+            drawOval(Color(0xFF1B3041).copy(alpha = .08f * opacity),
+                shadow - Offset(span / 2f, height / 2f), Size(span, height))
+        }
     }
 
     var characterDrawn = false
@@ -157,7 +162,11 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sp
             drawSpring(view, center, pad.half, top, color)
         } else if (pad.kind == PlatformKind.PLAIN || pad.kind == PlatformKind.FRAGILE) {
             block(view, center, pad.half * .75f, -.22f, -.43f, base, bevel = pad.half * .15f)
-            block(view, center, pad.half * .93f, top - .09f, -.28f, base, bevel = pad.half * .12f)
+            if (pad.kind == PlatformKind.PLAIN) {
+                block(view, center, pad.half * .885f, -.242f, -.285f,
+                    Palette(color.side, lerp(color.front, color.side, .45f), color.side), bevel = pad.half * .12f)
+            }
+            block(view, center, pad.half * .93f, top - .09f, -.242f, base, bevel = pad.half * .12f)
             block(view, center, pad.half, top, top - .11f, color, bevel = pad.half * .10f)
             if (pad.kind == PlatformKind.PLAIN) drawDeckDetails(view, center, pad.half, top, color)
         } else {
@@ -380,27 +389,63 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
         drawRobotArm(hip, facing, scale, charge, flight, boot)
         val head = hip + Offset(facing * (.035f + charge * .064f + flight * .05f),
             -.237f + charge * .064f + impact * .025f - push * .045f) * scale
-        val helmet = Size(scale * .46f, scale * .35f)
-        val helmetOrigin = head - Offset(helmet.width / 2f, helmet.height / 2f)
-        val light = lerp(shell.top, Color(0xFFF9B86F), charge)
-        drawOval(Brush.radialGradient(listOf(Color(0xFFFFF4CA), light, shell.side),
-            head - Offset(scale * .09f, scale * .12f), scale * .36f), helmetOrigin, helmet)
-        val hinge = head + Offset(-facing * scale * .174f, scale * .031f)
-        drawCircle(shell.side, scale * .054f, hinge)
-        drawCircle(shell.top, scale * .038f, hinge - Offset(scale * .008f, scale * .011f))
-        drawCircle(boot.side, scale * .019f, hinge)
-        val visor = Size(scale * .273f, scale * .133f)
-        val panel = head + Offset(facing * scale * .064f - visor.width / 2f, -visor.height * .25f)
-        drawOval(Brush.verticalGradient(listOf(Color(0xFF407283), Color(0xFF162D43)),
-            startY = panel.y, endY = panel.y + visor.height), panel, visor)
-        drawOval(Color(0xFF73CDC9), panel, visor, style = Stroke(scale * .011f))
-        drawLine(Color(0xFFB2FFEE).copy(alpha = .52f), panel + Offset(visor.width * .22f, visor.height * .25f),
-            panel + Offset(visor.width * .52f, visor.height * .14f), scale * .009f, cap = StrokeCap.Round)
-        for (eye in 1..2) {
-            val eyeCenter = panel + Offset(visor.width * eye / 3f, visor.height * .47f)
-            drawRoundRect(Color(0xFFBAFCEA), eyeCenter - Offset(scale * .012f, scale * .023f),
-                Size(scale * .024f, scale * .046f), CornerRadius(scale * .009f))
+        drawRobotHelmet(head, scale, facing, charge, game.time, shell, boot)
+    }
+}
+
+private fun DrawScope.drawRobotHelmet(
+    head: Offset, scale: Float, facing: Float, charge: Float, time: Float, shell: Palette, joint: Palette,
+) {
+    fun point(x: Float, y: Float) = head + Offset(x * facing, y) * scale
+    val helmet = Path().apply {
+        fun begin(x: Float, y: Float) = point(x, y).let { moveTo(it.x, it.y) }
+        fun curve(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            val a = point(x1, y1)
+            val b = point(x2, y2)
+            val end = point(x3, y3)
+            cubicTo(a.x, a.y, b.x, b.y, end.x, end.y)
         }
+        begin(-.238f, .026f)
+        curve(-.245f, -.113f, -.141f, -.189f, .014f, -.188f)
+        curve(.179f, -.186f, .245f, -.105f, .247f, .014f)
+        curve(.256f, .115f, .156f, .158f, .025f, .161f)
+        curve(-.144f, .161f, -.228f, .126f, -.238f, .026f)
+        close()
+    }
+    val warm = lerp(shell.top, Color(0xFFFFB974), charge)
+    drawPath(helmet, Brush.radialGradient(
+        0f to Color(0xFFFFF7DE), .34f to warm, .73f to shell.front, 1f to shell.side,
+        center = head - Offset(scale * .10f, scale * .132f), radius = scale * .46f))
+    drawPath(helmet, shell.side.copy(alpha = .62f), style = Stroke(scale * .012f))
+
+    val hinge = point(-.176f, .037f)
+    drawCircle(shell.side, scale * .056f, hinge)
+    drawCircle(shell.top, scale * .039f, hinge - Offset(scale * .008f, scale * .011f))
+    drawCircle(joint.side, scale * .023f, hinge)
+    drawCircle(joint.top, scale * .010f, hinge)
+
+    val visor = Size(scale * .306f, scale * .148f)
+    val lens = point(.081f, .022f) - Offset(visor.width / 2f, visor.height / 2f)
+    val rimPadding = Offset(scale * .016f, scale * .011f)
+    drawOval(Color(0xFF75463D), lens - rimPadding,
+        Size(visor.width + 2f * rimPadding.x, visor.height + 2f * rimPadding.y))
+    drawOval(Brush.verticalGradient(listOf(Color(0xFF477B8D), Color(0xFF244559), Color(0xFF15293D)),
+        lens.y, lens.y + visor.height), lens, visor)
+    drawOval(Color(0xFF9DE0D8).copy(alpha = .78f), lens, visor, style = Stroke(scale * .009f))
+
+    val glare = Path().apply {
+        moveTo(lens.x + visor.width * .16f, lens.y + visor.height * .33f)
+        quadraticTo(lens.x + visor.width * .36f, lens.y + visor.height * .065f,
+            lens.x + visor.width * .66f, lens.y + visor.height * .19f)
+    }
+    drawPath(glare, Color(0xFFCCFFF0).copy(alpha = .67f),
+        style = Stroke(scale * .013f, cap = StrokeCap.Round))
+    val blink = (time + 1.3f) % 4.6f
+    val eyeHeight = scale * (if (blink < .11f && charge < .1f) .012f else .048f)
+    for (eye in 1..2) {
+        val eyeCenter = lens + Offset(visor.width * (eye / 3f + facing * .038f), visor.height * .53f)
+        drawRoundRect(Color(0xFFC6FFF0), eyeCenter - Offset(scale * .013f, eyeHeight / 2f),
+            Size(scale * .026f, eyeHeight), CornerRadius(scale * .011f))
     }
 }
 
@@ -419,12 +464,16 @@ private fun DrawScope.drawRobotTorso(
     val rearFoot = point(-.082f, .073f)
     val seam = point(-.016f, .105f)
 
-    drawPath(polygon(listOf(back, edge, corner, point(-.054f, -.009f))), shell.top)
+    val shoulderPlate = polygon(listOf(back, edge, corner, point(-.054f, -.009f)))
+    drawPath(shoulderPlate, Brush.linearGradient(listOf(Color(0xFFFFE7AD), shell.top, shell.front),
+        start = back, end = corner))
     drawPath(polygon(listOf(back, point(-.054f, -.009f), seam, rearFoot)), shell.side)
     val armor = polygon(listOf(point(-.054f, -.009f), corner, lowerEdge, seam))
     drawPath(armor, Brush.linearGradient(listOf(shell.top, shell.front, shell.side),
         start = corner, end = seam))
     drawLine(shell.top, edge, corner, scale * .014f, cap = StrokeCap.Round)
+    drawLine(shell.side.copy(alpha = .65f), point(-.033f, .052f), point(.086f, .043f),
+        scale * .009f, cap = StrokeCap.Round)
     val light = point(.071f, .024f)
     drawCircle(joint.side, scale * .034f, light)
     drawCircle(lerp(joint.top, Color(0xFFFFE696), charge), scale * .018f, light)
@@ -601,84 +650,4 @@ private fun DrawScope.drawIceTrail(game: JumpGame, pad: JumpPlatform, view: IsoV
             view.point(start.position + foot, top + .006f), view.point(end.position + foot, top + .006f),
             view.scale * .022f)
     }
-}
-
-private fun DrawScope.drawCampusBackdrop(game: JumpGame, scale: Float) {
-    val cycle = (game.time % 90f) / 90f
-    val night = ((1f - cos(cycle * 2f * PI.toFloat())) * .72f).coerceIn(0f, 1f)
-    val warmth = sin(cycle * 2f * PI.toFloat()).coerceAtLeast(0f) * (1f - night)
-    val nightSky = Color(0xFF122343)
-    val skyline = lerp(lerp(Color(0xFFC6E5D1), Color(0xFFFFB88D), warmth), Color(0xFF314266), night)
-    val sky = lerp(Color(0xFF529AAE), nightSky, night)
-    val ground = lerp(Color(0xFF527E82), Color(0xFF243550), night)
-    drawRect(Brush.verticalGradient(0f to sky, .43f to skyline, 1f to ground))
-
-    val horizon = size.height * .37f
-    if (night > .15f) {
-        for (index in 0..28) {
-            val x = size.width * ((index * 47 + 13) % 197) / 197f
-            val y = horizon * ((index * 67 + 19) % 109) / 130f
-            val pulse = .76f + sin(game.time * .8f + index) * .24f
-            drawCircle(Color(0xFFE3F3FF).copy(alpha = night * pulse * .68f),
-                scale * (.009f + index % 3 * .004f), Offset(x, y))
-        }
-    }
-    val sun = Offset(size.width * (.18f + .25f * cycle), horizon * (.35f + warmth * .34f))
-    val sunGlow = Color(0xFFFFE8B5).copy(alpha = (1f - night) * .46f)
-    if (night < 1f) {
-        drawCircle(Brush.radialGradient(listOf(sunGlow, Color.Transparent), sun, scale * .64f),
-            radius = scale * .64f, center = sun)
-        drawCircle(Color(0xFFFFF2C9).copy(alpha = (1f - night) * .92f), scale * .17f, sun)
-    }
-    if (night > .15f) {
-        val moon = Offset(size.width * .78f, horizon * .45f)
-        drawCircle(Color(0xFFDCE8FF).copy(alpha = night * .88f), scale * .14f, moon)
-    }
-
-    val drift = (game.camera.x - game.camera.z) * scale
-    val hillInk = lerp(Color(0xFF7FA9A7), Color(0xFF293A5B), night)
-    val hillWidth = scale * 2.12f
-    val hillShift = ((drift * .047f) % hillWidth + hillWidth) % hillWidth
-    for (index in -1..(size.width / hillWidth).toInt() + 1) {
-        val x = index * hillWidth - hillShift
-        val ridge = polygon(listOf(Offset(x, horizon),
-            Offset(x + hillWidth * .25f, horizon - scale * .30f),
-            Offset(x + hillWidth * .55f, horizon - scale * .13f),
-            Offset(x + hillWidth, horizon), Offset(x + hillWidth, horizon + scale * .54f),
-            Offset(x, horizon + scale * .54f)))
-        drawPath(ridge, hillInk)
-    }
-
-    val buildingInk = lerp(Color(0xFF658D92), Color(0xFF283954), night)
-    val trim = lerp(Color(0xFF96AD9F), Color(0xFF53617D), night)
-    val window = lerp(Color(0xFF8AA8A4), Color(0xFFC2A875), night)
-    val span = scale * 3.45f
-    val shift = ((drift * .095f) % span + span) % span
-    val lane = horizon + scale * .48f
-    for (index in -1..(size.width / span).toInt() + 1) {
-        val x = index * span - shift
-        val wall = lane - scale * .47f
-        drawRect(buildingInk, Offset(x + scale * .24f, wall), Size(scale * 1.84f, scale * .47f))
-        drawRect(trim, Offset(x + scale * .18f, wall), Size(scale * 1.97f, scale * .047f))
-        for (column in 0..6) {
-            val columnX = x + scale * (.32f + column * .24f)
-            drawRect(window, Offset(columnX, wall + scale * .13f), Size(scale * .09f, scale * .17f))
-        }
-        val tower = Offset(x + scale * 1.09f, wall - scale * .31f)
-        drawRect(buildingInk, tower, Size(scale * .36f, scale * .78f))
-        drawPath(polygon(listOf(tower - Offset(scale * .055f, 0f),
-            tower + Offset(scale * .18f, -scale * .15f),
-            tower + Offset(scale * .415f, 0f))), trim)
-        drawCircle(window, scale * .055f, tower + Offset(scale * .18f, scale * .13f))
-        for (tree in 0..2) {
-            val treeX = x + scale * (2.23f + tree * .32f)
-            val treeY = lane - scale * (.22f + (tree % 2) * .11f)
-            drawLine(buildingInk, Offset(treeX, treeY), Offset(treeX, lane), scale * .035f)
-            drawCircle(lerp(Color(0xFF5C8F88), Color(0xFF31526A), night),
-                scale * .17f, Offset(treeX, treeY))
-        }
-    }
-    drawRect(Brush.verticalGradient(
-        listOf(ground, ground.copy(alpha = .16f), Color.Transparent), startY = lane, endY = lane + scale * 1.07f),
-        Offset(0f, lane), Size(size.width, scale * 1.07f))
 }

@@ -9,7 +9,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 internal const val MIN_JUMP_DISTANCE = .09f
-internal const val MAX_JUMP_DISTANCE = 3.8f
+internal const val MAX_JUMP_DISTANCE = 3.55f
 internal const val FULL_CHARGE_SECONDS = 1.2f
 internal const val SPRING_CHARGE_SECONDS = .9f
 internal const val COYOTE_SECONDS = .12f
