@@ -17,8 +17,8 @@ private const val MIN_FOOT_SUPPORT = .03f
 private const val LANDING_EDGE_INSET = .025f
 private const val FIXED_STEP = 1.0 / 120.0
 internal val JUMP_BOOT_OFFSETS = listOf(GroundPoint(-.095f, .095f), GroundPoint(.095f, -.095f))
-private const val PHANTOM_CYCLE_SECONDS = 4.8f
-private const val PHANTOM_SOLID_SECONDS = 3.5f
+private const val PHANTOM_SOLID_SECONDS = 3f
+private const val PHANTOM_CYCLE_SECONDS = PHANTOM_SOLID_SECONDS + 1.3f
 private const val PHANTOM_WARNING_SECONDS = 1.1f
 
 internal data class GroundPoint(val x: Float, val z: Float) {

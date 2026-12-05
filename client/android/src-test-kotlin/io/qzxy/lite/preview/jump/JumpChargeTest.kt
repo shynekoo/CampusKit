@@ -144,10 +144,10 @@ fun main() {
     check(JumpSkin.equipped(null, 202) == JumpSkin.PAWN)
 
     val phantom = JumpPlatform(GroundPoint(0f, 0f), .47f, PlatformKind.PHANTOM, visibleSince = 10f)
-    check(phantom.phaseStrength(12f) == 1f)
-    check(phantom.phaseStrength(13f) in 0.01f..0.99f && phantom.solid(13f))
-    check(phantom.phaseStrength(13.5f) == 0f && !phantom.solid(13.5f))
-    check(phantom.solid(14.9f))
+    check(phantom.phaseStrength(11.8f) == 1f)
+    check(phantom.phaseStrength(12.9f) in 0.01f..0.99f && phantom.solid(12.9f))
+    check(phantom.phaseStrength(13f) == 0f && !phantom.solid(13f))
+    check(!phantom.solid(14.29f) && phantom.solid(14.31f))
 
     val ghostLanding = opening(PlatformKind.PHANTOM)
     ghostLanding.stepFor(1)
@@ -157,10 +157,10 @@ fun main() {
     ghostLanding.stepFor(1)
     check(ghostLanding.current.kind == PlatformKind.PHANTOM && ghostLanding.phase == JumpPhase.READY)
     check(ghostLanding.current.phaseStrength(ghostLanding.time) == 1f)
-    ghostLanding.stepFor(2)
-    repeat(35) { ghostLanding.advance(.01f) }
+    val ghostPlaced = checkNotNull(ghostLanding.touchdown).time
+    while (ghostLanding.time - ghostPlaced < 2.88f) ghostLanding.advance(.01f)
     check(ghostLanding.phase == JumpPhase.READY && ghostLanding.current.phaseStrength(ghostLanding.time) < 1f)
-    ghostLanding.stepFor(1)
+    while (ghostLanding.time - ghostPlaced < 3.05f) ghostLanding.advance(.01f)
     check(ghostLanding.phase == JumpPhase.FALLING || ghostLanding.phase == JumpPhase.FINISHED)
 
     val support = JumpPlatform(GroundPoint(0f, 0f), .5f)
