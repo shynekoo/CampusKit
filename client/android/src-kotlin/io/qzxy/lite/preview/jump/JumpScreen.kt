@@ -4,9 +4,11 @@ package io.qzxy.lite.preview.jump
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.platform.LocalContext
@@ -25,16 +28,54 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import io.qzxy.lite.preview.MoreActivity
 import io.qzxy.lite.preview.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val EXTRA_JUMP_GAME = MoreActivity.EXTRA_JUMP_GAME
 
 internal fun openJumpGame(activity: Activity) {
     activity.startActivity(Intent(activity, MoreActivity::class.java).putExtra(EXTRA_JUMP_GAME, true))
+}
+
+private val platformDrawables = intArrayOf(
+    R.drawable.jump_pad_00, R.drawable.jump_pad_01, R.drawable.jump_pad_02, R.drawable.jump_pad_03,
+    R.drawable.jump_pad_04, R.drawable.jump_pad_05, R.drawable.jump_pad_06, R.drawable.jump_pad_07,
+    R.drawable.jump_pad_08, R.drawable.jump_pad_09, R.drawable.jump_pad_10, R.drawable.jump_pad_11,
+    R.drawable.jump_pad_12, R.drawable.jump_pad_13, R.drawable.jump_pad_14, R.drawable.jump_pad_15,
+    R.drawable.jump_pad_16, R.drawable.jump_pad_17, R.drawable.jump_pad_18, R.drawable.jump_pad_19,
+    R.drawable.jump_pad_20, R.drawable.jump_pad_21,
+)
+
+@Composable
+private fun loadPlatformModels(highFrames: Set<Int>): PlatformModels? {
+    val resources = LocalContext.current.resources
+    val standard by produceState<List<ImageBitmap>?>(null, resources) {
+        value = withContext(Dispatchers.Default) {
+            platformDrawables.mapIndexed { index, id ->
+                val options = BitmapFactory.Options().apply {
+                    inScaled = false
+                    inSampleSize = if (index in 3..10) 1 else 2
+                }
+                BitmapFactory.decodeResource(resources, id, options).asImageBitmap()
+            }
+        }
+    }
+    val high by produceState<Map<Int, ImageBitmap>>(emptyMap(), resources, highFrames) {
+        val previous = value
+        value = withContext(Dispatchers.Default) {
+            highFrames.associateWith { index ->
+                previous[index] ?: BitmapFactory.decodeResource(resources, platformDrawables[index]).asImageBitmap()
+            }
+        }
+    }
+    return standard?.let { PlatformModels(it, high) }
 }
 
 @Composable
@@ -46,12 +87,16 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
     val session = game
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
-    val models = ImageBitmap.imageResource(R.drawable.jump_models)
-    var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best)) }
+    var allUnlocked by remember(records) { mutableStateOf(records.getBoolean("all_skins", false)) }
+    val unlockGesture = remember(session) { SkinUnlockGesture() }
+    var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best, allUnlocked)) }
     var showSkins by remember { mutableStateOf(false) }
     val avatar = ImageBitmap.imageResource(skin.atlas())
-    var unlockNotice by remember { mutableStateOf<JumpSkin?>(null) }
+    var unlockNotice by remember { mutableStateOf<String?>(null) }
     var frame by remember(session) { mutableIntStateOf(0) }
+    var boardSize by remember { mutableStateOf(IntSize.Zero) }
+    val highFrames = frame.let { highResolutionPlatforms(session, boardSize) }
+    val models = loadPlatformModels(highFrames)
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
     var touchInterrupted by remember(session) { mutableStateOf(false) }
@@ -79,8 +124,8 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(session, active, paused, showSkins) {
-        if (!active || paused || showSkins) return@LaunchedEffect
+    LaunchedEffect(session, active, paused, showSkins, models != null) {
+        if (!active || paused || showSkins || models == null) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
@@ -91,7 +136,11 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                 frame++
                 if (session.score > oldScore) hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 if (session.score > best) {
-                    unlockNotice = JumpSkin.entries.lastOrNull { !it.unlocked(best) && it.unlocked(session.score) } ?: unlockNotice
+                    if (!allUnlocked) {
+                        JumpSkin.entries.lastOrNull { !it.unlocked(best) && it.unlocked(session.score) }?.let {
+                            unlockNotice = "已解锁${it.title}"
+                        }
+                    }
                     best = session.score
                     records.edit().putInt("best", best).apply()
                 }
@@ -125,7 +174,17 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("得分 ${session.score}", style = MaterialTheme.typography.titleMedium)
-                Text("最高 $best", color = colors.onSurfaceVariant)
+                Text(
+                    "最高 $best",
+                    Modifier.clickable(enabled = !allUnlocked) {
+                        if (unlockGesture.tap(SystemClock.elapsedRealtime())) {
+                            records.edit().putBoolean("all_skins", true).apply()
+                            allUnlocked = true
+                            unlockNotice = "已解锁全部皮肤"
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 12.dp),
+                    color = colors.onSurfaceVariant,
+                )
                 TextButton(onClick = {
                     session.cancelCharge()
                     phase = session.phase
@@ -135,8 +194,8 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
             }
             Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp))) {
                 Canvas(
-                    Modifier.fillMaxSize().pointerInput(session, active, paused, showSkins) {
-                        if (!active || paused || showSkins) return@pointerInput
+                    Modifier.fillMaxSize().onSizeChanged { boardSize = it }.pointerInput(session, active, paused, showSkins, models != null) {
+                        if (!active || paused || showSkins || models == null) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             if (!session.canPress) return@awaitEachGesture
@@ -165,7 +224,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                         }
                     },
                 ) {
-                    frame.let { drawJumpScene(session, scoreText, sparks, models, skin, avatar) }
+                    frame.let { if (models != null) drawJumpScene(session, scoreText, sparks, models, skin, avatar) }
                 }
                 if (frame.let { session.canRelease }) {
                     LinearProgressIndicator(
@@ -189,7 +248,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
             }
             Text(
                 when {
-                    unlockNotice != null -> "已解锁${unlockNotice?.title}"
+                    unlockNotice != null -> unlockNotice.orEmpty()
                     touchInterrupted -> "触摸中断，已按当前蓄力起跳"
                     session.next.size > 1 -> "分叉路上，蓄力时左右移动手指选台"
                     session.target.kind != PlatformKind.PLAIN -> "下一块 · ${session.target.kind.label}"
@@ -202,7 +261,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
     }
 
     if (showSkins) {
-        SkinPicker(skin, best, onDismiss = { showSkins = false }) { selected ->
+        SkinPicker(skin, best, allUnlocked, onDismiss = { showSkins = false }) { selected ->
             skin = selected
             records.edit().putString("skin", selected.name).apply()
             showSkins = false
@@ -227,7 +286,7 @@ private fun JumpSkin.atlas() = when (this) {
 }
 
 @Composable
-private fun SkinPicker(equipped: JumpSkin, best: Int, onDismiss: () -> Unit, onEquip: (JumpSkin) -> Unit) {
+private fun SkinPicker(equipped: JumpSkin, best: Int, allUnlocked: Boolean, onDismiss: () -> Unit, onEquip: (JumpSkin) -> Unit) {
     var previewFrame by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -254,10 +313,10 @@ private fun SkinPicker(equipped: JumpSkin, best: Int, onDismiss: () -> Unit, onE
                         }
                         Column(Modifier.weight(1f)) {
                             Text(skin.title, style = MaterialTheme.typography.titleMedium)
-                            if (!skin.unlocked(best)) Text("最高分达到 ${skin.requiredBest} 解锁 · $best / ${skin.requiredBest}")
+                            if (!skin.unlocked(best, allUnlocked)) Text("最高分达到 ${skin.requiredBest} 解锁 · $best / ${skin.requiredBest}")
                             else if (skin == equipped) Text("已装备")
                         }
-                        if (skin.unlocked(best) && skin != equipped) TextButton(onClick = { onEquip(skin) }) { Text("装备") }
+                        if (skin.unlocked(best, allUnlocked) && skin != equipped) TextButton(onClick = { onEquip(skin) }) { Text("装备") }
                     }
                 }
             }

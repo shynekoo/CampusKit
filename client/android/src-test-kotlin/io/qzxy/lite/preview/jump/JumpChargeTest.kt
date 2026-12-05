@@ -95,6 +95,15 @@ fun main() {
     check(edge.edgeContact?.platform === edge.target)
     check(edge.touchdown == null && edge.reward == null)
 
+    val cheat = SkinUnlockGesture()
+    repeat(9) { check(!cheat.tap(it * 200L)) }
+    check(cheat.tap(1800))
+    repeat(9) { check(!cheat.tap(4000 + it * 200L)) }
+    check(!cheat.tap(6500))
+    val slowCheat = SkinUnlockGesture()
+    repeat(10) { check(!slowCheat.tap(it * 400L)) }
+    check(JumpSkin.CAT.unlocked(0, allUnlocked = true))
+    check(JumpSkin.equipped("CAT", 0, allUnlocked = true) == JumpSkin.CAT)
     check(JumpSkin.PAWN.unlocked(0) && !JumpSkin.ROBOT.unlocked(99) && JumpSkin.ROBOT.unlocked(100))
     check(!JumpSkin.CAT.unlocked(199) && JumpSkin.CAT.unlocked(200))
     check(JumpSkin.equipped("CAT", 199) == JumpSkin.PAWN)

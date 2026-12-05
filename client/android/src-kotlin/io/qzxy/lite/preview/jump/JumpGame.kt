@@ -31,11 +31,29 @@ internal data class GroundPoint(val x: Float, val z: Float) {
 internal enum class JumpSkin(val title: String, val requiredBest: Int) {
     PAWN("棋子", 0), ROBOT("小机器人", 100), CAT("橘猫", 200);
 
-    fun unlocked(best: Int) = best >= requiredBest
+    fun unlocked(best: Int, allUnlocked: Boolean = false) = allUnlocked || best >= requiredBest
 
     companion object {
-        fun equipped(saved: String?, best: Int) =
-            entries.firstOrNull { it.name == saved && it.unlocked(best) } ?: PAWN
+        fun equipped(saved: String?, best: Int, allUnlocked: Boolean = false) =
+            entries.firstOrNull { it.name == saved && it.unlocked(best, allUnlocked) } ?: PAWN
+    }
+}
+
+internal class SkinUnlockGesture {
+    private var first = 0L
+    private var last = 0L
+    private var taps = 0
+
+    fun tap(now: Long): Boolean {
+        if (taps == 0 || now - first > 3000 || now - last > 600) {
+            first = now
+            taps = 0
+        }
+        last = now
+        taps++
+        if (taps < 10) return false
+        taps = 0
+        return true
     }
 }
 
@@ -377,9 +395,12 @@ internal class JumpGame(
     }
 
     private fun generatePlatforms(): List<JumpPlatform> {
-        if (platformPreview && turns <= 2) {
-            return listOf(if (turns == 1) JumpPlatform(GroundPoint(2f, 2f), .54f, PlatformKind.TURNING)
-                else JumpPlatform(GroundPoint(4f, 2f), .54f, instrumentCase = true))
+        if (platformPreview && turns <= 3) {
+            return listOf(when (turns) {
+                1 -> JumpPlatform(GroundPoint(2f, 2f), .54f, PlatformKind.TURNING)
+                2 -> JumpPlatform(GroundPoint(4f, 2f), .54f, instrumentCase = true)
+                else -> JumpPlatform(GroundPoint(6f, 2f), .54f, PlatformKind.SPRING)
+            })
         }
         val gap = 1.65f + random.nextFloat() * .59f
         if (turns >= forkTurn) {
