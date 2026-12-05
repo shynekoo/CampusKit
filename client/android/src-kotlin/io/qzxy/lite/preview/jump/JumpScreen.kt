@@ -16,7 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
@@ -27,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import io.qzxy.lite.preview.MoreActivity
+import io.qzxy.lite.preview.R
 
 internal const val EXTRA_JUMP_GAME = MoreActivity.EXTRA_JUMP_GAME
 
@@ -43,6 +46,7 @@ internal fun JumpScreen(back: () -> Unit) {
     val session = game
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
+    val models = ImageBitmap.imageResource(R.drawable.jump_models)
     var frame by remember(session) { mutableIntStateOf(0) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
@@ -144,7 +148,7 @@ internal fun JumpScreen(back: () -> Unit) {
                         }
                     },
                 ) {
-                    frame.let { drawJumpScene(session, scoreText, sparks) }
+                    frame.let { drawJumpScene(session, scoreText, sparks, models) }
                 }
                 if (frame.let { session.canRelease }) {
                     LinearProgressIndicator(

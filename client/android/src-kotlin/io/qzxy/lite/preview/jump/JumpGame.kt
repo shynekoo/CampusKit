@@ -39,6 +39,7 @@ internal data class JumpPlatform(
     val kind: PlatformKind = PlatformKind.PLAIN,
     val bonus: Int = 0,
     val visibleSince: Float = 0f,
+    val roundDeck: Boolean = false,
 ) {
     fun position(time: Float): GroundPoint =
         if (kind == PlatformKind.MOVING) center + GroundPoint(sin(time * 2.2f) * .22f, 0f) else center
@@ -53,7 +54,7 @@ internal data class JumpPlatform(
 
     fun solid(time: Float) = phaseStrength(time) > 0f
 
-    val round: Boolean get() = kind == PlatformKind.PORTAL || kind == PlatformKind.BOUNCE
+    val round: Boolean get() = kind == PlatformKind.PORTAL || kind == PlatformKind.BOUNCE || (kind == PlatformKind.PLAIN && roundDeck)
 
     val bevel: Float get() = half * when (kind) {
         PlatformKind.PLAIN, PlatformKind.FRAGILE -> .12f
@@ -353,7 +354,9 @@ internal class JumpGame(private val random: Random = Random.Default) {
         val axis = if (right) GroundPoint(gap, 0f) else GroundPoint(0f, gap)
         val half = if (bonus == 0) .46f + random.nextFloat() * .095f else .37f
         val kind = if (random.nextInt(3) == 0) PlatformKind.PLAIN else PlatformKind.entries.random(random)
-        return JumpPlatform(current.center + axis, half, kind, bonus, visibleSince = time)
+        val center = current.center + axis
+        val roundDeck = kind == PlatformKind.PLAIN && ((center.x.toBits() xor center.z.toBits()) and 1) == 1
+        return JumpPlatform(center, half, kind, bonus, visibleSince = time, roundDeck = roundDeck)
     }
 
     private fun generatePlatforms(): List<JumpPlatform> {

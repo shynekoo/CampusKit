@@ -1,0 +1,228 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Render original CampusKit models with Blender.
+
+blender -b -t 4 -P scripts/render_jump_models.py -- /tmp/campus-jump
+Combine numbered PNGs in a six-column, 112-pixel-cell lossless WebP.
+"""
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+OUT = Path(sys.argv[sys.argv.index("--") + 1])
+OUT.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 48
+scene.cycles.use_denoising = False
+scene.render.resolution_x = scene.render.resolution_y = 112
+scene.render.resolution_percentage = 100
+scene.render.film_transparent = True
+scene.view_settings.view_transform = "AgX"
+world = bpy.data.worlds.new("Sky")
+world.use_nodes = True
+world.node_tree.nodes["Background"].inputs[0].default_value = (.68, .79, 1., 1.)
+world.node_tree.nodes["Background"].inputs[1].default_value = .36
+scene.world = world
+
+
+def aim(obj, target):
+    obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+
+for position, energy, color, size in [
+    ((-4, 1, 6), 730, (1., .85, .68), 4),
+    ((-1, -5, 3), 300, (.65, .83, 1.), 4),
+    ((4, 3, 5), 510, (1., .97, .91), 3),
+]:
+    bpy.ops.object.light_add(type="AREA", location=position)
+    light = bpy.context.object
+    light.data.energy, light.data.color, light.data.shape, light.data.size = energy, color, "DISK", size
+    aim(light, (0, 0, 0))
+
+bpy.ops.object.camera_add()
+camera = bpy.context.object
+camera.data.type = "ORTHO"
+scene.camera = camera
+
+
+def material(name, rgb, metallic=0., roughness=.47):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*rgb, 1.)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    return mat
+
+
+orange = material("Amber enamel", (.77, .25, .039), .12, .32)
+gold = material("Brass", (.81, .42, .067), .36, .31)
+teal = material("Petrol enamel", (.042, .34, .32), .19, .34)
+dark = material("Graphite", (.022, .040, .055), .24)
+visor = material("Visor glass", (.013, .10, .13), .46, .20)
+mint = material("Display mint", (.21, .92, .76))
+mint.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (.21, .92, .76, 1.)
+mint.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = .6
+paper = material("Ivory paper", (.80, .69, .48))
+blue = material("Teal linen", (.035, .23, .26))
+red = material("Oxblood linen", (.39, .055, .035))
+cream = material("Ochre linen", (.65, .33, .066))
+steel = material("Satin steel", (.30, .41, .47), .67, .25)
+rubber = material("Blue-grey base", (.065, .11, .16), .23)
+green = material("Sage enamel", (.17, .38, .27), .28)
+
+
+def finish(obj, mat, bevel=0., smooth=False):
+    obj.data.materials.append(mat)
+    for poly in obj.data.polygons:
+        poly.use_smooth = smooth
+    if bevel:
+        rim = obj.modifiers.new("Machined edges", "BEVEL")
+        rim.width, rim.segments = bevel, 3
+        obj.modifiers.new("Face normals", "WEIGHTED_NORMAL")
+    return obj
+
+
+def box(at, dims, mat, bevel=.025):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=at)
+    obj = bpy.context.object
+    obj.dimensions = dims
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return finish(obj, mat, bevel)
+
+
+def deck(top, bottom, bevel, mat):
+    half = 1.
+    inset = half - bevel
+    ring = [(-half, -inset), (-inset, -half), (inset, -half), (half, -inset),
+            (half, inset), (inset, half), (-inset, half), (-half, inset)]
+    verts = [(x, y, height) for height in (bottom, top) for x, y in ring]
+    faces = [tuple(reversed(range(8))), tuple(range(8, 16))]
+    faces += [(i, (i+1) % 8, (i+1) % 8+8, i+8) for i in range(8)]
+    mesh = bpy.data.meshes.new("Cut corners")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("Landing surface", mesh)
+    scene.collection.objects.link(obj)
+    return finish(obj, mat, .012)
+
+
+def cylinder(at, radius, depth, mat, bevel=.025):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius, depth=depth, location=at)
+    return finish(bpy.context.object, mat, bevel, True)
+
+
+def rounded_between(a, b, width, depth, mat):
+    direction = Vector(b) - Vector(a)
+    obj = box((Vector(a)+Vector(b))/2, (width, depth, direction.length+width*.3), mat, width*.27)
+    obj.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+    return obj
+
+
+def books():
+    for i, (offset, width, height, cloth) in enumerate([
+        ((-.04, .02), 1.84, -.71, red), ((.10, -.09), 1.69, -.46, cream), ((0, 0), 1.91, -.18, blue),
+    ]):
+        x, y = offset
+        box((x, y, height), (width-.095, width-.12, .176), paper)
+        box((x-.025, y, height-.101), (width, width, .05), cloth)
+        box((x-width/2+.045, y, height), (.14, width, .23), cloth, .06)
+        if i < 2:
+            box((x-.025, y, height+.101), (width, width, .054), cloth)
+        for line in (-.05, 0., .05):
+            box((x+.04, y-(width-.12)/2-.002, height+line), (width-.21, .006, .008), cream, .002)
+    deck(0, -.085, .12, blue)
+    for x in (-.77, .77):
+        box((x, 0, .001), (.018, 1.49, .004), gold, .002)
+    box((.27, -.93, -.28), (.12, .046, .27), red, .01)
+
+
+def weight():
+    cylinder((0, 0, -.69), .95, .17, rubber, .055)
+    cylinder((0, 0, -.46), .77, .36, steel, .075)
+    cylinder((0, 0, -.16), 1., .32, steel, .058)
+    cylinder((0, 0, .003), .64, .012, green, .005)
+    for x in (-.15, 0., .15):
+        box((x, .01, .012), (.063, .30-abs(x), .008), gold, .003)
+
+
+def spring(compression):
+    top = -compression
+    deck(-.90, -1.10, .21, rubber)
+    for x, y in ((-.63,-.63), (.63,-.63), (-.63,.63), (.63,.63)):
+        cylinder((x, y, -.78), .115, .24, rubber)
+        cylinder((x, y, (top-.99)/2), .068, top+.72, steel)
+    curve = bpy.data.curves.new("Four-turn coil", "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth, curve.bevel_resolution = .052, 3
+    helix = curve.splines.new("POLY")
+    helix.points.add(144)
+    for i, point in enumerate(helix.points):
+        t = i / 144
+        point.co = (-.12+.51*math.cos(t*8*math.pi), -.12+.51*math.sin(t*8*math.pi), -.84+(top+.69)*t, 1)
+    obj = bpy.data.objects.new("Coil", curve)
+    scene.collection.objects.link(obj)
+    obj.data.materials.append(gold)
+    deck(top, top-.16, .16, green)
+    for x in (-.72, .72):
+        box((x, -.68, top+.002), (.24, .085, .006), gold, .002)
+
+
+def robot(crouch=0., rise=0., fall=0.):
+    hip_z = .39 - .153*crouch + .066*rise
+    lean = .06*crouch + .12*rise + .045*fall
+    for side in (-1, 1):
+        lift = (rise*.10 + fall*.045)*(1 if side < 0 else .60)
+        x, y = side*.095, -side*.095
+        box((x+.023, y, .044+lift), (.198, .161, .088), dark, .028)
+        box((x+.031, y, .079+lift), (.181, .145, .093), teal, .034)
+        knee = (x+.078+.096*crouch, y, (hip_z+.12+lift)/2)
+        rounded_between((x+.02, y, .11+lift), knee, .10, .105, teal)
+        rounded_between(knee, (x+lean, y, hip_z), .092, .099, dark)
+    box((lean, 0, hip_z+.079), (.29, .29, .229), orange, .071)
+    box((lean-.15, .04, hip_z+.074), (.10, .224, .178), dark, .035)
+    for side in (-1, 1):
+        shoulder = (lean, side*.169, hip_z+.138)
+        elbow = (lean-.055-.09*crouch+.085*rise, side*.216, hip_z+.052+fall*.04)
+        hand = (elbow[0]+.035-.05*crouch+.13*rise, side*.216, elbow[2]-.082+.12*rise)
+        rounded_between(shoulder, elbow, .092, .097, orange)
+        rounded_between(elbow, hand, .081, .085, teal)
+    head_z = hip_z+.31-.055*crouch
+    head_x = lean+.045+.054*crouch
+    box((head_x, 0, head_z), (.347, .35, .295), orange, .092)
+    # Face both visible sides of the three-quarter helmet toward the player's right.
+    box((head_x+.069, -.153, head_z+.004), (.246, .10, .182), visor, .044)
+    for x in (-.003, .108):
+        box((head_x+x+.03, -.204, head_z+.016), (.042, .012, .060-.034*crouch), mint, .013)
+    box((head_x-.104, .151, head_z+.008), (.071, .056, .126), teal, .021)
+    cylinder((head_x-.107, .065, head_z+.155), .022, .05, dark)
+
+
+def bake(index, model, span, target_z=0.):
+    origin = Vector((0, 0, target_z))
+    camera.location = origin + Vector((-6, -6, 6))
+    aim(camera, origin)
+    camera.data.ortho_scale = span
+    model()
+    scene.render.filepath = str(OUT / f"{index:02d}.png")
+    bpy.ops.render.render(write_still=True)
+    for obj in list(scene.objects):
+        if obj.type in {"MESH", "CURVE"}:
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+
+bake(0, books, 3.80)
+bake(1, weight, 3.80)
+for frame in range(9):
+    bake(2+frame, lambda: spring(.42*frame/8), 3.80)
+for frame in range(8):
+    bake(11+frame, lambda: robot(crouch=frame/7), 1.62, .33)
+for frame in range(12):
+    t = frame / 11
+    bake(19+frame, lambda: robot(rise=math.sin(math.pi*t)**.75, fall=max(0., (t-.4)/.6)), 1.62, .33)
+for frame in range(6):
+    bake(31+frame, lambda: robot(crouch=.66*(1-frame/5)**2), 1.62, .33)
