@@ -20,6 +20,7 @@ internal class JumpAudio(context: Context) {
             }
         }
     private val charge = pool.load(context, R.raw.jump_sound_charge, 1)
+    private val robotCharge = pool.load(context, R.raw.jump_sound_robot_charge, 1)
     private val land = pool.load(context, R.raw.jump_sound_land, 1)
     private val center = pool.load(context, R.raw.jump_sound_center, 1)
     private val bonus = pool.load(context, R.raw.jump_sound_bonus, 1)
@@ -30,12 +31,13 @@ internal class JumpAudio(context: Context) {
     private var effectSlot = 0
     private var chargeStream = 0
 
-    fun updateCharge(holding: Boolean) {
+    fun updateCharge(holding: Boolean, skin: JumpSkin) {
+        val sample = if (skin == JumpSkin.ROBOT) robotCharge else charge
         if (!holding) {
             stopCharge()
-        } else if (chargeStream == 0 && charge in ready) {
+        } else if (chargeStream == 0 && sample in ready) {
             // Keep the handle through the entire hold, including after the sweep ends.
-            chargeStream = pool.play(charge, .50f, .50f, 1, 0, 1f)
+            chargeStream = pool.play(sample, .50f, .50f, 1, 0, 1f)
         }
     }
 

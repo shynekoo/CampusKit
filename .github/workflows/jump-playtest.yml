@@ -341,7 +341,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp client/android/res/raw/jump_sound_charge.wav playtest-dist/CampusKit-jump-playtest-26-charge.wav
-          assets=(playtest-dist/CampusKit-jump-playtest-26-charge.wav playtest-dist/CampusKit-jump-playtest-26.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-26.png playtest-dist/CampusKit-jump-playtest-26-charge.png playtest-dist/CampusKit-jump-playtest-26.mp4 playtest-dist/CampusKit-jump-playtest-26-landed.png playtest-dist/CampusKit-jump-playtest-26-platforms.png playtest-dist/CampusKit-jump-playtest-26-platforms.mp4)
+          cp client/android/res/raw/jump_sound_robot_charge.wav playtest-dist/CampusKit-jump-playtest-26-robot-charge.wav
+          assets=(playtest-dist/CampusKit-jump-playtest-26-robot-charge.wav playtest-dist/CampusKit-jump-playtest-26-charge.wav playtest-dist/CampusKit-jump-playtest-26.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-26.png playtest-dist/CampusKit-jump-playtest-26-charge.png playtest-dist/CampusKit-jump-playtest-26.mp4 playtest-dist/CampusKit-jump-playtest-26-landed.png playtest-dist/CampusKit-jump-playtest-26-platforms.png playtest-dist/CampusKit-jump-playtest-26-platforms.mp4)
           gh release create jump-playtest-26 "${assets[@]}" \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 26" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。蓄力改为一次性上滑哨音，松手即停。音效开关移到游戏右上角。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。棋子为柔和上滑哨音，机器人为电子充能音，松手即停。音效开关移到游戏右上角，返回面板显示分数和三项操作。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

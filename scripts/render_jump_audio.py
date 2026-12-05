@@ -26,11 +26,22 @@ def render(name, length, notes):
         if name == "charge":
             # A single slide-whistle sweep, with a soft breath at each end.
             progress = time / length
-            pitch = 285. * 3.85 ** (progress ** 1.16)
+            pitch = 310. * 2.85 ** (progress ** 1.10)
             phase += tau * pitch / RATE
-            envelope = min(1., time/.042, (length-time)/.055)
-            air = .96 + .04*sin(tau*5.4*time)
-            sample = envelope * air * (.86*sin(phase) + .09*sin(2*phase) - .035*sin(3*phase))
+            envelope = min(1., time/.048, (length-time)/.105)
+            air = .99 + .01*sin(tau*4.4*time)
+            sample = envelope * air * (.88*sin(phase) + .060*sin(2*phase) - .025*sin(3*phase))
+        elif name == "robot_charge":
+            # Six soft electrical pulses rise through a compact chord.
+            step = min(5, int(time/.18))
+            local = time - .18*step
+            pitch = (224, 266, 299, 335, 399, 448)[step]
+            phase += tau*pitch/RATE
+            envelope = min(1., local/.015, (.18-local)/.029) * exp(-2.4*local)
+            modulator = .50*sin(2*phase)
+            hum = .63*sin(phase + modulator) + .17*sin(3*phase)
+            light = .10*sin(phase*4.0) * exp(-18*local)
+            sample = envelope * (hum + light)
         samples.append(round(11000*sample))
     with wave.open(str(OUTPUT / f"jump_sound_{name}.wav"), "wb") as file:
         file.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
@@ -38,6 +49,7 @@ def render(name, length, notes):
 
 
 render("charge", 1.30, [])
+render("robot_charge", 1.08, [])
 render("land", .18, [(.8, 0, (.18, 320, 145, .18, 4))])
 render("center", .31, [(.85, 0, (.31, 740, 735, .34, 4.2))])
 render("bonus", .23, [(.47, 0, (.15, 520, 520, .12, 3)), (.42, .08, (.15, 830, 830, .12, 3))])

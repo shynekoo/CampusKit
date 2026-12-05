@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -35,6 +36,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -170,7 +173,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                 frame++
                 if (soundEnabled) {
                     val holding = session.canRelease && session.phase != JumpPhase.FALLING
-                    audio.updateCharge(holding)
+                    audio.updateCharge(holding, skin)
                     session.touchdown?.takeIf { it !== oldContact }?.let { audio.landed(it, session.streak) }
                     if (session.phase == JumpPhase.FALLING && !session.canRelease &&
                         (oldPhase != JumpPhase.FALLING || hadRescue)) audio.falling()
@@ -273,7 +276,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                             touchInterrupted = false
                             session.press(down.position.x >= size.width / 2f)
                             phase = session.phase
-                            if (soundEnabled) audio.updateCharge(true)
+                            if (soundEnabled) audio.updateCharge(true, skin)
                             try {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
@@ -342,20 +345,64 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     }
 
     if (paused) {
-        AlertDialog(
-            onDismissRequest = { paused = false },
-            title = { Text("游戏暂停") },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { paused = false }) { Text("返回游戏") }
-                    TextButton(onClick = {
-                        game = JumpGame(platformPreview = platformPreview)
-                        paused = false
-                    }) { Text("重新开始") }
-                    TextButton(onClick = page::finish) { Text("退出游戏") }
-                }
+        JumpPauseMenu(
+            score = session.score,
+            best = best,
+            onResume = { paused = false },
+            onRestart = {
+                game = JumpGame(platformPreview = platformPreview)
+                paused = false
             },
+            onExit = page::finish,
         )
+    }
+}
+
+@Composable
+private fun JumpPauseMenu(score: Int, best: Int, onResume: () -> Unit, onRestart: () -> Unit, onExit: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(26.dp)
+    val buttonShape = RoundedCornerShape(12.dp)
+    Dialog(
+        onDismissRequest = onResume,
+        properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 20.dp).widthIn(max = 346.dp).fillMaxWidth(),
+            shape = shape,
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+            tonalElevation = 5.dp,
+        ) {
+            Column(
+                Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Text("游戏暂停", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("本局得分", style = MaterialTheme.typography.labelMedium)
+                            Text("$score", style = MaterialTheme.typography.headlineMedium)
+                        }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("最高分", style = MaterialTheme.typography.labelMedium)
+                            Text("$best", style = MaterialTheme.typography.headlineMedium)
+                        }
+                    }
+                }
+                Button(onClick = onResume, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = buttonShape) {
+                    Text("返回游戏")
+                }
+                FilledTonalButton(onClick = onRestart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = buttonShape) {
+                    Text("重新开始")
+                }
+                OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = buttonShape) {
+                    Text("退出游戏")
+                }
+            }
+        }
     }
 }
 
