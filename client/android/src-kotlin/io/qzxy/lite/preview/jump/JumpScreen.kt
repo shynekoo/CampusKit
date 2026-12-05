@@ -47,7 +47,10 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
     val models = ImageBitmap.imageResource(R.drawable.jump_models)
-    val robot = ImageBitmap.imageResource(R.drawable.jump_robot)
+    var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best)) }
+    var showSkins by remember { mutableStateOf(false) }
+    val avatar = ImageBitmap.imageResource(skin.atlas())
+    var unlockNotice by remember { mutableStateOf<JumpSkin?>(null) }
     var frame by remember(session) { mutableIntStateOf(0) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
@@ -76,8 +79,8 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(session, active, paused) {
-        if (!active || paused) return@LaunchedEffect
+    LaunchedEffect(session, active, paused, showSkins) {
+        if (!active || paused || showSkins) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
@@ -88,10 +91,18 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                 frame++
                 if (session.score > oldScore) hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 if (session.score > best) {
+                    unlockNotice = JumpSkin.entries.lastOrNull { !it.unlocked(best) && it.unlocked(session.score) } ?: unlockNotice
                     best = session.score
                     records.edit().putInt("best", best).apply()
                 }
             }
+        }
+    }
+
+    LaunchedEffect(unlockNotice) {
+        if (unlockNotice != null) {
+            kotlinx.coroutines.delay(2200)
+            unlockNotice = null
         }
     }
 
@@ -112,15 +123,20 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                     enabled = phase != JumpPhase.FINISHED,
                 ) { Text("暂停") }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("得分 ${session.score}", style = MaterialTheme.typography.titleMedium)
                 Text("最高 $best", color = colors.onSurfaceVariant)
-                Text("连击 ${session.streak}", color = colors.onSurfaceVariant)
+                TextButton(onClick = {
+                    session.cancelCharge()
+                    phase = session.phase
+                    frame++
+                    showSkins = true
+                }) { Text("皮肤") }
             }
             Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp))) {
                 Canvas(
-                    Modifier.fillMaxSize().pointerInput(session, active, paused) {
-                        if (!active || paused) return@pointerInput
+                    Modifier.fillMaxSize().pointerInput(session, active, paused, showSkins) {
+                        if (!active || paused || showSkins) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             if (!session.canPress) return@awaitEachGesture
@@ -131,7 +147,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                     if (change == null || !change.pressed) {
-                                        if (active && !paused && session.canRelease) {
+                                        if (active && !paused && !showSkins && session.canRelease) {
                                             touchInterrupted = change == null || change.isConsumed
                                             val end = if (touchInterrupted) SystemClock.uptimeMillis()
                                                 else checkNotNull(change).uptimeMillis
@@ -149,7 +165,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
                         }
                     },
                 ) {
-                    frame.let { drawJumpScene(session, scoreText, sparks, models, robot) }
+                    frame.let { drawJumpScene(session, scoreText, sparks, models, skin, avatar) }
                 }
                 if (frame.let { session.canRelease }) {
                     LinearProgressIndicator(
@@ -173,6 +189,7 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
             }
             Text(
                 when {
+                    unlockNotice != null -> "已解锁${unlockNotice?.title}"
                     touchInterrupted -> "触摸中断，已按当前蓄力起跳"
                     session.next.size > 1 -> "分叉路上，蓄力时左右移动手指选台"
                     session.target.kind != PlatformKind.PLAIN -> "下一块 · ${session.target.kind.label}"
@@ -184,6 +201,14 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
         }
     }
 
+    if (showSkins) {
+        SkinPicker(skin, best, onDismiss = { showSkins = false }) { selected ->
+            skin = selected
+            records.edit().putString("skin", selected.name).apply()
+            showSkins = false
+        }
+    }
+
     if (paused) {
         AlertDialog(
             onDismissRequest = { paused = false },
@@ -192,4 +217,51 @@ internal fun JumpScreen(back: () -> Unit, platformPreview: Boolean = false) {
             dismissButton = { TextButton(onClick = { game = JumpGame(platformPreview = platformPreview); paused = false }) { Text("重新开始") } },
         )
     }
+}
+
+
+private fun JumpSkin.atlas() = when (this) {
+    JumpSkin.PAWN -> R.drawable.jump_pawn
+    JumpSkin.ROBOT -> R.drawable.jump_robot
+    JumpSkin.CAT -> R.drawable.jump_cat
+}
+
+@Composable
+private fun SkinPicker(equipped: JumpSkin, best: Int, onDismiss: () -> Unit, onEquip: (JumpSkin) -> Unit) {
+    var previewFrame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            for (frame in 0..29) {
+                previewFrame = frame
+                kotlinx.coroutines.delay(if (frame == 0) 420L else 42L)
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("皮肤") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (skin in JumpSkin.entries) {
+                    val atlas = ImageBitmap.imageResource(skin.atlas())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Canvas(Modifier.size(64.dp)) {
+                            val frame = if (skin == JumpSkin.ROBOT) previewFrame * 25 / 29 else previewFrame
+                            val offset = androidx.compose.ui.unit.IntOffset(frame % 6 * 224, frame / 6 * 224)
+                            val pixels = size.width.toInt().coerceAtLeast(1)
+                            drawImage(atlas, srcOffset = offset, srcSize = androidx.compose.ui.unit.IntSize(224, 224),
+                                dstSize = androidx.compose.ui.unit.IntSize(pixels, pixels))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(skin.title, style = MaterialTheme.typography.titleMedium)
+                            if (!skin.unlocked(best)) Text("最高分达到 ${skin.requiredBest} 解锁 · $best / ${skin.requiredBest}")
+                            else if (skin == equipped) Text("已装备")
+                        }
+                        if (skin.unlocked(best) && skin != equipped) TextButton(onClick = { onEquip(skin) }) { Text("装备") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
 }

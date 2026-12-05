@@ -122,7 +122,7 @@ private fun DrawScope.roundPlatform(
 }
 
 internal fun DrawScope.drawJumpScene(
-    game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap, models: ImageBitmap, robot: ImageBitmap,
+    game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap, models: ImageBitmap, skin: JumpSkin, avatar: ImageBitmap,
 ) {
     val scale = minOf(size.width / 6.25f, size.height / 6.8f)
     if (scale <= 0f) return
@@ -142,7 +142,7 @@ internal fun DrawScope.drawJumpScene(
         // Both soles share a level model. Rest on the higher of their two contact points.
         JUMP_BOOT_OFFSETS.maxOf { membraneHeight(game, game.current, game.position + it) }
     } else currentTop
-    val drawCharacter = { drawRobot(game, view, footLevel, robot) }
+    val drawCharacter = { drawAvatar(game, view, footLevel, skin, avatar) }
 
     for (pad in pads) {
         val shadow = view.point(pad.position(game.time) + GroundPoint(.065f, -.085f), -.68f)
@@ -187,7 +187,7 @@ internal fun DrawScope.drawJumpScene(
         drawIceTrail(game, pad, view, top)
         drawPortalPulse(game, pad, view, top)
         drawContactEffects(game, pad, view, top, sparks)
-        drawRobotShadow(game, pad, view, top)
+        drawAvatarShadow(game, pad, view, top, skin)
         val marker = view.point(center, top)
         val radius = scale * pad.half * .32f
         val marked = pad === game.target
@@ -386,15 +386,15 @@ private fun DrawScope.drawFracture(game: JumpGame, view: IsoView) {
     }
 }
 
-private fun DrawScope.drawRobotShadow(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float) {
+private fun DrawScope.drawAvatarShadow(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float, skin: JumpSkin) {
     if (game.height < -.02f || !pad.solid(game.time) || pad.footClearance(game.position, game.time) < 0f ||
         game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED) return
     if (game.phase != JumpPhase.AIRBORNE && pad === game.current) {
-        for (offset in JUMP_BOOT_OFFSETS) {
+        for (offset in if (skin == JumpSkin.ROBOT) JUMP_BOOT_OFFSETS else listOf(GroundPoint(0f, 0f))) {
             val foot = game.position + offset
             val surface = if (pad.kind == PlatformKind.BOUNCE) membraneHeight(game, pad, foot) else top
             val contact = view.point(foot, surface)
-            val radius = view.scale * .135f
+            val radius = view.scale * if (skin == JumpSkin.PAWN) .21f else .135f
             scale(1f, .56f, pivot = contact) {
                 drawCircle(Brush.radialGradient(
                     listOf(Color(0x40182939), Color(0x00182939)), center = contact, radius = radius,
@@ -432,7 +432,7 @@ private fun DrawScope.drawContactEffects(
         center - Offset(radius, radius * .5f), Size(radius * 2f, radius), style = Stroke(view.scale * .023f))
 }
 
-private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float, models: ImageBitmap) {
+private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin: JumpSkin, models: ImageBitmap) {
     val aim = game.aimPoint - game.position
     val facing = if (aim.x >= aim.z) 1f else -1f
     val impactAge = game.touchdown?.let { game.time - it.time } ?: 1f
@@ -445,17 +445,32 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float, model
         game.position + offset * (clearance / offset.length().coerceAtLeast(.01f))
     } ?: game.position
     val feet = view.point(game.position, (if (airborne) 0f else top) + game.height)
-    val frame = when {
-        airborne -> 19 + (game.flightProgress * 11f).roundToInt().coerceIn(0, 11)
-        charge > 0f -> 11 + (charge * 7f).roundToInt().coerceIn(0, 7)
-        impactAge < .25f -> 31 + (impactAge / .25f * 5f).roundToInt().coerceIn(0, 5)
-        else -> 11
-    }
     if (charge > .02f) drawChargeParticles(view, game, top, foreground = false)
     rotate(game.tilt, pivot = if (edge == null) feet else view.point(pivot, top)) {
-        scale(facing, 1f, pivot = feet) {
-            drawModel(models, frame - 11, feet, view.scale * 1.62f / MODEL_PROJECTION, ROBOT_CELL,
-                originY = .5f + .33f * MODEL_PROJECTION / 1.62f)
+        if (skin == JumpSkin.ROBOT) {
+            val frame = when {
+                airborne -> 8 + (game.flightProgress * 11f).roundToInt().coerceIn(0, 11)
+                charge > 0f -> (charge * 7f).roundToInt().coerceIn(0, 7)
+                impactAge < .25f -> 20 + (impactAge / .25f * 5f).roundToInt().coerceIn(0, 5)
+                else -> 0
+            }
+            scale(facing, 1f, pivot = feet) {
+                drawModel(models, frame, feet, view.scale * 1.62f / MODEL_PROJECTION, ROBOT_CELL,
+                    originY = .5f + .33f * MODEL_PROJECTION / 1.62f)
+            }
+        } else {
+            val direction = if (facing > 0) 0 else 30
+            val frame = when {
+                airborne -> 8 + (game.flightProgress * 15f).roundToInt().coerceIn(0, 15)
+                charge > 0f -> (charge * 7f).roundToInt().coerceIn(0, 7)
+                impactAge < .22f -> 24 + (impactAge / .22f * 5f).roundToInt().coerceIn(0, 5)
+                else -> 0
+            }
+            val atlasFrame = if (skin == JumpSkin.CAT && frame == 0 && charge == 0f && !airborne) {
+                60 + (if (facing > 0) 0 else 6) + (game.time * 4f).toInt() % 6
+            } else direction + frame
+            drawModel(models, atlasFrame, feet, view.scale * 2.04f / MODEL_PROJECTION, ROBOT_CELL,
+                originY = .5f + .30f * MODEL_PROJECTION / 2.04f)
         }
     }
     if (charge > .02f) drawChargeParticles(view, game, top, foreground = true)

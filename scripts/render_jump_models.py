@@ -242,10 +242,10 @@ def turntable_base():
     box((-.76, -.76, -.56), (.19, .41, .14), gold, .028)
 
 
-def bake(index, model, span, target_z=0.):
+def bake(index, model, span, target_z=0., samples=256):
     frame_size = 224
     scene.render.resolution_x = scene.render.resolution_y = frame_size
-    scene.cycles.samples = 256
+    scene.cycles.samples = samples
     origin = Vector((0, 0, target_z))
     camera.location = origin + Vector((-6, -6, 6))
     aim(camera, origin)
@@ -258,18 +258,19 @@ def bake(index, model, span, target_z=0.):
             bpy.data.objects.remove(obj, do_unlink=True)
 
 
-bake(37, instrument_case, 3.80)
-bake(38, guide_rails, 3.80)
-bake(39, carriage, 3.80)
-bake(40, turntable_base, 3.80)
-bake(0, books, 3.80)
-bake(1, weight, 3.80)
-for frame in range(9):
-    bake(2+frame, lambda: spring(.42*frame/8), 3.80)
-for frame in range(8):
-    bake(11+frame, lambda: robot(crouch=frame/7), 1.62, .33)
-for frame in range(12):
-    t = frame / 11
-    bake(19+frame, lambda: robot(rise=math.sin(math.pi*t)**.75, fall=max(0., (t-.4)/.6)), 1.62, .33)
-for frame in range(6):
-    bake(31+frame, lambda: robot(crouch=.66*(1-frame/5)**2), 1.62, .33)
+if __name__ == "__main__":
+    bake(37, instrument_case, 3.80)
+    bake(38, guide_rails, 3.80)
+    bake(39, carriage, 3.80)
+    bake(40, turntable_base, 3.80)
+    bake(0, books, 3.80)
+    bake(1, weight, 3.80)
+    for frame in range(9):
+        bake(2+frame, lambda: spring(.42*frame/8), 3.80)
+    for frame in range(8):
+        bake(11+frame, lambda: robot(crouch=frame/7), 1.62, .33)
+    for frame in range(12):
+        t = frame / 11
+        bake(19+frame, lambda: robot(rise=math.sin(math.pi*t)**.75, fall=max(0., (t-.4)/.6)), 1.62, .33)
+    for frame in range(6):
+        bake(31+frame, lambda: robot(crouch=.66*(1-frame/5)**2), 1.62, .33)

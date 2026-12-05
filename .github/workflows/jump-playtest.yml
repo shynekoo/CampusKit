@@ -76,7 +76,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
-            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.26 -Pg1.campusBeta.versionCode=1992 :app:assembleCampusBeta
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.27 -Pg1.campusBeta.versionCode=1993 :app:assembleCampusBeta
       - name: Verify short tap and sustained charge behavior
         shell: bash
         run: |
@@ -111,7 +111,7 @@ jobs:
               -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
               -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
               -dname "CN=CampusKit Emulator Test"
-            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 21 for device verification' ]; then
+            if [ "$(git log -1 --format=%s)" = 'release: package jump playtest 22 for device verification' ]; then
               echo 'PUBLISH_PLAYTEST=true' >> "$GITHUB_ENV"
               echo '::notice::This one-off public playtest uses a separate signature.'
             else
@@ -120,16 +120,16 @@ jobs:
             fi
           fi
           mkdir -p playtest-dist
-          signed_apk=playtest-dist/CampusKit-jump-playtest-21.apk
+          signed_apk=playtest-dist/CampusKit-jump-playtest-22.apk
           "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
             --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
-          (cd playtest-dist && sha256sum CampusKit-jump-playtest-21.apk > SHA256SUMS.txt)
+          (cd playtest-dist && sha256sum CampusKit-jump-playtest-22.apk > SHA256SUMS.txt)
       - name: Verify long-press release on Android
-        timeout-minutes: 8
+        timeout-minutes: 10
         shell: bash
         run: |
           sdk=/usr/local/lib/android/sdk
@@ -164,7 +164,7 @@ jobs:
           adb_run shell wm size 540x960
           adb_run shell wm density 160
           adb_run shell input keyevent 82
-          adb_run install playtest-dist/CampusKit-jump-playtest-21.apk
+          adb_run install playtest-dist/CampusKit-jump-playtest-22.apk
           dump_ui() {
             local xml="$1"
             adb_run shell rm -f "$xml"
@@ -184,8 +184,8 @@ jobs:
             dump_ui /sdcard/before.xml >/dev/null
             adb_run shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
             if [ "$hold_ms" = 650 ]; then
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21.png
-              test -s playtest-dist/CampusKit-jump-playtest-21.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-22.png
+              test -s playtest-dist/CampusKit-jump-playtest-22.png
               adb_run shell screenrecord --size 540x960 --time-limit 4 /sdcard/jump-playtest.mp4 &
               video_pid=$!
               sleep .7
@@ -194,8 +194,8 @@ jobs:
               adb_run shell input swipe 270 500 270 500 "$hold_ms" &
               touch_pid=$!
               sleep .85
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-charge.png
-              test -s playtest-dist/CampusKit-jump-playtest-21-charge.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-22-charge.png
+              test -s playtest-dist/CampusKit-jump-playtest-22-charge.png
               wait "$touch_pid"
             else
               adb_run shell input swipe 270 500 270 500 "$hold_ms"
@@ -209,8 +209,8 @@ jobs:
             fi
             if [ "$hold_ms" = 650 ]; then
               wait "$video_pid"
-              adb_run pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-21.mp4
-              test -s playtest-dist/CampusKit-jump-playtest-21.mp4
+              adb_run pull /sdcard/jump-playtest.mp4 playtest-dist/CampusKit-jump-playtest-22.mp4
+              test -s playtest-dist/CampusKit-jump-playtest-22.mp4
             fi
             printf 'Hold %s ms and release completed a jump on Android.\n' "$hold_ms"
           done
@@ -236,19 +236,24 @@ jobs:
             sleep .95
             dump_ui /sdcard/landed.xml >/dev/null
             if adb_run shell cat /sdcard/landed.xml | grep -oE 'text="得分 [1-9][0-9]*"'; then
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-landed.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-22-landed.png
               landed=true
               break
             fi
           done
           test "$landed" = true
-          test -s playtest-dist/CampusKit-jump-playtest-21-landed.png
+          test -s playtest-dist/CampusKit-jump-playtest-22-landed.png
           adb_run shell am force-stop io.qzxy.lite.statstest
+          # Seed an existing eligible player in the isolated emulator installation.
+          printf '%s\n' '<map><int name="best" value="200"/><string name="skin">CAT</string></map>' > "$RUNNER_TEMP/jump-game.xml"
+          adb_run push "$RUNNER_TEMP/jump-game.xml" /data/local/tmp/jump-game.xml
+          adb_run shell 'app=/data/user/0/io.qzxy.lite.statstest; owner=$(stat -c %u:%g "$app"); cp /data/local/tmp/jump-game.xml "$app/shared_prefs/jump-game.xml"; chown "$owner" "$app/shared_prefs/jump-game.xml"; chmod 660 "$app/shared_prefs/jump-game.xml"; restorecon "$app/shared_prefs/jump-game.xml"'
           adb_run shell am start -W \
             -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
             --ez io.qzxy.lite.preview.JUMP_GAME true --ez campuskit.jump.platform_preview true
           dump_ui /sdcard/route.xml >/dev/null
           adb_run shell cat /sdcard/route.xml | grep '下一块 · 移动' >/dev/null
+          adb_run shell cat /sdcard/route.xml | grep -o 'text="最高 200"'
           adb_run shell screenrecord --size 540x960 --time-limit 18 /sdcard/platform-route.mp4 &
           route_pid=$!
           sleep .65
@@ -263,21 +268,21 @@ jobs:
               adb_run shell cat /sdcard/route.xml | grep '下一块 · 旋转' >/dev/null
             fi
             if [ "$jump" = 2 ]; then
-              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-platforms.png
+              adb_run exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-22-platforms.png
             fi
             previous_score="$score"
           done
           wait "$route_pid"
-          adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-21-platforms.mp4
-          test -s playtest-dist/CampusKit-jump-playtest-21-platforms.mp4
-          test -s playtest-dist/CampusKit-jump-playtest-21-platforms.png
+          adb_run pull /sdcard/platform-route.mp4 playtest-dist/CampusKit-jump-playtest-22-platforms.mp4
+          test -s playtest-dist/CampusKit-jump-playtest-22-platforms.mp4
+          test -s playtest-dist/CampusKit-jump-playtest-22-platforms.png
       - name: Publish standalone playtest prerelease
         if: env.PUBLISH_PLAYTEST == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(playtest-dist/CampusKit-jump-playtest-21.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-21.png playtest-dist/CampusKit-jump-playtest-21-charge.png playtest-dist/CampusKit-jump-playtest-21.mp4 playtest-dist/CampusKit-jump-playtest-21-landed.png playtest-dist/CampusKit-jump-playtest-21-platforms.png playtest-dist/CampusKit-jump-playtest-21-platforms.mp4)
-          gh release create jump-playtest-21 "${assets[@]}" \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 21" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。新增直线实验滑台、分度转台和实验仪器箱。附固定路线录屏和落点轮廓截图。最高分保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          assets=(playtest-dist/CampusKit-jump-playtest-22.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-22.png playtest-dist/CampusKit-jump-playtest-22-charge.png playtest-dist/CampusKit-jump-playtest-22.mp4 playtest-dist/CampusKit-jump-playtest-22-landed.png playtest-dist/CampusKit-jump-playtest-22-platforms.png playtest-dist/CampusKit-jump-playtest-22-platforms.mp4)
+          gh release create jump-playtest-22 "${assets[@]}" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 22" \
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。默认棋子加入前滚翻。最高分 100 解锁小机器人，200 解锁橘猫；幽灵台可站立 3.5 秒。最高分保存在本机。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

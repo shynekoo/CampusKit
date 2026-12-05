@@ -95,21 +95,28 @@ fun main() {
     check(edge.edgeContact?.platform === edge.target)
     check(edge.touchdown == null && edge.reward == null)
 
+    check(JumpSkin.PAWN.unlocked(0) && !JumpSkin.ROBOT.unlocked(99) && JumpSkin.ROBOT.unlocked(100))
+    check(!JumpSkin.CAT.unlocked(199) && JumpSkin.CAT.unlocked(200))
+    check(JumpSkin.equipped("CAT", 199) == JumpSkin.PAWN)
+    check(JumpSkin.equipped("CAT", 202) == JumpSkin.CAT)
+    check(JumpSkin.equipped(null, 202) == JumpSkin.PAWN)
+
     val phantom = JumpPlatform(GroundPoint(0f, 0f), .47f, PlatformKind.PHANTOM, visibleSince = 10f)
-    check(phantom.phaseStrength(14f) == 1f)
-    check(phantom.phaseStrength(14.7f) in 0.01f..0.99f && phantom.solid(14.7f))
-    check(phantom.phaseStrength(15.25f) == 0f && !phantom.solid(15.25f))
-    check(phantom.solid(16.6f))
+    check(phantom.phaseStrength(12f) == 1f)
+    check(phantom.phaseStrength(13f) in 0.01f..0.99f && phantom.solid(13f))
+    check(phantom.phaseStrength(13.5f) == 0f && !phantom.solid(13.5f))
+    check(phantom.solid(14.9f))
 
     val ghostLanding = opening(PlatformKind.PHANTOM)
-    ghostLanding.stepFor(4)
-    repeat(50) { ghostLanding.advance(.01f) }
+    ghostLanding.stepFor(1)
+    repeat(20) { ghostLanding.advance(.01f) }
     ghostLanding.press(true)
     ghostLanding.releaseAt(ghostLanding.target.center.length())
     ghostLanding.stepFor(1)
     check(ghostLanding.current.kind == PlatformKind.PHANTOM && ghostLanding.phase == JumpPhase.READY)
     check(ghostLanding.current.phaseStrength(ghostLanding.time) == 1f)
-    ghostLanding.stepFor(4)
+    ghostLanding.stepFor(2)
+    repeat(35) { ghostLanding.advance(.01f) }
     check(ghostLanding.phase == JumpPhase.READY && ghostLanding.current.phaseStrength(ghostLanding.time) < 1f)
     ghostLanding.stepFor(1)
     check(ghostLanding.phase == JumpPhase.FALLING || ghostLanding.phase == JumpPhase.FINISHED)
@@ -143,7 +150,8 @@ fun main() {
         val ghost = opening(PlatformKind.PHANTOM)
         ghost.press(true)
         ghost.releaseAt(ghost.target.center.length())
-        ghost.stepFor(5)
+        ghost.stepFor(3)
+        repeat(45) { ghost.advance(.01f) }
         ghost.press(true)
         repeat(80) {
             if (ghost.phase != JumpPhase.FALLING) ghost.advance(.01f)

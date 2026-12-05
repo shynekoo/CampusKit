@@ -17,8 +17,8 @@ private const val MIN_FOOT_SUPPORT = .03f
 private const val LANDING_EDGE_INSET = .025f
 private const val FIXED_STEP = 1.0 / 120.0
 internal val JUMP_BOOT_OFFSETS = listOf(GroundPoint(-.095f, .095f), GroundPoint(.095f, -.095f))
-private const val PHANTOM_CYCLE_SECONDS = 6.5f
-private const val PHANTOM_SOLID_SECONDS = 5.2f
+private const val PHANTOM_CYCLE_SECONDS = 4.8f
+private const val PHANTOM_SOLID_SECONDS = 3.5f
 private const val PHANTOM_WARNING_SECONDS = 1.1f
 
 internal data class GroundPoint(val x: Float, val z: Float) {
@@ -26,6 +26,17 @@ internal data class GroundPoint(val x: Float, val z: Float) {
     operator fun minus(other: GroundPoint) = GroundPoint(x - other.x, z - other.z)
     operator fun times(scale: Float) = GroundPoint(x * scale, z * scale)
     fun length() = hypot(x, z)
+}
+
+internal enum class JumpSkin(val title: String, val requiredBest: Int) {
+    PAWN("棋子", 0), ROBOT("小机器人", 100), CAT("橘猫", 200);
+
+    fun unlocked(best: Int) = best >= requiredBest
+
+    companion object {
+        fun equipped(saved: String?, best: Int) =
+            entries.firstOrNull { it.name == saved && it.unlocked(best) } ?: PAWN
+    }
 }
 
 internal enum class PlatformKind(val label: String) {
