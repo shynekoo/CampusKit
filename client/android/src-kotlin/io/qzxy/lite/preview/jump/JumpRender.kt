@@ -160,10 +160,15 @@ internal fun DrawScope.drawJumpScene(
         }
     }
 
+    // A descending robot is above the entire deck until contact, even behind its center.
+    // Only a falling robot needs to be occluded by nearby platform geometry.
+    val falling = game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED
     var characterDrawn = false
     for (pad in pads.sortedByDescending { it.position(game.time).let { center -> center.x + center.z } }) {
         val center = pad.position(game.time)
-        if (!standing && !characterDrawn && pad !== game.current && center.x + center.z < game.position.x + game.position.z) {
+        if (falling && !characterDrawn && pad !== game.current &&
+            center.x + center.z < game.position.x + game.position.z
+        ) {
             drawCharacter()
             characterDrawn = true
         }
