@@ -10,6 +10,8 @@ import kotlin.random.Random
 
 internal const val MIN_JUMP_DISTANCE = .09f
 internal const val MAX_JUMP_DISTANCE = 3.8f
+internal const val FULL_CHARGE_SECONDS = 1.2f
+internal const val SPRING_CHARGE_SECONDS = .9f
 private const val PHANTOM_CYCLE_SECONDS = 6.5f
 private const val PHANTOM_SOLID_SECONDS = 5.2f
 private const val PHANTOM_WARNING_SECONDS = 1.1f
@@ -149,12 +151,12 @@ internal class JumpGame(private val random: Random = Random.Default) {
         val toTarget = target.position(time) - position
         val direction = toTarget * (1f / toTarget.length())
         val power = chargeLevel(heldSeconds)
-        val distance = MIN_JUMP_DISTANCE + (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE) * power * power
+        val distance = MIN_JUMP_DISTANCE + (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE) * power
         launch(position + direction * distance)
     }
 
     private fun chargeLevel(seconds: Float): Float {
-        val fullChargeSeconds = if (current.kind == PlatformKind.SPRING) .64f else .86f
+        val fullChargeSeconds = if (current.kind == PlatformKind.SPRING) SPRING_CHARGE_SECONDS else FULL_CHARGE_SECONDS
         return (seconds / fullChargeSeconds).coerceIn(0f, 1f)
     }
 

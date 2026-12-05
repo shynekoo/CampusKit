@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 private class IsoView(private val anchor: Offset, val scale: Float) {
@@ -208,11 +209,20 @@ private fun DrawScope.drawScoreGain(game: JumpGame, view: IsoView, text: TextMea
 }
 
 private fun DrawScope.drawDeckDetails(view: IsoView, center: GroundPoint, half: Float, top: Float, color: Palette) {
+    val inset = half * .78f
+    val corners = listOf(
+        GroundPoint(-inset, -inset), GroundPoint(inset, -inset),
+        GroundPoint(inset, inset), GroundPoint(-inset, inset),
+    )
+    val surface = polygon(corners.map { view.point(center + it, top) })
+    drawPath(surface, lerp(color.top, Color.White, .26f), alpha = .55f)
+    drawPath(surface, color.side, alpha = .28f, style = Stroke(view.scale * .016f))
+    for (corner in corners) {
+        val rivet = view.point(center + corner, top)
+        drawCircle(color.side, view.scale * .027f, rivet)
+        drawCircle(color.top, view.scale * .015f, rivet - Offset(view.scale * .003f, view.scale * .004f))
+    }
     for (side in listOf(-1f, 1f)) {
-        val long = GroundPoint(half * .68f, half * .64f)
-        val edge = GroundPoint(half * .78f, -half * .78f) * side
-        drawLine(color.side.copy(alpha = .36f), view.point(center + edge - long * .18f, top),
-            view.point(center + edge + long * .18f, top), view.scale * .015f, cap = StrokeCap.Round)
         val front = view.point(center + GroundPoint(-half, -half * .39f * side), top - .065f)
         drawCircle(Color(0xFFA8F1DE), view.scale * .018f, front)
     }
@@ -321,9 +331,14 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
     val aim = game.aimPoint - game.position
     val facing = if (aim.x >= aim.z) 1f else -1f
     val impactAge = game.touchdown?.let { game.time - it.time } ?: 1f
-    val impact = (1f - impactAge / .23f).coerceIn(0f, 1f)
+    val airborne = game.phase == JumpPhase.AIRBORNE
+    val impact = if (!airborne && impactAge < .45f) {
+        exp(-impactAge * 10f) * cos(impactAge * 24f)
+    } else 0f
     val charge = game.charge
-    val flight = sin(game.flightProgress * PI.toFloat())
+    val flightProgress = game.flightProgress
+    val flight = sin(flightProgress * PI.toFloat())
+    val push = if (airborne) (1f - flightProgress / .23f).coerceAtLeast(0f) else 0f
     val edge = game.edgeContact?.takeIf { game.time - it.time < .23f && game.phase == JumpPhase.FALLING }
     val pivot = edge?.let {
         val offset = game.position - it.platform.position(game.time)
@@ -344,7 +359,8 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
     }
     rotate(game.tilt, pivot = if (edge == null) feet else view.point(pivot)) {
         val footHeight = (feet.y - view.point(game.position).y) / -scale
-        val hip = feet + Offset(facing * (charge * .065f + flight * .035f), -.27f + charge * .115f + impact * .057f) * scale
+        val lean = charge * .068f + flight * .055f + push * .043f
+        val hip = feet + Offset(facing * lean, -.27f + charge * .115f + impact * .084f - push * .062f) * scale
         for (side in listOf(-1f, 1f)) {
             val foot = game.position + GroundPoint(side * .095f, -side * .095f)
             val lift = if (side == facing) flight * .10f else flight * .045f
@@ -359,16 +375,10 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
             block(view, foot, .073f, contact + .086f, contact + .025f, boot, bevel = .025f)
         }
         drawRobotArm(hip, -facing, scale, charge, flight, boot)
-        val body = Size(scale * .315f, scale * .207f)
-        drawRoundRect(Brush.linearGradient(listOf(shell.top, shell.front, shell.side),
-            hip - Offset(body.width / 2f, body.height), hip + Offset(body.width / 2f, .045f * scale)),
-            hip - Offset(body.width / 2f, body.height * .64f), body, CornerRadius(scale * .052f))
-        val inset = hip + Offset(facing * scale * .055f, -.055f * scale)
-        drawRoundRect(boot.side, inset - Offset(scale * .053f, scale * .036f),
-            Size(scale * .106f, scale * .072f), CornerRadius(scale * .027f))
-        drawCircle(lerp(boot.top, Color(0xFFFFE696), charge), scale * .018f, inset)
+        drawRobotTorso(hip, facing, scale, charge, impact, shell, boot)
         drawRobotArm(hip, facing, scale, charge, flight, boot)
-        val head = hip + Offset(facing * (.025f + charge * .041f), -.215f + charge * .064f) * scale
+        val head = hip + Offset(facing * (.035f + charge * .064f + flight * .05f),
+            -.237f + charge * .064f + impact * .025f - push * .045f) * scale
         val helmet = Size(scale * .46f, scale * .35f)
         val helmetOrigin = head - Offset(helmet.width / 2f, helmet.height / 2f)
         val light = lerp(shell.top, Color(0xFFF9B86F), charge)
@@ -391,6 +401,32 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
                 Size(scale * .024f, scale * .046f), CornerRadius(scale * .009f))
         }
     }
+}
+
+private fun DrawScope.drawRobotTorso(
+    hip: Offset, facing: Float, scale: Float, charge: Float, impact: Float, shell: Palette, joint: Palette,
+) {
+    val width = 1f + charge * .16f + impact * .10f
+    val height = 1f - charge * .18f - impact * .11f
+    fun point(x: Float, y: Float) = hip + Offset(facing * x * width, y * height) * scale
+    val neck = point(.045f, -.155f)
+    drawLine(joint.side, neck, point(.062f, -.225f), scale * .093f, cap = StrokeCap.Round)
+    val edge = point(.121f, -.142f)
+    val corner = point(.164f, -.04f)
+    val lowerEdge = point(.075f, .083f)
+    val back = point(-.142f, -.09f)
+    val rearFoot = point(-.082f, .073f)
+    val seam = point(-.016f, .105f)
+
+    drawPath(polygon(listOf(back, edge, corner, point(-.054f, -.009f))), shell.top)
+    drawPath(polygon(listOf(back, point(-.054f, -.009f), seam, rearFoot)), shell.side)
+    val armor = polygon(listOf(point(-.054f, -.009f), corner, lowerEdge, seam))
+    drawPath(armor, Brush.linearGradient(listOf(shell.top, shell.front, shell.side),
+        start = corner, end = seam))
+    drawLine(shell.top, edge, corner, scale * .014f, cap = StrokeCap.Round)
+    val light = point(.071f, .024f)
+    drawCircle(joint.side, scale * .034f, light)
+    drawCircle(lerp(joint.top, Color(0xFFFFE696), charge), scale * .018f, light)
 }
 
 private fun DrawScope.drawRobotArm(hip: Offset, side: Float, scale: Float, charge: Float, flight: Float, shell: Palette) {

@@ -2,7 +2,6 @@
 package io.qzxy.lite.preview.jump
 
 import kotlin.math.abs
-import kotlin.math.sqrt
 import kotlin.random.Random
 
 private fun opening(kind: PlatformKind) =
@@ -13,8 +12,8 @@ private fun JumpGame.stepFor(seconds: Int) {
 }
 
 private fun JumpGame.releaseAt(distance: Float) {
-    val duration = if (current.kind == PlatformKind.SPRING) .64f else .86f
-    release(duration * sqrt((distance - MIN_JUMP_DISTANCE) / (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE)))
+    val duration = if (current.kind == PlatformKind.SPRING) SPRING_CHARGE_SECONDS else FULL_CHARGE_SECONDS
+    release(duration * (distance - MIN_JUMP_DISTANCE) / (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE))
 }
 
 fun main() {
@@ -31,6 +30,17 @@ fun main() {
     check(openings.map { it.half }.distinct().size > 64)
     check(openings.map { it.kind }.toSet() == PlatformKind.entries.toSet())
     check(JumpGame(Random(2)).target == JumpGame(Random(2)).target)
+
+    val distances = (0..12).map { tenth ->
+        val game = opening(PlatformKind.PLAIN)
+        game.press(true)
+        game.release(tenth / 10f)
+        game.aimPoint.length()
+    }
+    val expectedStep = (MAX_JUMP_DISTANCE - MIN_JUMP_DISTANCE) / 12f
+    check(distances.zipWithNext().all { (before, after) -> abs(after - before - expectedStep) < .001f })
+    check(abs(distances[6] - (MIN_JUMP_DISTANCE + MAX_JUMP_DISTANCE) / 2f) < .001f)
+    check(abs(distances.last() - MAX_JUMP_DISTANCE) < .001f)
 
     for (seed in 0..63) {
         val held = JumpGame(Random(seed))
@@ -103,5 +113,5 @@ fun main() {
     ghostLanding.stepFor(1)
     check(ghostLanding.phase == JumpPhase.FALLING || ghostLanding.phase == JumpPhase.FINISHED)
 
-    println("Verified independent jump range, randomized openings, rewards, and ghost platform timing.")
+    println("Verified linear and target-independent jump range, randomized openings, rewards, and ghost platform timing.")
 }
