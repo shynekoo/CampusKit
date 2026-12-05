@@ -143,7 +143,7 @@ jobs:
           "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$sdk/platform-tools/adb"
-          trap '"$adb" emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
+          trap '"$adb" logcat -d -s AndroidRuntime:E 2>/dev/null | tail -40 || true; "$adb" emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
           timeout 180 "$adb" wait-for-device
           for attempt in $(seq 1 90); do
             if [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
@@ -161,12 +161,23 @@ jobs:
           "$adb" shell wm density 160
           "$adb" shell input keyevent 82
           "$adb" install playtest-dist/CampusKit-jump-playtest-21.apk
+          dump_ui() {
+            local xml="$1"
+            "$adb" shell rm -f "$xml"
+            for attempt in 1 2 3 4; do
+              if "$adb" shell uiautomator dump "$xml" && "$adb" shell test -s "$xml"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
           for hold_ms in 650 1500 3000; do
             "$adb" shell am force-stop io.qzxy.lite.statstest
             "$adb" shell am start -W \
               -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
               --ez io.qzxy.lite.preview.JUMP_GAME true
-            "$adb" shell uiautomator dump /sdcard/before.xml >/dev/null
+            dump_ui /sdcard/before.xml >/dev/null
             "$adb" shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
             if [ "$hold_ms" = 650 ]; then
               "$adb" exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21.png
@@ -186,7 +197,7 @@ jobs:
               "$adb" shell input swipe 270 500 270 500 "$hold_ms"
             fi
             sleep 2
-            "$adb" shell uiautomator dump /sdcard/after.xml >/dev/null
+            dump_ui /sdcard/after.xml >/dev/null
             if [ "$hold_ms" -ge 1500 ]; then
               "$adb" shell cat /sdcard/after.xml | grep -o 'text="本局得分 0"'
             else
@@ -202,11 +213,11 @@ jobs:
           "$adb" shell am force-stop io.qzxy.lite.statstest
           "$adb" shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
             --ez io.qzxy.lite.preview.JUMP_GAME true
-          "$adb" shell uiautomator dump /sdcard/before.xml >/dev/null
+          dump_ui /sdcard/before.xml >/dev/null
           "$adb" shell cat /sdcard/before.xml | grep -o 'text="得分 0"'
           "$adb" shell 'input motionevent DOWN 270 500; sleep 1.5; input motionevent CANCEL 270 500'
           sleep 2
-          "$adb" shell uiautomator dump /sdcard/cancel.xml >/dev/null
+          dump_ui /sdcard/cancel.xml >/dev/null
           "$adb" shell cat /sdcard/cancel.xml | grep -o '触摸中断，已按当前蓄力起跳'
           "$adb" shell cat /sdcard/cancel.xml | grep -o 'text="本局得分 0"'
           printf '%s\n' 'Long hold followed by ACTION_CANCEL launched and overshot on Android.'
@@ -216,10 +227,10 @@ jobs:
             "$adb" shell am start -W \
               -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
               --ez io.qzxy.lite.preview.JUMP_GAME true
-            "$adb" shell uiautomator dump /sdcard/before.xml >/dev/null
+            dump_ui /sdcard/before.xml >/dev/null
             "$adb" shell input swipe 270 500 270 500 690
             sleep .95
-            "$adb" shell uiautomator dump /sdcard/landed.xml >/dev/null
+            dump_ui /sdcard/landed.xml >/dev/null
             if "$adb" shell cat /sdcard/landed.xml | grep -oE 'text="得分 [1-9][0-9]*"'; then
               "$adb" exec-out screencap -p > playtest-dist/CampusKit-jump-playtest-21-landed.png
               landed=true
@@ -232,7 +243,7 @@ jobs:
           "$adb" shell am start -W \
             -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
             --ez io.qzxy.lite.preview.JUMP_GAME true --ez campuskit.jump.platform_preview true
-          "$adb" shell uiautomator dump /sdcard/route.xml >/dev/null
+          dump_ui /sdcard/route.xml >/dev/null
           "$adb" shell cat /sdcard/route.xml | grep '下一块 · 移动' >/dev/null
           "$adb" shell screenrecord --size 540x960 --time-limit 18 /sdcard/platform-route.mp4 &
           route_pid=$!
@@ -241,7 +252,7 @@ jobs:
           for jump in 1 2 3; do
             "$adb" shell input swipe 270 500 270 500 660
             sleep 1
-            "$adb" shell uiautomator dump /sdcard/route.xml >/dev/null
+            dump_ui /sdcard/route.xml >/dev/null
             score=$("$adb" shell cat /sdcard/route.xml | sed -nE 's/.*text="得分 ([0-9]+)".*/\1/p')
             test "$score" -gt "$previous_score"
             if [ "$jump" = 1 ]; then
