@@ -131,12 +131,12 @@ fun main() {
     check(!cheat.tap(6500))
     val slowCheat = SkinUnlockGesture()
     repeat(10) { check(!slowCheat.tap(it * 400L)) }
-    check(JumpSkin.CAT.unlocked(0, allUnlocked = true))
-    check(JumpSkin.equipped("CAT", 0, allUnlocked = true) == JumpSkin.CAT)
+    check(JumpSkin.catalog == listOf(JumpSkin.PAWN, JumpSkin.ROBOT))
     check(JumpSkin.PAWN.unlocked(0) && !JumpSkin.ROBOT.unlocked(99) && JumpSkin.ROBOT.unlocked(100))
-    check(!JumpSkin.CAT.unlocked(199) && JumpSkin.CAT.unlocked(200))
-    check(JumpSkin.equipped("CAT", 199) == JumpSkin.PAWN)
-    check(JumpSkin.equipped("CAT", 202) == JumpSkin.CAT)
+    check(JumpSkin.ROBOT.unlocked(0, allUnlocked = true))
+    check(!JumpSkin.CAT.unlocked(200) && !JumpSkin.CAT.unlocked(200, allUnlocked = true))
+    check(JumpSkin.equipped("CAT", 200, allUnlocked = true) == JumpSkin.PAWN)
+    check(JumpSkin.equipped("ROBOT", 200) == JumpSkin.ROBOT)
     check(JumpSkin.equipped(null, 202) == JumpSkin.PAWN)
 
     val phantom = JumpPlatform(GroundPoint(0f, 0f), .47f, PlatformKind.PHANTOM, visibleSince = 10f)

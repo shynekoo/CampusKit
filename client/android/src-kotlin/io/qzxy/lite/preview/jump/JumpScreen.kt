@@ -165,7 +165,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                 frame++
                 if (soundEnabled) {
                     val holding = session.canRelease && session.phase != JumpPhase.FALLING
-                    audio.updateCharge(holding, session.charge)
+                    audio.updateCharge(holding)
                     session.touchdown?.takeIf { it !== oldContact }?.let { audio.landed(it, session.streak) }
                     if (session.phase == JumpPhase.FALLING && !session.canRelease &&
                         (oldPhase != JumpPhase.FALLING || hadRescue)) audio.falling()
@@ -174,7 +174,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                 if (session.score > oldScore) hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 if (session.score > best) {
                     if (!allUnlocked) {
-                        JumpSkin.entries.lastOrNull { !it.unlocked(best) && it.unlocked(session.score) }?.let {
+                        JumpSkin.catalog.lastOrNull { !it.unlocked(best) && it.unlocked(session.score) }?.let {
                             unlockNotice = "已解锁${it.title}"
                         }
                     }
@@ -236,7 +236,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                             touchInterrupted = false
                             session.press(down.position.x >= size.width / 2f)
                             phase = session.phase
-                            if (soundEnabled) audio.updateCharge(true, 0f)
+                            if (soundEnabled) audio.updateCharge(true)
                             try {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
@@ -355,7 +355,7 @@ private fun SkinPicker(equipped: JumpSkin, best: Int, allUnlocked: Boolean, onDi
         title = { Text("皮肤") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (skin in JumpSkin.entries) {
+                for (skin in JumpSkin.catalog) {
                     val atlas = ImageBitmap.imageResource(if (skin == JumpSkin.CAT) R.drawable.jump_cat_portrait else skin.atlas())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(64.dp)) {

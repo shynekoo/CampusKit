@@ -19,24 +19,25 @@ def tone(time, length, start, end, harmonic, decay):
 
 def render(name, length, notes):
     samples = array("h")
+    phase = 0.
     for index in range(round(RATE * length)):
         time = index/RATE
         sample = sum(gain*tone(time-delay, *shape) for gain, delay, shape in notes)
         if name == "charge":
-            # A seamless warm carrier, with its pitch controlled by actual charge.
-            phase = tau * 250 * time
-            sample = .60*(sin(phase)+.15*sin(2*phase))*(.89+.11*cos_mod(time,length))
+            # A single slide-whistle sweep, with a soft breath at each end.
+            progress = time / length
+            pitch = 285. * 3.85 ** (progress ** 1.16)
+            phase += tau * pitch / RATE
+            envelope = min(1., time/.042, (length-time)/.055)
+            air = .96 + .04*sin(tau*5.4*time)
+            sample = envelope * air * (.86*sin(phase) + .09*sin(2*phase) - .035*sin(3*phase))
         samples.append(round(11000*sample))
     with wave.open(str(OUTPUT / f"jump_sound_{name}.wav"), "wb") as file:
         file.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         file.writeframes(samples.tobytes())
 
 
-def cos_mod(time, length):
-    return sin(tau*time/length + tau/4)
-
-
-render("charge", .20, [])
+render("charge", 1.30, [])
 render("land", .18, [(.8, 0, (.18, 320, 145, .18, 4))])
 render("center", .31, [(.85, 0, (.31, 740, 735, .34, 4.2))])
 render("bonus", .23, [(.47, 0, (.15, 520, 520, .12, 3)), (.42, .08, (.15, 830, 830, .12, 3))])

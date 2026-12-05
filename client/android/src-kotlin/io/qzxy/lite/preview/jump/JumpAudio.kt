@@ -30,17 +30,12 @@ internal class JumpAudio(context: Context) {
     private var effectSlot = 0
     private var chargeStream = 0
 
-    fun updateCharge(holding: Boolean, level: Float) {
-        if (!holding || level >= 1f) {
+    fun updateCharge(holding: Boolean) {
+        if (!holding) {
             stopCharge()
-            return
-        }
-        val rate = .87f + level * .95f
-        if (chargeStream == 0 && charge in ready) chargeStream = pool.play(charge, .28f, .28f, 1, -1, rate)
-        if (chargeStream != 0) {
-            pool.setRate(chargeStream, rate)
-            val volume = (.28f * (1f - level).times(8f).coerceAtMost(1f))
-            pool.setVolume(chargeStream, volume, volume)
+        } else if (chargeStream == 0 && charge in ready) {
+            // Keep the handle through the entire hold, including after the sweep ends.
+            chargeStream = pool.play(charge, .50f, .50f, 1, 0, 1f)
         }
     }
 

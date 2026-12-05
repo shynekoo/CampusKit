@@ -28,14 +28,16 @@ internal data class GroundPoint(val x: Float, val z: Float) {
     fun length() = hypot(x, z)
 }
 
-internal enum class JumpSkin(val title: String, val requiredBest: Int) {
-    PAWN("棋子", 0), ROBOT("小机器人", 100), CAT("橘猫", 200);
+internal enum class JumpSkin(val title: String, val requiredBest: Int, val visible: Boolean = true) {
+    PAWN("棋子", 0), ROBOT("小机器人", 100), CAT("橘猫", 200, visible = false);
 
-    fun unlocked(best: Int, allUnlocked: Boolean = false) = allUnlocked || best >= requiredBest
+    fun unlocked(best: Int, allUnlocked: Boolean = false) = visible && (allUnlocked || best >= requiredBest)
 
     companion object {
+        val catalog = entries.filter { it.visible }
+
         fun equipped(saved: String?, best: Int, allUnlocked: Boolean = false) =
-            entries.firstOrNull { it.name == saved && it.unlocked(best, allUnlocked) } ?: PAWN
+            catalog.firstOrNull { it.name == saved && it.unlocked(best, allUnlocked) } ?: PAWN
     }
 }
 
