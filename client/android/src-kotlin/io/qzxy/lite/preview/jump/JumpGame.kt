@@ -149,7 +149,8 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private var coyoteCharging = false
     private var launchHeight = 0f
     private var rest = 0f
-    private var chargeSeconds = 0f
+    var chargeSeconds = 0f
+        private set
     private var turns = 0
     private var forkTurn = random.nextInt(4, 8)
     private var origin = position
