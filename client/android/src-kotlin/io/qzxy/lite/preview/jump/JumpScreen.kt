@@ -9,7 +9,6 @@ import android.view.HapticFeedbackConstants
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -96,12 +95,9 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     val session = game
     val scoreText = rememberTextMeasurer()
     val sparks = remember { createJumpSprites() }
-    var robotGifted by remember(records) {
-        mutableStateOf(records.getBoolean("robot_gift", false) || records.getBoolean("all_skins", false))
-    }
+    var robotGifted by remember(records) { mutableStateOf(records.getBoolean("robot_gift", false)) }
     var totalScore by remember(records) { mutableIntStateOf(records.getInt("total_score", best)) }
     var showRobotGift by remember(records) { mutableStateOf(records.getBoolean("robot_gift_pending", false)) }
-    val unlockGesture = remember(session) { SkinUnlockGesture() }
     var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best, robotGifted)) }
     var showSkins by remember { mutableStateOf(false) }
     var unlockNotice by remember { mutableStateOf<String?>(null) }
@@ -274,13 +270,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                 Text("得分 ${session.score}", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "最高 $best",
-                    Modifier.clickable {
-                        if (unlockGesture.tap(SystemClock.elapsedRealtime())) {
-                            records.edit().putBoolean("robot_gift", true).putBoolean("robot_gift_pending", true).apply()
-                            robotGifted = true
-                            presentRobotGift()
-                        }
-                    }.padding(horizontal = 10.dp, vertical = 12.dp),
+                    Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
                     color = colors.onSurfaceVariant,
                 )
                 TextButton(onClick = {

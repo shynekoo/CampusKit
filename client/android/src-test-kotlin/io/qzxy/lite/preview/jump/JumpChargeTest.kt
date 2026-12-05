@@ -124,13 +124,6 @@ fun main() {
     repeat(30) { pressure.advance(.01f) }
     check(abs(pressure.platformDepth(pressedPad)) < .001f)
 
-    val cheat = SkinUnlockGesture()
-    repeat(4) { check(!cheat.tap(it * 200L)) }
-    check(cheat.tap(800))
-    repeat(4) { check(!cheat.tap(4000 + it * 200L)) }
-    check(!cheat.tap(6500))
-    val slowCheat = SkinUnlockGesture()
-    repeat(5) { check(!slowCheat.tap(it * 650L)) }
     check(!shouldGiftRobot(199, 999, false))
     check(shouldGiftRobot(199, 1000, false))
     check(!shouldGiftRobot(200, 1000, false))

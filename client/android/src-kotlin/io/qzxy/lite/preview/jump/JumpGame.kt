@@ -44,24 +44,6 @@ internal enum class JumpSkin(val title: String, val requiredBest: Int, val visib
 internal fun shouldGiftRobot(best: Int, totalScore: Int, robotGifted: Boolean): Boolean =
     totalScore >= 1000 && !JumpSkin.ROBOT.unlocked(best, robotGifted)
 
-internal class SkinUnlockGesture {
-    private var first = 0L
-    private var last = 0L
-    private var taps = 0
-
-    fun tap(now: Long): Boolean {
-        if (taps == 0 || now - first > 2200 || now - last > 600) {
-            first = now
-            taps = 0
-        }
-        last = now
-        taps++
-        if (taps < 5) return false
-        taps = 0
-        return true
-    }
-}
-
 internal enum class PlatformKind(val label: String) {
     PLAIN(""), SPRING("弹簧"), ICE("冰面"), FRAGILE("易碎"), MOVING("移动"),
     PORTAL("传送"), TURNING("旋转"), PHANTOM("幽灵"), BOUNCE("蹦床"),
