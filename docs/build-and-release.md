@@ -196,6 +196,8 @@ Android 使用统计通过 Gradle 项目属性 `usageStatsUrl` 配置 HTTPS 地�
 
 ## 正式版发布清单
 
+GitHub 的预览安装包只保留最新一份。清理前核对 `preview/beta.json` 指向的 APK 可下载，再删除旧预览 Release 的 APK 附件，保留 tag 与源码记录。
+
 1. 在版本真源填写正式版及独立更新日志，在干净的受控检出执行 `python scripts/build_gradle.py --channel release --sign --output build/dist/stable`。用同批 APK 和报告生成三份正式清单的草稿，并保留三份 Beta 清单。将六份文件放在独立目录，运行 `python scripts/publish.py --channel release --version <版本> --delivery-dir build/dist/stable --manifests <清单目录> --dry-run`。
 2. 真机验收和完整闸门 PASS 后，取得正式发版批准，再同步源码、建立与报告提交一致的 `vX.Y.Z` 和正式 Release。上传 APK、构建报告、正式更新清单并同步版本文档。正式版没有自动发布工作流。
    - **Release 说明必须写明该版本的源码**：`源码：https://github.com/shynekoo/CampusKit/tree/vX.Y.Z`。这是 MPL-2.0 第 3.2 节对分发可执行形式的要求，也是 README「每个版本都能拿到对应源码」这句的依据；App 内「更多 → 开源许可」弹窗会显示同样的地址与本机版本号。**不再写 `…/tree/preview`**——`preview` 的源码归档是最后一次上传时的提交，会与分发的 APK 脱节。
