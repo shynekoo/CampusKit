@@ -1,13 +1,10 @@
 {
-  "version": "2.7.0",
-  "versionCode": 1956,
+  "version": "2.7.1",
+  "versionCode": 1972,
   "notes": [
-    "Per aspera ad astra.",
-    "历经风雨，终见繁星。",
-    "界面整体换成 Material 3：今日、课表、账号、更多、更新日志、外观、教务、成绩、评价、诊断、扫码全部重绘。",
-    "新增课表海盐蓝绿、落日橘粉配色与悬浮玻璃底栏"
+    "新增小游戏跳一跳（测试版）"
   ],
-  "bytes": 13823732,
-  "sha256": "f9fa1ca349e98a11ccd7b19157921cad769a4918981cc8e0579a7483741db30b",
-  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.7.0/kexin-xiaozhushou-2.7.0.apk"
+  "bytes": 16157155,
+  "sha256": "d780928ead42f90ce2d4701f1034274f7e027e689b5cbed535c32b0dec3a2026",
+  "url": "https://github.com/shynekoo/CampusKit/releases/download/v2.7.1/campuskit-2.7.1.apk"
 }

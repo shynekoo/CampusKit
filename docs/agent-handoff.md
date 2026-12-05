@@ -4,23 +4,23 @@
 
 > 本文档只记录**现状与结论**。逐轮排查过程、请求形态试验与调试细节属开发期材料，不入公开仓库；需要时从 Git 历史查对应提交。
 
-## 一、现状快照（2026-12-03，2.7.0 正式版）
+## 一、现状快照（2026-12-05，2.7.1 正式版）
 
 | 项 | 值 |
 | :-- | :-- |
 | 技术栈 | Java、Kotlin、Jetpack Compose、Material 3 与 Gradle，保留旧 View 回退与 Python 校验脚本 |
 | 使用统计 | 支付宝云独立测试集合已部署。生产端点、完整平台验收和 Beta 条件见 [使用统计](usage-statistics.md) |
-| 线上正式版 | **2.7.0 / versionCode 1956**（tag `v2.7.0`，源码 `d3af666`）；GitHub Latest、Gitee `release`、国内下载站三处清单及 APK 已核对 |
-| 发布分支 | `refactor/gradle-g1` |
-| 线上最新包 | 2.7.0 正式 APK，13,823,732 B，`sha256 f9fa1ca3…db30b` |
-| 2.7.0 真机验收 | 本次按维护者决定跳过，UNVERIFIED。模拟器覆盖安装及三页导航检查已通过 |
-| 线上预览 | GitHub、Gitee 为 2.6.1-beta.17 / 1955；国内下载站为 2.6.1-beta.4 / 1903 |
+| 线上正式版 | **2.7.1 / versionCode 1972**（tag `v2.7.1`，源码 `e70c48e`）；GitHub、Gitee 已发布，国内下载站仍为 2.7.0 |
+| 发布分支 | `main` |
+| 线上最新包 | 2.7.1 正式 APK，16,157,155 B，`sha256 d780928e…dec3a2026` |
+| 2.7.1 真机验收 | 维护者确认通过 |
+| 线上预览 | GitHub、Gitee 为 2.7.1-beta.3；国内下载站为 2.7.1-beta.1 |
 | 核心断言 | 实测见本文第三节；UI 契约 385 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2026-12-03 发布 `2.7.0` 正式版成功，`SITES_ACCOUNT_MISMATCH` 未再出现，页面 / `update.json` / APK 直链均 200。若日后又切到别的账号，该错误会复现，届时按本文记录处理。
+1. **WorkBuddy 下载站**：2026-12-05 当前 Sites 账号未列出既有站点，2.7.1 尚未同步，站点仍提供 2.7.0。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
