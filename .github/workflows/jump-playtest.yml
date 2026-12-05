@@ -289,6 +289,7 @@ jobs:
           adb_run shell input tap "$back_x" "$back_y"
           dump_ui /sdcard/pause.xml >/dev/null
           adb_run shell cat /sdcard/pause.xml > "$RUNNER_TEMP/pause.xml"
+          if grep -Fq 'text="音效"' "$RUNNER_TEMP/pause.xml"; then exit 1; fi
           for choice in '返回游戏' '重新开始' '退出游戏'; do
             grep -oF "text=\"$choice\"" "$RUNNER_TEMP/pause.xml"
           done
@@ -302,6 +303,18 @@ jobs:
           adb_run shell cat /sdcard/system-pause.xml | grep -oF 'text="返回游戏"'
           adb_run shell input keyevent KEYCODE_BACK
           sleep .5
+          dump_ui /sdcard/audio-on.xml >/dev/null
+          adb_run shell cat /sdcard/audio-on.xml > "$RUNNER_TEMP/audio-on.xml"
+          read -r audio_x audio_y < <(python -c '
+          import re, sys, xml.etree.ElementTree as ET
+          node = next(n for n in ET.parse(sys.argv[1]).iter("node") if n.get("content-desc") == "关闭音效")
+          x1, y1, x2, y2 = map(int, re.findall(r"[0-9]+", node.get("bounds")))
+          print((x1+x2)//2, (y1+y2)//2)
+          ' "$RUNNER_TEMP/audio-on.xml")
+          adb_run shell input tap "$audio_x" "$audio_y"
+          dump_ui /sdcard/audio-off.xml >/dev/null
+          adb_run shell cat /sdcard/audio-off.xml | grep -oF 'content-desc="开启音效"'
+          adb_run shell input tap "$audio_x" "$audio_y"
           # The best-score node must consume taps and keep the score intact.
           dump_ui /sdcard/cheat.xml >/dev/null
           adb_run shell cat /sdcard/cheat.xml > "$RUNNER_TEMP/cheat.xml"
@@ -331,4 +344,4 @@ jobs:
           assets=(playtest-dist/CampusKit-jump-playtest-26-charge.wav playtest-dist/CampusKit-jump-playtest-26.apk playtest-dist/SHA256SUMS.txt playtest-dist/CampusKit-jump-playtest-26.png playtest-dist/CampusKit-jump-playtest-26-charge.png playtest-dist/CampusKit-jump-playtest-26.mp4 playtest-dist/CampusKit-jump-playtest-26-landed.png playtest-dist/CampusKit-jump-playtest-26-platforms.png playtest-dist/CampusKit-jump-playtest-26-platforms.mp4)
           gh release create jump-playtest-26 "${assets[@]}" \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "科信小助手 · 跳一跳试玩版 26" \
-            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。蓄力改为一次性上滑哨音，松手即停。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            --notes "独立试玩包，可与正式版共存。入口为「今日 → 教务下方的小游戏 → 跳一跳」。暂时隐藏橘猫皮肤，原先装备橘猫的记录进入游戏时会使用棋子。蓄力改为一次性上滑哨音，松手即停。音效开关移到游戏右上角。快速连点顶部最高分 10 次可解锁全部皮肤。源码：https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

@@ -18,7 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.imageResource
@@ -200,10 +205,42 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = ::openPause) { Text("返回") }
                 Text("跳一跳", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                TextButton(
-                    onClick = ::openPause,
-                    enabled = phase != JumpPhase.FINISHED,
-                ) { Text("暂停") }
+                IconToggleButton(
+                    checked = soundEnabled,
+                    onCheckedChange = {
+                        soundEnabled = it
+                        records.edit().putBoolean("sound", it).apply()
+                        if (!it) audio.stopAll()
+                    },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (soundEnabled) "关闭音效" else "开启音效"
+                    },
+                ) {
+                    val ink = colors.onSurface
+                    Canvas(Modifier.size(24.dp)) {
+                        val unit = size.width / 24f
+                        fun point(x: Int, y: Int) = Offset(x * unit, y * unit)
+                        drawPath(Path().apply {
+                            moveTo(3 * unit, 9 * unit)
+                            lineTo(7 * unit, 9 * unit)
+                            lineTo(12 * unit, 5 * unit)
+                            lineTo(12 * unit, 19 * unit)
+                            lineTo(7 * unit, 15 * unit)
+                            lineTo(3 * unit, 15 * unit)
+                            close()
+                        }, ink)
+                        if (soundEnabled) {
+                            for (radius in listOf(5, 9)) {
+                                drawArc(ink, -51f, 102f, false, point(12-radius, 12-radius),
+                                    Size(2*radius*unit, 2*radius*unit),
+                                    style = Stroke(1.5f*unit, cap = StrokeCap.Round))
+                            }
+                        } else {
+                            drawLine(colors.background, point(4, 4), point(20, 20), 3.8f*unit, StrokeCap.Round)
+                            drawLine(ink, point(4, 4), point(20, 20), 1.8f*unit, StrokeCap.Round)
+                        }
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("得分 ${session.score}", style = MaterialTheme.typography.titleMedium)
@@ -308,16 +345,6 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
         AlertDialog(
             onDismissRequest = { paused = false },
             title = { Text("游戏暂停") },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("音效", Modifier.weight(1f))
-                    Switch(checked = soundEnabled, onCheckedChange = {
-                        soundEnabled = it
-                        records.edit().putBoolean("sound", it).apply()
-                        if (!it) audio.stopAll()
-                    }, modifier = Modifier.semantics { contentDescription = "音效" })
-                }
-            },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = { paused = false }) { Text("返回游戏") }
