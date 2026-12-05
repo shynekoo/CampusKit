@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -114,7 +115,7 @@ private fun DrawScope.roundPlatform(
     drawPath(cap, Color.White, alpha = alpha * .30f, style = Stroke(view.scale * .014f))
 }
 
-internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer) {
+internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap) {
     val scale = minOf(size.width / 6.25f, size.height / 6.8f)
     if (scale <= 0f) return
     val focus = game.camera
@@ -167,7 +168,7 @@ internal fun DrawScope.drawJumpScene(game: JumpGame, scoreText: TextMeasurer) {
         }
         drawIceTrail(game, pad, view, top)
         drawPortalPulse(game, pad, view, top)
-        drawContactEffects(game, pad, view, top)
+        drawContactEffects(game, pad, view, top, sparks)
         drawRobotShadow(game, pad, view, top)
         val marker = view.point(center, top)
         val radius = scale * pad.half * .32f
@@ -295,7 +296,7 @@ private fun DrawScope.drawFracture(game: JumpGame, view: IsoView) {
 }
 
 private fun DrawScope.drawRobotShadow(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float) {
-    if (game.height < -.02f || !pad.solid(game.time) || pad.clearance(game.position, game.time) < 0f ||
+    if (game.height < -.02f || !pad.solid(game.time) || pad.footClearance(game.position, game.time) < 0f ||
         game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED) return
     val height = game.height.coerceAtLeast(0f)
     val span = view.scale * (.42f + height * .12f)
@@ -305,16 +306,13 @@ private fun DrawScope.drawRobotShadow(game: JumpGame, pad: JumpPlatform, view: I
         center - Offset(span / 2f, span / 4f), Size(span, span / 2f))
 }
 
-private fun DrawScope.drawContactEffects(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float) {
+private fun DrawScope.drawContactEffects(
+    game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float, sparks: ImageBitmap,
+) {
     val launch = game.takeoff
     val age = launch?.let { game.time - it.time } ?: 1f
     if (launch != null && launch.platform === pad && age < .37f) {
-        for (index in 0..7) {
-            val angle = index * PI.toFloat() / 4f
-            val travel = GroundPoint(cos(angle), sin(angle)) * (.14f + age * (.9f + index % 3 * .16f))
-            drawCircle(Color(0xFFFFE1AC).copy(alpha = (1f - age / .37f) * .75f),
-                view.scale * (.014f + .004f * (index % 3)), view.point(launch.position + travel, top + age * .42f))
-        }
+        drawJumpSprite(sparks, JumpSprite.DUST, age / .37f, view.point(launch.position, top + .07f), view.scale * 1.32f)
     }
     val hit = game.touchdown ?: return
     val impactAge = game.time - hit.time
@@ -322,6 +320,9 @@ private fun DrawScope.drawContactEffects(game: JumpGame, pad: JumpPlatform, view
     val radius = view.scale * (.07f + impactAge * (if (hit.centered) 1.04f else .58f))
     val center = view.point(hit.position, top)
     val tint = if (hit.centered) Color(0xFFFFDB84) else Color(0xFFE3FFF3)
+    if (hit.centered) {
+        drawJumpSprite(sparks, JumpSprite.SPARK, impactAge / .33f, center, view.scale * 1.24f)
+    }
     drawOval(tint.copy(alpha = (1f - impactAge / .33f) * .85f),
         center - Offset(radius, radius * .5f), Size(radius * 2f, radius), style = Stroke(view.scale * .023f))
 }
@@ -361,9 +362,9 @@ private fun DrawScope.drawRobot(game: JumpGame, view: IsoView, top: Float) {
         val footHeight = (feet.y - view.point(game.position).y) / -scale
         val lean = charge * .068f + flight * .055f + push * .043f
         val hip = feet + Offset(facing * lean, -.27f + charge * .115f + impact * .084f - push * .062f) * scale
-        for (side in listOf(-1f, 1f)) {
-            val foot = game.position + GroundPoint(side * .095f, -side * .095f)
-            val lift = if (side == facing) flight * .10f else flight * .045f
+        for (offset in JUMP_BOOT_OFFSETS) {
+            val foot = game.position + offset
+            val lift = if (offset.x * facing > 0f) flight * .10f else flight * .045f
             val ankle = view.point(foot, footHeight + .07f + lift)
             val knee = (hip + ankle) * .5f + Offset(facing * (.035f + charge * .095f), .018f) * scale
             drawLine(boot.side, ankle, knee, scale * .056f)

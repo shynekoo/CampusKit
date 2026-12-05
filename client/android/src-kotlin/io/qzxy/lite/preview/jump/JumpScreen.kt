@@ -42,6 +42,7 @@ internal fun JumpScreen(back: () -> Unit) {
     var game by remember { mutableStateOf(JumpGame()) }
     val session = game
     val scoreText = rememberTextMeasurer()
+    val sparks = remember { createJumpSprites() }
     var frame by remember(session) { mutableIntStateOf(0) }
     var phase by remember(session) { mutableStateOf(session.phase) }
     var paused by remember { mutableStateOf(false) }
@@ -76,7 +77,7 @@ internal fun JumpScreen(back: () -> Unit) {
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
                 val oldScore = session.score
-                session.advance(((now - last) / 1_000_000_000f).coerceIn(0f, .05f))
+                session.advanceFrame((now - last) / 1_000_000_000.0)
                 last = now
                 phase = session.phase
                 frame++
@@ -117,7 +118,7 @@ internal fun JumpScreen(back: () -> Unit) {
                         if (!active || paused) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            if (session.phase != JumpPhase.READY) return@awaitEachGesture
+                            if (!session.canPress) return@awaitEachGesture
                             touchInterrupted = false
                             session.press(down.position.x >= size.width / 2f)
                             phase = session.phase
@@ -125,7 +126,7 @@ internal fun JumpScreen(back: () -> Unit) {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                     if (change == null || !change.pressed) {
-                                        if (active && !paused && session.phase == JumpPhase.CHARGING) {
+                                        if (active && !paused && session.canRelease) {
                                             touchInterrupted = change == null || change.isConsumed
                                             val end = if (touchInterrupted) SystemClock.uptimeMillis()
                                                 else checkNotNull(change).uptimeMillis
@@ -143,9 +144,9 @@ internal fun JumpScreen(back: () -> Unit) {
                         }
                     },
                 ) {
-                    frame.let { drawJumpScene(session, scoreText) }
+                    frame.let { drawJumpScene(session, scoreText, sparks) }
                 }
-                if (phase == JumpPhase.CHARGING) {
+                if (frame.let { session.canRelease }) {
                     LinearProgressIndicator(
                         progress = { frame.let { session.charge } },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 160.dp),

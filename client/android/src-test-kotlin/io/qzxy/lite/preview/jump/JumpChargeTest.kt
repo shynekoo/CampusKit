@@ -67,8 +67,9 @@ fun main() {
     check(centered.reward == JumpReward(2, touchdown))
     check(centered.reward?.amount == centered.score)
 
-    val branch = (0..511).asSequence().map { JumpGame(Random(it)) }.first { run ->
-        repeat(2) {
+    val branch = (0..4095).asSequence().map { JumpGame(Random(it)) }.first { run ->
+        repeat(4) {
+            check(run.next.size == 1)
             if (run.target.kind == PlatformKind.PLAIN) {
                 run.press(true)
                 run.releaseAt((run.target.center - run.position).length())
@@ -88,7 +89,7 @@ fun main() {
 
     val edge = opening(PlatformKind.PLAIN)
     edge.press(true)
-    edge.releaseAt(edge.target.center.length() - edge.target.half - .06f)
+    edge.releaseAt(edge.target.center.length() - edge.target.half - .12f)
     repeat(50) { edge.advance(.01f) }
     check(edge.phase == JumpPhase.FALLING)
     check(edge.edgeContact?.platform === edge.target)
@@ -113,5 +114,37 @@ fun main() {
     ghostLanding.stepFor(1)
     check(ghostLanding.phase == JumpPhase.FALLING || ghostLanding.phase == JumpPhase.FINISHED)
 
-    println("Verified linear and target-independent jump range, randomized openings, rewards, and ghost platform timing.")
+    val support = JumpPlatform(GroundPoint(0f, 0f), .5f)
+    check(support.clearance(GroundPoint(.55f, 0f), 0f) < 0f)
+    check(support.footClearance(GroundPoint(.55f, 0f), 0f) > 0f)
+    check(support.footClearance(GroundPoint(.60f, 0f), 0f) < 0f)
+    val padTurn = JumpPlatform(GroundPoint(0f, 0f), .5f, PlatformKind.TURNING)
+    check(padTurn.footClearance(GroundPoint(.60f, 0f), 0f) < 0f)
+    check(padTurn.footClearance(GroundPoint(.60f, 0f), .98f) > 0f)
+
+    val finishedJumps = listOf(30, 60, 90, 120).map { refreshRate ->
+        val run = opening(PlatformKind.PLAIN)
+        run.press(true)
+        run.releaseAt(run.target.center.length())
+        repeat(refreshRate) { run.advanceFrame(1.0 / refreshRate) }
+        Triple(run.position, run.score, run.time)
+    }
+    check(finishedJumps.distinct().size == 1 && finishedJumps.first().second == 2)
+
+    for (releaseWithinWindow in listOf(true, false)) {
+        val ghost = opening(PlatformKind.PHANTOM)
+        ghost.press(true)
+        ghost.releaseAt(ghost.target.center.length())
+        ghost.stepFor(5)
+        ghost.press(true)
+        repeat(80) {
+            if (ghost.phase != JumpPhase.FALLING) ghost.advance(.01f)
+        }
+        check(ghost.phase == JumpPhase.FALLING && ghost.canRelease)
+        repeat(if (releaseWithinWindow) 7 else 15) { ghost.advance(.01f) }
+        ghost.release(.65f)
+        check(ghost.phase == if (releaseWithinWindow) JumpPhase.AIRBORNE else JumpPhase.FALLING)
+    }
+
+    println("Verified linear and target-independent jump range, randomized openings, rewards, ghost timing, fixed steps, foot hitboxes, and coyote time.")
 }

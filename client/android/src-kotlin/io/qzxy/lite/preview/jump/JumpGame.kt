@@ -12,6 +12,10 @@ internal const val MIN_JUMP_DISTANCE = .09f
 internal const val MAX_JUMP_DISTANCE = 3.8f
 internal const val FULL_CHARGE_SECONDS = 1.2f
 internal const val SPRING_CHARGE_SECONDS = .9f
+internal const val COYOTE_SECONDS = .12f
+private const val MIN_FOOT_SUPPORT = .02f
+private const val FIXED_STEP = 1.0 / 120.0
+internal val JUMP_BOOT_OFFSETS = listOf(GroundPoint(-.095f, .095f), GroundPoint(.095f, -.095f))
 private const val PHANTOM_CYCLE_SECONDS = 6.5f
 private const val PHANTOM_SOLID_SECONDS = 5.2f
 private const val PHANTOM_WARNING_SECONDS = 1.1f
@@ -49,6 +53,10 @@ internal data class JumpPlatform(
     fun solid(time: Float) = phaseStrength(time) > 0f
 
     val round: Boolean get() = kind == PlatformKind.PORTAL || kind == PlatformKind.BOUNCE
+
+    // The inset keeps tiny corner overlaps from counting as a landing.
+    fun footClearance(feet: GroundPoint, time: Float): Float =
+        JUMP_BOOT_OFFSETS.maxOf { clearance(feet + it, time) } - MIN_FOOT_SUPPORT
 
     fun clearance(point: GroundPoint, time: Float): Float {
         val local = rotate(point - position(time), -angle(time))
@@ -115,11 +123,20 @@ internal class JumpGame(private val random: Random = Random.Default) {
     val aimPoint: GroundPoint get() = if (phase == JumpPhase.AIRBORNE) destination else target.position(time)
     val flightProgress: Float get() = if (phase == JumpPhase.AIRBORNE) (elapsed / duration).coerceIn(0f, 1f) else 0f
 
+    val canPress: Boolean get() = phase == JumpPhase.READY || (phase == JumpPhase.SLIDING && !slideCharging)
+    val canRelease: Boolean get() = phase == JumpPhase.CHARGING ||
+        (phase == JumpPhase.SLIDING && slideCharging) ||
+        (phase == JumpPhase.FALLING && coyoteCharging && elapsed <= COYOTE_SECONDS)
+
+    private var frameRemainder = 0.0
     private var elapsed = 0f
+    private var slideCharging = false
+    private var coyoteCharging = false
+    private var launchHeight = 0f
     private var rest = 0f
     private var chargeSeconds = 0f
     private var turns = 0
-    private var forkTurn = random.nextInt(2, 5)
+    private var forkTurn = random.nextInt(4, 8)
     private var origin = position
     private var destination = position
     private var riderOffset = GroundPoint(0f, 0f)
@@ -129,25 +146,26 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private var edgeFall = false
 
     fun press(right: Boolean) {
-        if (phase != JumpPhase.READY) return
+        if (!canPress) return
         chargeSeconds = 0f
-        phase = JumpPhase.CHARGING
+        if (phase == JumpPhase.SLIDING) slideCharging = true else phase = JumpPhase.CHARGING
         aim(right)
     }
 
     fun aim(right: Boolean) {
-        if (phase != JumpPhase.CHARGING || next.size == 1) return
+        if (!canRelease || next.size == 1) return
         target = if (right) next.first() else next.last()
     }
 
     fun cancelCharge() {
-        if (phase != JumpPhase.CHARGING) return
         charge = 0f
-        phase = JumpPhase.READY
+        slideCharging = false
+        coyoteCharging = false
+        if (phase == JumpPhase.CHARGING) phase = JumpPhase.READY
     }
 
     fun release(heldSeconds: Float) {
-        if (phase != JumpPhase.CHARGING) return
+        if (!canRelease) return
         val toTarget = target.position(time) - position
         val direction = toTarget * (1f / toTarget.length())
         val power = chargeLevel(heldSeconds)
@@ -158,6 +176,14 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private fun chargeLevel(seconds: Float): Float {
         val fullChargeSeconds = if (current.kind == PlatformKind.SPRING) SPRING_CHARGE_SECONDS else FULL_CHARGE_SECONDS
         return (seconds / fullChargeSeconds).coerceIn(0f, 1f)
+    }
+
+    fun advanceFrame(seconds: Double) {
+        frameRemainder += seconds.coerceIn(0.0, .1)
+        while (frameRemainder + 1e-10 >= FIXED_STEP && phase != JumpPhase.FINISHED) {
+            advance(FIXED_STEP.toFloat())
+            frameRemainder -= FIXED_STEP
+        }
     }
 
     fun advance(dt: Float) {
@@ -172,11 +198,11 @@ internal class JumpGame(private val random: Random = Random.Default) {
                     charge = chargeLevel(chargeSeconds)
                 }
                 if (!current.solid(time)) {
-                    fall()
+                    fall(supportLost = true)
                 }
                 if (current.kind == PlatformKind.FRAGILE && rest > 2.3f) {
                     fracture = JumpContact(position, time, current)
-                    fall()
+                    fall(supportLost = true)
                 }
                 if (current.kind == PlatformKind.BOUNCE && rest > .28f) {
                     launch(target.position(time))
@@ -185,16 +211,35 @@ internal class JumpGame(private val random: Random = Random.Default) {
             JumpPhase.AIRBORNE -> {
                 val t = (elapsed / duration).coerceAtMost(1f)
                 position = origin + (destination - origin) * t
-                height = arc * 4f * t * (1f - t)
+                height = launchHeight * (1f - t) + arc * 4f * t * (1f - t)
                 if (t >= 1f) land()
             }
             JumpPhase.SLIDING -> {
                 position = origin + (destination - origin) * (elapsed / .34f).coerceAtMost(1f)
                 iceExit = JumpContact(position, time, current)
-                if (current.clearance(position, time) < 0f) fall()
-                else if (elapsed >= .34f) settle()
+                if (slideCharging) {
+                    chargeSeconds += dt
+                    charge = chargeLevel(chargeSeconds)
+                }
+                if (current.footClearance(position, time) < 0f) {
+                    fall(supportLost = true)
+                } else if (elapsed >= .34f) {
+                    val wasCharging = slideCharging
+                    slideCharging = false
+                    settle()
+                    if (wasCharging) phase = JumpPhase.CHARGING
+                }
             }
             JumpPhase.FALLING -> {
+                if (coyoteCharging) {
+                    if (elapsed > COYOTE_SECONDS) {
+                        coyoteCharging = false
+                        charge = 0f
+                    } else {
+                        chargeSeconds += dt
+                        charge = chargeLevel(chargeSeconds)
+                    }
+                }
                 val tipTime = if (edgeFall) .23f else 0f
                 val dropTime = (elapsed - tipTime).coerceAtLeast(0f)
                 position = origin + jumpDirection * (elapsed * .18f + dropTime * .45f)
@@ -211,6 +256,10 @@ internal class JumpGame(private val random: Random = Random.Default) {
 
     private fun launch(point: GroundPoint) {
         takeoff = JumpContact(position, time, current)
+        launchHeight = height
+        slideCharging = false
+        coyoteCharging = false
+        tilt = 0f
         origin = position
         destination = point
         val travel = point - origin
@@ -224,15 +273,15 @@ internal class JumpGame(private val random: Random = Random.Default) {
     }
 
     private fun land() {
-        val landing = next.firstOrNull { it.solid(time) && it.clearance(position, time) >= 0f }
+        val landing = next.firstOrNull { it.solid(time) && it.footClearance(position, time) >= 0f }
             ?.let { if (it.kind == PlatformKind.PHANTOM) it.copy(visibleSince = time) else it }
         if (landing == null) {
-            if (current.solid(time) && current.clearance(position, time) >= 0f) {
+            if (current.solid(time) && current.footClearance(position, time) >= 0f) {
                 touchdown = JumpContact(position, time, current)
                 settle()
             } else {
                 val clippedEdge = (next + current).firstOrNull {
-                    it.solid(time) && it.clearance(position, time) in -.13f..0f
+                    it.solid(time) && it.footClearance(position, time) in -.10f..0f
                 }
                 edgeContact = clippedEdge?.let { JumpContact(position, time, it) }
                 fall(clippedEdge != null)
@@ -274,11 +323,13 @@ internal class JumpGame(private val random: Random = Random.Default) {
         phase = JumpPhase.READY
     }
 
-    private fun fall(clippedEdge: Boolean = false) {
+    private fun fall(clippedEdge: Boolean = false, supportLost: Boolean = false) {
+        coyoteCharging = supportLost && canRelease
+        slideCharging = false
         origin = position
         edgeFall = clippedEdge
         elapsed = 0f
-        charge = 0f
+        if (!coyoteCharging) charge = 0f
         phase = JumpPhase.FALLING
     }
 
@@ -292,7 +343,7 @@ internal class JumpGame(private val random: Random = Random.Default) {
     private fun generatePlatforms(): List<JumpPlatform> {
         val gap = 1.65f + random.nextFloat() * .59f
         if (turns >= forkTurn) {
-            forkTurn += random.nextInt(3, 7)
+            forkTurn += random.nextInt(5, 9)
             val bonusRight = random.nextBoolean()
             return listOf(
                 makePlatform(true, gap + if (bonusRight) .28f else 0f, time, if (bonusRight) 3 else 0),
