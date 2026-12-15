@@ -35,15 +35,15 @@ final class Theme {
     private static final boolean DEFAULT_FLOATING_BOTTOM_BAR = true;
 
     /** 品牌蓝，也是主题色「默认」的那一档。 */
-    static final int BRAND = 0xff275dad;
+    static final int BRAND = 0xff0964d9;
     /** 圆角默认取满档 20dp：滑杆拉到头和不拉一样，说明这个形状就是默认的样子。 */
     static final int DEFAULT_RADIUS = 20, DEFAULT_OPACITY = 100;
     static final int MIN_RADIUS = 0, MAX_RADIUS = 20;
 
-    private static final int LIGHT_BG = 0xfff6f7f9, LIGHT_SURFACE = 0xffffffff, LIGHT_INK = 0xff202735,
-        LIGHT_MUTED = 0xff596575, LIGHT_LINE = 0xffe3e7ed, LIGHT_SOFT = 0xffedf2f9;
-    private static final int DARK_BG = 0xff101419, DARK_SURFACE = 0xff1a1f27, DARK_INK = 0xffe9eef6,
-        DARK_MUTED = 0xff98a4b5, DARK_LINE = 0xff2b333e, DARK_SOFT = 0xff232b35;
+    private static final int LIGHT_BG = 0xfff2f4fa, LIGHT_SURFACE = 0xffffffff, LIGHT_INK = 0xff141d30,
+        LIGHT_MUTED = 0xff586479, LIGHT_LINE = 0xffdee4ef, LIGHT_SOFT = 0xffe6efff;
+    private static final int DARK_BG = 0xff0c1019, DARK_SURFACE = 0xff181f2c, DARK_INK = 0xfff1f5ff,
+        DARK_MUTED = 0xffa9b6cc, DARK_LINE = 0xff303b50, DARK_SOFT = 0xff23324a;
 
     private static final String KEY_FILLS = "customFills";
     /** One entry per palette slot, so a half-edited palette still reads back as what was saved. */
@@ -89,7 +89,7 @@ final class Theme {
 
     /**
      * The one place that decides what every screen looks like. Accent is lifted towards white in the
-     * dark theme: the brand blue was picked to sit on paper, and at 4.6:1 on 0xff101419 it would be
+     * dark theme: the brand blue was picked to sit on paper, and at 4.6:1 on 0xff0c1019 it would be
      * the one element nobody could read.
      */
     private static void publish() {

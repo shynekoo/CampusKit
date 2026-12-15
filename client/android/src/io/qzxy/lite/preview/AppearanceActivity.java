@@ -215,7 +215,7 @@ public final class AppearanceActivity extends SettingsPage implements App.Themed
         row.addView(spacer(dp(12)), new LinearLayout.LayoutParams(dp(12), 1));
         row.addView(accentCard("自定义", chosen == 0 ? Theme.BRAND : chosen, true, chosen != 0), new LinearLayout.LayoutParams(0, -2, 1));
         add(column, row);
-        caption(column, chosen == 0 ? "默认 #275DAD" : "自定义 " + hex(chosen) + "，长按任一卡片恢复默认。");
+        caption(column, chosen == 0 ? "默认 #0964D9" : "自定义 " + hex(chosen) + "，长按任一卡片恢复默认。");
 
         heading(column, "底栏样式");
         LinearLayout bottomBar = card();

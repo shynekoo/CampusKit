@@ -9,6 +9,9 @@ import android.view.HapticFeedbackConstants
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -385,8 +388,8 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
 @Composable
 private fun JumpPauseMenu(score: Int, best: Int, onResume: () -> Unit, onRestart: () -> Unit, onExit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(26.dp)
-    val buttonShape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(32.dp)
+    val buttonShape = RoundedCornerShape(50)
     Dialog(
         onDismissRequest = onResume,
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
@@ -399,20 +402,20 @@ private fun JumpPauseMenu(score: Int, best: Int, onResume: () -> Unit, onRestart
             tonalElevation = 5.dp,
         ) {
             Column(
-                Modifier.padding(20.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 Text("游戏暂停", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
+                Surface(shape = RoundedCornerShape(20.dp), color = colors.primary.copy(alpha = .08f)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("本局得分", style = MaterialTheme.typography.labelMedium)
-                            Text("$score", style = MaterialTheme.typography.headlineMedium)
+                            Text("$score", color = colors.primary, style = MaterialTheme.typography.headlineLarge)
                         }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("最高分", style = MaterialTheme.typography.labelMedium)
-                            Text("$best", style = MaterialTheme.typography.headlineMedium)
+                            Text("$best", style = MaterialTheme.typography.headlineLarge)
                         }
                     }
                 }
@@ -452,10 +455,14 @@ private fun SkinPicker(equipped: JumpSkin, best: Int, totalScore: Int, robotGift
         onDismissRequest = onDismiss,
         title = { Text("皮肤") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (skin in JumpSkin.catalog) {
                     val atlas = ImageBitmap.imageResource(if (skin == JumpSkin.CAT) R.drawable.jump_cat_portrait else skin.atlas())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    val tint = if (skin == equipped) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    Row(Modifier.fillMaxWidth().background(
+                        tint.copy(alpha = if (skin == equipped) .12f else .04f), RoundedCornerShape(20.dp))
+                        .padding(end = 8.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(64.dp)) {
                             val frame = if (skin == JumpSkin.ROBOT) previewFrame * 25 / 29 else previewFrame
                             val cell = if (skin == JumpSkin.CAT) 512 else 224
@@ -470,7 +477,7 @@ private fun SkinPicker(equipped: JumpSkin, best: Int, totalScore: Int, robotGift
                                 Text("最高分达到 ${skin.requiredBest} 解锁")
                                 Text("累计得分 $totalScore / 1000 可领取")
                             }
-                            else if (skin == equipped) Text("已装备")
+                            else if (skin == equipped) Text("已装备", color = tint, style = MaterialTheme.typography.labelLarge)
                         }
                         if (skin.unlocked(best, robotGifted) && skin != equipped) TextButton(onClick = { onEquip(skin) }) { Text("装备") }
                     }

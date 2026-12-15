@@ -16,13 +16,45 @@ import androidx.compose.ui.unit.dp
 import io.qzxy.lite.core.EduAcademic
 import io.qzxy.lite.core.EduTableColumns
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
     val controls = remember(revision) { page.controls.toList() }
     val rows = remember(revision) { page.resultRows.toList() }
     val grades = page.showsGrades()
     val loading = page.screenLoading
+    val scores = remember(rows, grades) {
+        if (grades) rows.mapNotNull { it.value.score100() } else emptyList()
+    }
+    if (grades && !loading) PublishScores(scores)
+    var selected by remember(rows) { mutableIntStateOf(-1) }
+    rows.getOrNull(selected)?.let { row ->
+        ModalBottomSheet(onDismissRequest = { selected = -1 }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(row.title, style = MaterialTheme.typography.headlineSmall)
+                CampusAnimatedNumber(row.value.ifBlank { "—" }, style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.primary)
+                if (row.detail.isNotBlank()) Text(row.detail)
+                FilledTonalButton(onClick = { selected = -1; page.openWebQuery() },
+                    modifier = Modifier.fillMaxWidth()) { Text("在教务网页查看分项成绩") }
+            }
+        }
+    }
+    var search by remember(rows) { mutableStateOf("") }
+    var range by remember(rows) { mutableIntStateOf(-1) }
+    var sort by rememberSaveable { mutableIntStateOf(0) }
+    val matches = remember(rows, search, range, sort) {
+        val found = rows.withIndex().filter { (_, row) ->
+            (range == -1 || row.value.score100()?.scoreBucket() == range) &&
+                (row.title.contains(search.trim(), true) || row.detail.contains(search.trim(), true))
+        }
+        when (sort) {
+            1 -> found.sortedByDescending { it.value.value.score100() }
+            2 -> found.sortedBy { it.value.value.score100() ?: Double.POSITIVE_INFINITY }
+            else -> found
+        }
+    }
     K4Screen(if (grades) "成绩查询" else "空教室查询", page,
         page.message, loading, page::reload) {
         item("filters") {
@@ -60,10 +92,49 @@ internal fun AcademicScreen(page: AcademicActivity, revision: Int) {
                     }
                 }
                 EduAccountActions(page::openAccount, page::openLogin, page::signOut)
-                if (!grades) TextButton(onClick = page::openWebQuery) { Text("在教务网页查询") }
+                TextButton(onClick = page::openWebQuery) { Text("在教务网页查询") }
             }
         }
-        itemsIndexed(rows) { _, row -> CampusCard { K4Value(row.title, row.detail, row.value) } }
+        if (!loading && rows.isNotEmpty()) {
+            if (scores.isNotEmpty()) item("distribution") {
+                CampusCard { GradeDistribution(scores, range) { range = it } }
+            }
+            item("search") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = search, onValueChange = { search = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        label = { Text(if (grades) "搜索课程" else "搜索教学楼、教室或座位数") },
+                        trailingIcon = {
+                            if (search.isNotEmpty()) TextButton(onClick = { search = "" }) { Text("清除") }
+                        },
+                    )
+                    if (scores.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("原顺序", "高分优先", "低分优先").forEachIndexed { i, title ->
+                            FilterChip(sort == i, onClick = { sort = i }, label = { Text(title) })
+                        }
+                    }
+                    if (range >= 0) TextButton(onClick = { range = -1 }) {
+                        Text("清除分段筛选 · ${scoreLabels[range]}")
+                    }
+                    if (matches.isEmpty()) MainCaption("没有匹配的结果，请调整筛选条件。")
+                    else MainCaption(if (grades) "共 ${matches.size} 门课程" else "共 ${matches.size} 间空教室")
+                }
+            }
+            itemsIndexed(matches, key = { _, entry -> "result-${entry.index}" }) { _, entry ->
+                val row = entry.value
+                Box(Modifier.animateItem().clickable(enabled = grades) { selected = entry.index }) {
+                    CampusCard {
+                        K4Value(row.title, row.detail, if (grades) row.value.ifBlank { "—" } else "空闲")
+                        if (grades) row.value.score100()?.let { score ->
+                            val progress = AcademicProgress((score / 100).toFloat())
+                            LinearProgressIndicator(progress = { progress.value.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -89,7 +160,7 @@ private fun ClassroomFilters(controls: List<AcademicActivity.Control>, loading: 
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -115,14 +186,13 @@ private fun ClassroomFilters(controls: List<AcademicActivity.Control>, loading: 
     if (secondary.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             secondary.forEach { control ->
-                Text(
-                    control.label + " " + control.value,
-                    modifier = Modifier
-                        .clickable(enabled = !loading) { control.action.run() }
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FilledTonalButton(
+                    onClick = { control.action.run() }, enabled = !loading,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(control.label + " " + control.value, modifier = Modifier.weight(1f, fill = false))
+                    MainIcon("down")
+                }
             }
         }
     }
@@ -134,6 +204,7 @@ private data class CreditRow(val index: Int, val node: EduAcademic.Node, val has
 @Composable
 internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
     val report = remember(revision) { page.composeReport }
+    PublishSummary("check", report?.let { TileSummary("GPA ${it.gpa.ifBlank { "—" }}", "最近查询 · 通过 ${it.passed} 门") })
     var collapsed by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
     var opened by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
     val visible = remember(report, collapsed) {
@@ -157,9 +228,29 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
         if (report != null) item("summary") {
             CampusCard {
                 K4Title("课程修读情况")
-                K4Value("平均学分绩点", "数据来自学校教务系统", report.gpa.ifBlank { "—" })
-                report.nodes.firstOrNull { it.depth <= 1 && (it.required.toFloatOrNull() ?: 0f) > 0f }
-                    ?.let { CreditProgress(it) }
+                val group = report.nodes.firstOrNull { it.depth == 1 && (it.required.toFloatOrNull() ?: 0f) > 0f }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        MainCaption("平均学分绩点 · GPA")
+                        CampusAnimatedNumber(report.gpa.ifBlank { "—" },
+                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                    group?.let { node ->
+                        val earned = node.earned.toFloatOrNull()
+                        val required = node.required.toFloatOrNull()
+                        if (earned != null && earned.isFinite() && required != null && required.isFinite()) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                AcademicRing((earned / required).coerceIn(0f, 1f))
+                                MainCaption("学分完成度")
+                            }
+                        }
+                    }
+                }
+                group?.let { node ->
+                    MainCaption("${node.name} · 已获 ${node.earned.ifBlank { "—" }} / ${node.required} 学分")
+                }
+                HorizontalDivider()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     listOf("计划课程" to report.plan, "通过" to report.passed, "在读" to report.studying,
                         "未修" to report.unread, "未通过" to report.failed, "计划外通过" to report.extra)
@@ -205,9 +296,16 @@ internal fun AcademicStatusScreen(page: AcademicStatusActivity, revision: Int) {
                                     }
                                 }
                                 data?.isEmpty() == true -> MainCaption("这个课组还没有课程记录。")
-                                else -> data.orEmpty().forEach {
-                                    HorizontalDivider()
-                                    K4Value(it.name, "学分 ${it.credit}", it.score.ifBlank { it.statusLabel() })
+                                else -> {
+                                    CourseTrend(data.orEmpty())
+                                    data.orEmpty().forEach {
+                                        HorizontalDivider()
+                                        val detail = listOf(it.kind, it.year, it.term,
+                                            it.credit.takeIf(String::isNotBlank)?.let { v -> "学分 $v" },
+                                            it.point.takeIf(String::isNotBlank)?.let { v -> "绩点 $v" })
+                                            .filterNotNull().filter(String::isNotBlank).joinToString(" · ")
+                                        K4Value(it.name, detail, it.score.ifBlank { it.statusLabel() })
+                                    }
                                 }
                             }
                         }
@@ -225,7 +323,8 @@ private fun CreditProgress(node: EduAcademic.Node) {
     val required = node.required.toFloatOrNull()
     val earned = node.earned.toFloatOrNull()
     if (required != null && earned != null && required > 0f && earned.isFinite()) {
-        LinearProgressIndicator(progress = { (earned / required).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
+        val progress = AcademicProgress((earned / required).coerceIn(0f, 1f))
+        LinearProgressIndicator(progress = { progress.value.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -245,19 +344,30 @@ internal fun EduResultScreen(page: EduResultActivity) {
             item("table-$tableIndex") {
                 K4Title(table.caption.ifBlank { if (grades) "成绩（${table.rows.size} 门）" else "查询结果（${table.rows.size} 行）" })
             }
-            itemsIndexed(if (grades) table.rows else table.rows.take(200)) { _, row ->
+            itemsIndexed(if (grades) table.rows else table.rows.take(200),
+                key = { i, _ -> "table-$tableIndex-row-$i" }) { _, row ->
                 CampusCard {
-                    if (grades) K4Value(EduResultActivity.cell(row, columns[EduTableColumns.NAME]),
-                        page.details(row, columns), EduResultActivity.cell(row, columns[EduTableColumns.SCORE]))
-                    row.forEachIndexed { index, cell ->
-                        if (grades && index == columns[EduTableColumns.SCORE]) {
-                            table.headers.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { MainCaption(it) }
+                    val extras = row.indices.any { it !in columns && !row[it].isNullOrBlank() }
+                    var expanded by rememberSaveable { mutableStateOf(false) }
+                    if (grades) {
+                        K4Value(EduResultActivity.cell(row, columns[EduTableColumns.NAME]),
+                            page.details(row, columns), EduResultActivity.cell(row, columns[EduTableColumns.SCORE]))
+                        table.headers.getOrNull(columns[EduTableColumns.SCORE])
+                            ?.takeIf { it.isNotBlank() }?.let { MainCaption(it) }
+                        if (extras) TextButton(onClick = { expanded = !expanded }) {
+                            Text(if (expanded) "收起明细" else "查看成绩明细")
                         }
-                        if (grades && index in columns) return@forEachIndexed
-                        if (!cell.isNullOrBlank()) {
-                            val label = table.headers.getOrNull(index).orEmpty()
-                            if (label.isNotBlank()) MainCaption(label)
-                            Text(cell)
+                    }
+                    K4Disclosure(!grades || expanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEachIndexed { index, cell ->
+                                if (grades && index in columns) return@forEachIndexed
+                                if (!cell.isNullOrBlank()) {
+                                    val label = table.headers.getOrNull(index).orEmpty()
+                                    if (label.isNotBlank()) MainCaption(label)
+                                    Text(cell)
+                                }
+                            }
                         }
                     }
                 }

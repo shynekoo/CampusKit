@@ -2,6 +2,9 @@
 package io.qzxy.lite.preview
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -28,6 +31,10 @@ internal fun DiagnosticScreen(page: DiagActivity, revision: Int) {
         item("recording") {
             CampusCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).background(
+                        if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        CircleShape))
+                    Spacer(Modifier.width(12.dp))
                     Box(Modifier.weight(1f)) { K4Title(if (running) "正在记录" else "记录已暂停") }
                     Switch(running, page::changeRecording,
                         Modifier.semantics { contentDescription = "诊断记录" })
@@ -45,7 +52,15 @@ internal fun DiagnosticScreen(page: DiagActivity, revision: Int) {
         }
         item("filters") {
             CampusCard {
-                K4Title("筛选记录")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { K4Title("筛选记录") }
+                    if (page.levelFilter != 0 || !page.moduleFilter.isNullOrEmpty()) {
+                        TextButton(onClick = {
+                            if (page.levelFilter != 0) page.selectLevel(0)
+                            if (!page.moduleFilter.isNullOrEmpty()) page.selectModule(null)
+                        }) { Text("重置") }
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("全部等级" to 0, "错误" to DiagEvent.ERROR, "警告" to DiagEvent.WARN, "信息" to DiagEvent.INFO)
                         .forEach { (label, value) ->
@@ -73,15 +88,28 @@ internal fun DiagnosticScreen(page: DiagActivity, revision: Int) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DiagnosticCard(page: DiagActivity, entry: Diag.Entry) {
     var expanded by remember(entry.event.line) { mutableStateOf(false) }
     val event = entry.event
     CampusCard {
-        Text("${event.time} · ${DiagCatalog.module(event.module)} · ${DiagEvent.name(event.level)}",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (event.atLeast(DiagEvent.ERROR)) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurfaceVariant)
+        val colors = MaterialTheme.colorScheme
+        val accent = when {
+            event.atLeast(DiagEvent.ERROR) -> colors.error
+            event.atLeast(DiagEvent.WARN) -> colors.tertiary
+            else -> colors.primary
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(DiagEvent.name(event.level),
+                Modifier.background(accent.copy(alpha = .10f), CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = accent)
+            Text("${DiagCatalog.module(event.module)} · ${event.time}",
+                Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant)
+        }
         Text(DiagCatalog.summary(event), style = MaterialTheme.typography.titleMedium)
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起详情" else "查看详情") }
         K4Disclosure(expanded) {
@@ -94,7 +122,9 @@ private fun DiagnosticCard(page: DiagActivity, entry: Diag.Entry) {
                     }
                 }
                 SelectionContainer {
-                    Text(details, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                    Text(details, Modifier.fillMaxWidth()
+                        .background(colors.onSurface.copy(alpha = .05f), RoundedCornerShape(16.dp))
+                        .padding(12.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                 }
                 if (event.atLeast(DiagEvent.ERROR)) MainCaption(page.stageOf(event))
                 TextButton(onClick = { page.copyEntry(entry) }) { Text("复制这一条") }
@@ -116,7 +146,7 @@ internal fun DiagnosticReportScreen(page: DiagReportActivity, revision: Int) {
                     draft, page::changeDescription, Modifier.fillMaxWidth(),
                     label = { Text("当时是什么情况") },
                     placeholder = { Text("例如：自动导入提示网络超时") },
-                    minLines = 3, maxLines = 6,
+                    minLines = 4, maxLines = 8, shape = RoundedCornerShape(16.dp),
                 )
             }
         }

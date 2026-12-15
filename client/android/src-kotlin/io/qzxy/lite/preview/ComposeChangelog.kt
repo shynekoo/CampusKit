@@ -13,6 +13,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -124,10 +127,14 @@ private fun VersionCard(entry: AppChangelog.Entry, current: Boolean, initiallyEx
     val motion = MotionSpec.shouldAnimate(LocalContext.current)
     val duration = MotionSpec.LIST_TOGGLE_DURATION.toInt()
     val angle by animateFloatAsState(if (expanded) 180f else 0f,
-        if (motion) tween(duration) else snap(), label = "changelog caret")
+        if (motion) spring(dampingRatio = .78f, stiffness = 460f) else snap(), label = "changelog caret")
     val colors = MaterialTheme.colorScheme
     val text = MaterialTheme.typography
-    Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outline)) {
+    val rim by animateColorAsState(
+        if (expanded) colors.primary.copy(alpha = .32f) else colors.outline.copy(alpha = .14f),
+        animationSpec = if (motion) tween(duration) else snap(), label = "release outline")
+    Surface(shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, rim),
+        color = colors.surface) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = UiTokens.MIN_TOUCH.dp)
@@ -138,11 +145,12 @@ private fun VersionCard(entry: AppChangelog.Entry, current: Boolean, initiallyEx
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("v${entry.version}", style = text.titleMedium)
+                    Text("v${entry.version}", style = text.titleLarge,
+                        color = if (current) colors.primary else colors.onSurface)
                     Text(entry.date, color = colors.onSurfaceVariant, style = text.bodySmall)
                 }
                 if (current) {
-                    Surface(color = colors.primaryContainer, shape = MaterialTheme.shapes.small) {
+                    Surface(color = colors.primaryContainer, shape = RoundedCornerShape(50)) {
                         Text("当前版本", Modifier.padding(horizontal = UiTokens.SPACE_8.dp,
                             vertical = UiTokens.SPACE_4.dp), style = text.bodySmall)
                     }

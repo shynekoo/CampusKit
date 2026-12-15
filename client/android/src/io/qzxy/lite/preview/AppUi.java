@@ -13,7 +13,7 @@ final class AppUi {
   * rewriting these six values before a page is built, which is why no view needs to know whether it
   * is being drawn light or dark. {@link Theme#load} owns them; nothing else may assign.
   */
- static int BG=0xfff6f7f9,SURFACE=0xffffffff,INK=0xff202735,MUTED=0xff596575,ACCENT=0xff275dad,LINE=0xffe3e7ed,SOFT=0xffedf2f9;
+ static int BG=0xfff2f4fa,SURFACE=0xffffffff,INK=0xff141d30,MUTED=0xff586479,ACCENT=0xff0964d9,LINE=0xffdee4ef,SOFT=0xffe6efff;
  /**
   * Text and icons drawn on top of {@link #ACCENT}. White while the accent is a dark blue; the dark
   * theme lightens the accent for legibility on a dark page, and white on that would be the one
