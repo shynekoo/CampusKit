@@ -13,7 +13,21 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -32,7 +46,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 
 internal object ComposeK5 {
@@ -58,32 +72,55 @@ private fun K5Screen(page: K5Page, revision: Int) {
     val root = page.presentation()
     val title = page.k5Heading()
     val refresh = page.k5ToolbarRefresh()
-    val items = remember(root, refresh) { snapshot(root, refresh).children }
+    val items = remember(root, refresh) {
+        // Strip only the native scroll host. The next level contains the actual
+        // control groups and the device summary, each with its own visual weight.
+        val tree = snapshot(root, refresh)
+        val panel = tree.children.singleOrNull()
+        if (root is ScrollView && panel != null && panel.children.isNotEmpty()) panel.children else tree.children
+    }
     val stackedHeader = page is AccountInfoActivity || page is AccountActivity ||
         page is LifeLoginActivity || page is ScanActivity
     val scanActions = (page as? ScanActivity)?.k5ScanActions()
-    val devicePresentation = page is AccountInfoActivity || page is ScanActivity ||
-        page is LifeDeviceActivity || page is QzxyAlipayActivity
+    val colors = MaterialTheme.colorScheme
+    val symbol = when (page) {
+        is ScanActivity -> "scan"
+        is AccountInfoActivity, is AccountActivity, is LifeLoginActivity -> "user"
+        is QzxyAlipayActivity, is UseCodeActivity -> "pay"
+        else -> "water"
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)) {
+            Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)
+                .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = .085f),
+                    colors.background, colors.background, colors.background)))) {
+                val scroll = key(root) { rememberScrollState() }
+                val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
+                val compactTitle by remember(scroll, threshold) {
+                    derivedStateOf { scroll.value >= threshold }
+                }
                 Row(
                     Modifier.fillMaxWidth()
                         .padding(horizontal = if (stackedHeader) 14.dp else 10.dp)
                         .padding(top = if (stackedHeader) 8.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    FilledTonalIconButton(
+                        onClick = page::onBackPressed,
+                        modifier = Modifier.semantics { contentDescription = "返回" },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.surface),
+                    ) { MainIcon("back") }
                     if (stackedHeader) {
-                        TextButton(onClick = page::onBackPressed,
-                            contentPadding = PaddingValues(start = 2.dp, end = 12.dp),
-                        ) { Text("‹ 返回", fontSize = 15.sp) }
-                        Spacer(Modifier.weight(1f))
+                        if (compactTitle) {
+                            Text(title, Modifier.weight(1f).padding(horizontal = 8.dp),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium)
+                        } else Spacer(Modifier.weight(1f))
                     } else {
-                        TextButton(onClick = page::onBackPressed) { Text("返回") }
-                        Text(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() },
+                        Text(title, Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
                             style = MaterialTheme.typography.titleLarge)
                     }
                     if (refresh != null && refresh.visibility == View.VISIBLE) {
@@ -98,19 +135,24 @@ private fun K5Screen(page: K5Page, revision: Int) {
                         }
                     }
                 }
-                if (stackedHeader) {
-                    Text(title, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
-                        .semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold))
-                }
                 key(root) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                        val top = if (devicePresentation && maxHeight >= 480.dp) 40.dp else 16.dp
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
                         Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                                .padding(start = 16.dp, end = 16.dp, top = top, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            Modifier.fillMaxSize().verticalScroll(scroll)
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            if (stackedHeader) {
+                                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(title, Modifier.weight(1f).semantics { heading() },
+                                        style = MaterialTheme.typography.headlineLarge,
+                                        fontWeight = FontWeight.Bold)
+                                    Box(Modifier.size(48.dp).background(colors.surface, CircleShape),
+                                        contentAlignment = Alignment.Center) { MainIcon(symbol) }
+                                }
+                            }
                             items.forEach { item ->
                                 if (item.view === scanActions) {
                                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -136,7 +178,7 @@ private fun K5Screen(page: K5Page, revision: Int) {
 @Composable
 private fun K5Item(item: K5Content, heading: String, revision: Int, topLevel: Boolean = false) {
     val view = item.view
-    val visible = remember(item, revision) { view.visibility == View.VISIBLE }
+    val visible = remember(view, revision) { view.visibility == View.VISIBLE }
     if (!visible) return
     when {
         item.children.isNotEmpty() -> {
@@ -147,7 +189,7 @@ private fun K5Item(item: K5Content, heading: String, revision: Int, topLevel: Bo
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp), content = { components() })
             } else if (topLevel && view !is ScrollView) {
-                CampusCard { components() }
+                ServicePanel { components() }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { components() }
             }
@@ -166,9 +208,7 @@ private fun K5Item(item: K5Content, heading: String, revision: Int, topLevel: Bo
             val enabled = remember(item, revision) { view.isEnabled }
             if (label != "返回" && !label.startsWith("‹ 返回") && label.isNotBlank()) {
                 val action = { if (view.isEnabled && view.visibility == View.VISIBLE) view.performClick() else false }
-                if (topLevel) Button(onClick = { action() }, modifier = Modifier.fillMaxWidth(), enabled = enabled) {
-                    Text(label)
-                } else OutlinedButton(onClick = { action() }, enabled = enabled) { Text(label) }
+                ServiceButton(label, topLevel, enabled) { action() }
             }
         }
         view is TextView -> {
@@ -179,18 +219,45 @@ private fun K5Item(item: K5Content, heading: String, revision: Int, topLevel: Bo
                     Text(value)
                 }
             } else {
-                val large = view.textSize / view.resources.displayMetrics.scaledDensity >= 18f
-                val style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
+                val size = view.textSize / view.resources.displayMetrics.scaledDensity
+                val style = when {
+                    size >= 24 -> MaterialTheme.typography.titleLarge
+                    size >= 18 -> MaterialTheme.typography.titleMedium
+                    size <= 13 -> MaterialTheme.typography.bodySmall
+                    else -> MaterialTheme.typography.bodyMedium
+                }
                 if (view.isTextSelectable) {
                     Surface(
                         Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        SelectionContainer(Modifier.padding(12.dp)) {
-                            Text(value, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = style)
+                        // A replacement code must invalidate the old selection immediately.
+                        key(value) {
+                            SelectionContainer(Modifier.padding(12.dp)) {
+                                Text(value, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = if (size >= 24) style.copy(fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) else style)
+                            }
                         }
                     }
-                } else Text(value, style = style)
+                } else {
+                    val wallet = remember(value, view) {
+                        if (view.context is AccountInfoActivity || view.context is AccountActivity)
+                            walletSuffix.find(value) else null
+                    }
+                    if (view.context is AccountInfoActivity && value == "已登录" &&
+                        (view.context as AccountInfoActivity).intent.getBooleanExtra("life798", false)) {
+                        PublishSummary("water", TileSummary("已登录", "慧生活 798 · 已核验"))
+                    }
+                    when {
+                        wallet != null -> WalletSummary(value, wallet)
+                        value == "已登录" || value == "尚未登录" || value.startsWith("正在") ||
+                            value.startsWith("设备已就绪") || value.startsWith("请求已受理") ||
+                            value.startsWith("登录已") || value.startsWith("已登录 · ") -> ServiceStatus(value)
+                        else -> Text(value, style = style, color = if (view.currentTextColor == AppUi.MUTED)
+                            MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
             }
         }
     }
@@ -206,4 +273,101 @@ private fun NativeControl(view: View, modifier: Modifier) {
         },
         modifier = modifier,
     )
+}
+
+@Composable
+private fun ServicePanel(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f)),
+    ) {
+        Column(Modifier.background(Brush.linearGradient(listOf(
+            colors.primary.copy(alpha = .09f), colors.surface, colors.primary.copy(alpha = .025f),
+        ))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+@Composable
+private fun ServiceButton(label: String, fullWidth: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val motion = LocalCampusMotion.current
+    val host = LocalView.current
+    val tap = {
+        if (motion.haptics) host.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        onClick()
+    }
+    val scale = animateFloatAsState(if (pressed) 1f - .035f * motion.intensity else 1f,
+        animationSpec = motion.spec(if (pressed) Response.Press else Response.Control), label = "servicePress")
+    val width = if (fullWidth) Modifier.fillMaxWidth() else Modifier
+    val modifier = width.heightIn(min = if (fullWidth) 52.dp else 48.dp).graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+    val destructive = label.startsWith("退出") || label.startsWith("清除")
+    if (fullWidth && !destructive && !label.startsWith("补全") && !label.contains("获取验证码") && !label.endsWith("重新获取")) {
+        Button(tap, modifier = modifier, enabled = enabled, interactionSource = source) {
+            Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        }
+    } else {
+        OutlinedButton(tap, modifier = modifier, enabled = enabled, interactionSource = source,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor =
+                if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) {
+            Text(label, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun ServiceStatus(value: String) {
+    val colors = MaterialTheme.colorScheme
+    val motion = LocalCampusMotion.current
+    val transition = Modifier.animateContentSize(motion.spec(Response.Layout))
+    Surface(
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, shape = MaterialTheme.shapes.medium,
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+    ) {
+        Row(transition.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(7.dp).background(colors.primary, CircleShape))
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+// Recognise only the complete wallet footer emitted by AccountProfile.walletText.
+// Failure messages and any future formats stay verbatim in the regular text path.
+private val walletSuffix = Regex(
+    """(?:^|\n)余额 ¥ (-?[0-9]+\.[0-9]{2})\n(本金 ¥ -?[0-9]+\.[0-9]{2} · 赠送 ¥ -?[0-9]+\.[0-9]{2})$"""
+)
+
+@Composable
+private fun WalletSummary(value: String, match: MatchResult) {
+    val prefix = value.take(match.range.first).trimEnd()
+    val amount = match.groupValues[1]
+    PublishSummary("scan", TileSummary("¥ $amount", "上次查询余额"))
+    val detail = match.groupValues[2]
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (prefix == "已登录") ServiceStatus(prefix)
+        else if (prefix.isNotEmpty()) Text(prefix, style = MaterialTheme.typography.bodyMedium)
+        HorizontalDivider(color = colors.outlineVariant)
+        Text("余额", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum")
+            val formatted = "¥ $amount"
+            if (maxWidth.value < formatted.length * 24f * LocalDensity.current.fontScale) {
+                Text(formatted, style = MaterialTheme.typography.titleLarge, color = colors.primary)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                    Text("¥", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium,
+                        color = colors.primary)
+                    CampusAnimatedNumber(amount, style = style, color = colors.primary)
+                }
+            }
+        }
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    }
 }

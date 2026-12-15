@@ -2,6 +2,11 @@
 package io.qzxy.lite.preview
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -142,17 +148,33 @@ internal fun StatisticsScreen(page: StatisticsActivity, revision: Int) {
         Section("近 7 日") {
             val days = data.trend.takeLast(7)
             val peak = maxOf(1, days.maxOfOrNull { it.active } ?: 1)
-            Row(Modifier.fillMaxWidth().padding(UiTokens.SPACE_16.dp),
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp),
-                verticalAlignment = Alignment.Bottom) {
-                days.forEach { day ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(day.active.toString(), style = MaterialTheme.typography.bodySmall)
-                        Box(Modifier.fillMaxWidth().height((48 * day.active / peak).coerceAtLeast(3).dp)
-                            .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small))
-                        Text(day.date.takeLast(2), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var selected by remember(days) { mutableIntStateOf(days.lastIndex) }
+            val colors = MaterialTheme.colorScheme
+            val motion = MotionSpec.shouldAnimate(LocalContext.current)
+            var entered by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { entered = true }
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                val day = days.getOrNull(selected)
+                Text(if (day == null) "暂无活跃数据" else "${day.date}  ·  活跃 ${day.active}",
+                    style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom) {
+                    days.forEachIndexed { index, point ->
+                        val fraction = (point.active.toFloat() / peak).coerceIn(0f, 1f)
+                        val height by animateFloatAsState(if (entered) fraction else 0f,
+                            spring(dampingRatio = 1f, stiffness = 180f), label = "daily active")
+                        Column(Modifier.weight(1f).clickable { selected = index }
+                            .semantics { contentDescription = "${point.date}，活跃 ${point.active}" }
+                            .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.fillMaxWidth(.7f).height((3 + 80 * if (motion) height else fraction).dp)
+                                .background(colors.primary.copy(alpha = if (selected == index) 1f else .24f),
+                                    RoundedCornerShape(10.dp)))
+                            Text(point.date.takeLast(2), style = MaterialTheme.typography.bodySmall,
+                                color = if (selected == index) colors.primary else colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -216,7 +238,8 @@ private fun RowScope.Figure(label: String, value: Int) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value.toString(), style = MaterialTheme.typography.headlineLarge,
+        Text(value.toString(), color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold)
     }
 }

@@ -10,29 +10,29 @@
     </style>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:colorAccent">#275DAD</item>
-        <item name="android:colorControlActivated">#275DAD</item>
+        <item name="android:colorAccent">#0964D9</item>
+        <item name="android:colorControlActivated">#0964D9</item>
         <item name="android:buttonStyle">@style/CampusButton</item>
-        <item name="android:windowBackground">#F6F7F9</item>
+        <item name="android:windowBackground">#F2F4FA</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F6F7F9</item>
-        <item name="android:navigationBarColor">#F6F7F9</item>
+        <item name="android:statusBarColor">#F2F4FA</item>
+        <item name="android:navigationBarColor">#F2F4FA</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:alertDialogTheme">@style/AppDialog</item>
     </style>
     <style name="AppDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_background</item>
-        <item name="android:colorAccent">#275DAD</item>
+        <item name="android:colorAccent">#0964D9</item>
     </style>
     <!-- 深色模式下的对话框：白纸上写白字是看不清的，所以对话框自己也有一份深色。
          由 Theme.dialog() 在运行时挑，因为活动主题在 onCreate 返回之前就已经定下了。 -->
     <style name="AppDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_background_dark</item>
-        <item name="android:colorBackground">#1A1F27</item>
+        <item name="android:colorBackground">#181F2C</item>
         <item name="android:colorAccent">#8FB0E4</item>
-        <item name="android:textColorPrimary">#E9EEF6</item>
-        <item name="android:textColorSecondary">#98A4B5</item>
+        <item name="android:textColorPrimary">#F1F5FF</item>
+        <item name="android:textColorSecondary">#A9B6CC</item>
         <item name="android:textColorHint">#7C8798</item>
     </style>
     <style name="CampusButton" parent="android:style/Widget.Material.Button">

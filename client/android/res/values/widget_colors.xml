@@ -1,0 +1,9 @@
+<resources>
+    <color name="schedule_start">#FAE7F1FF</color>
+    <color name="schedule_end">#F9F9FCFF</color>
+    <color name="schedule_line">#AEFFFFFF</color>
+    <color name="schedule_ink">#122745</color>
+    <color name="schedule_accent">#164EAA</color>
+    <color name="schedule_detail">#394D68</color>
+    <color name="schedule_caption">#526681</color>
+</resources>

@@ -1,6 +1,25 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -76,127 +95,308 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
     val floatingBar = remember(revision) { Theme.floatingBottomBar() }
     val stateHolder = rememberSaveableStateHolder()
     var previousTab by remember { mutableIntStateOf(tab) }
+    val prefs = LocalCampusMotion.current
+    val scroll = remember(tab) { mutableStateOf<ScrollState?>(null) }
+    val editing = remember(tab) { mutableStateOf(false) }
+    val threshold = with(LocalDensity.current) { 20.dp.toPx() }
+    var compact by remember(tab) { mutableStateOf(false) }
+    val watchScroll = remember(tab, threshold) {
+        object : NestedScrollConnection {
+            private var distance = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (distance * consumed.y < 0f) distance = 0f
+                distance += consumed.y
+                if (abs(distance) > threshold) compact = distance < 0f
+                return Offset.Zero
+            }
+        }
+    }
+    val atTop by remember(scroll) { derivedStateOf { (scroll.value?.value ?: 0) == 0 } }
+    val barScale by animateFloatAsState(
+        if (compact && !atTop && !editing.value && MotionSpec.shouldAnimate(page)) 1f - .067f * prefs.intensity else 1f,
+        animationSpec = spring(stiffness = 460f * prefs.speed * prefs.speed, dampingRatio = .86f),
+        label = "bar compression")
     val backdrop = rememberGraphicsLayer()
-    val blurBackdrop = floatingBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val blurBackdrop = floatingBar && prefs.glass && page.window.decorView.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     var contentOrigin by remember { mutableStateOf(Offset.Zero) }
     var barHeight by remember { mutableIntStateOf(0) }
     val tabOffset = with(LocalDensity.current) { MotionSpec.TAB_OFFSET_DP.dp.toPx() }
     val tabOrder = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val bottomClearance = if (floatingBar) with(LocalDensity.current) { barHeight.toDp() } + 12.dp else 0.dp
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f)) {
-                val capture = if (blurBackdrop) Modifier
-                    .onGloballyPositioned { contentOrigin = it.positionInRoot() }
-                    .drawWithContent {
-                        backdrop.record { this@drawWithContent.drawContent() }
-                        drawLayer(backdrop)
-                    } else Modifier
-                Box(Modifier.fillMaxSize().clipToBounds().then(capture).swipeIntoTimetable(page, tab)) {
-                    stateHolder.SaveableStateProvider(tab) {
-                        val entryDirection = remember { if (tab > previousTab) 1f else -1f }
-                        val progress = remember {
-                            val animate = previousTab != tab && MotionSpec.shouldAnimate(page)
-                            Animatable(if (animate) 0f else 1f)
-                        }
-                        LaunchedEffect(tab) {
-                            if (progress.value < 1f) {
-                                progress.animateTo(1f, tween(MotionSpec.TAB_ENTER_DURATION.toInt()))
-                            }
-                        }
-                        Column(Modifier.fillMaxSize().graphicsLayer {
-                            alpha = .68f + .32f * progress.value
-                            translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)
-                        }) {
-                            when (tab) {
-                                0 -> TodayScreen(page, revision, bottomClearance)
-                                1 -> ComposeWeek(page, revision, bottomClearance)
-                                2 -> CampusAccountScreen(page, revision, bottomClearance)
-                            }
-                        }
-                    }
-                    SideEffect { previousTab = tab }
-                }
-                if (floatingBar) {
-                    val frost = rememberGraphicsLayer()
-                    var glassOrigin by remember { mutableStateOf(Offset.Zero) }
-                    val radius = with(LocalDensity.current) { 16.dp.toPx() }
-                    val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
-                    val glassBase = MaterialTheme.colorScheme.surface
-                    val glassBackdrop = if (blurBackdrop) Modifier
-                        .onGloballyPositioned { glassOrigin = it.positionInRoot() }
-                        .drawBehind {
-                            // Record only the glass region plus an apron for the blur kernel.
-                            val apron = (radius * 3).roundToInt()
-                            val delta = contentOrigin - glassOrigin
-                            frost.renderEffect = blur
-                            frost.record(size = IntSize(size.width.roundToInt() + apron * 2,
-                                size.height.roundToInt() + apron * 2)) {
-                                drawRect(color = glassBase)
-                                translate(delta.x + apron, delta.y + apron) { drawLayer(backdrop) }
-                            }
-                            translate(-apron.toFloat(), -apron.toFloat()) { drawLayer(frost) }
+    CompositionLocalProvider(LocalScrollTarget provides scroll, LocalMainEditing provides editing) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.widthIn(max = 960.dp).fillMaxWidth().weight(1f)) {
+                    val capture = if (blurBackdrop) Modifier
+                        .onGloballyPositioned { contentOrigin = it.positionInRoot() }
+                        .drawWithContent {
+                            backdrop.record { this@drawWithContent.drawContent() }
+                            drawLayer(backdrop)
                         } else Modifier
-                    val dark = Theme.dark()
-                    val tint = Brush.verticalGradient(listOf(
-                        glassBase.copy(alpha = if (dark) .82f else .78f),
-                        glassBase.copy(alpha = if (dark) .65f else .54f),
-                    ))
-                    val rim = Brush.verticalGradient(listOf(
-                        Color.White.copy(alpha = if (dark) .28f else .90f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = .28f),
-                    ))
-                    val shape = RoundedCornerShape(30.dp)
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp)
-                            .fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        shape = shape,
-                        color = Color.Transparent,
-                        shadowElevation = 8.dp,
-                    ) {
-                        MainNavigation(page, tab, Color.Transparent,
-                            Modifier.onSizeChanged { barHeight = it.height }.clip(shape)
-                                .then(glassBackdrop).background(tint).border(1.dp, rim, shape))
+                    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(watchScroll).then(capture).swipeIntoTimetable(page, tab)) {
+                        stateHolder.SaveableStateProvider(tab) {
+                            val entryDirection = remember { if (tab > previousTab) 1f else -1f }
+                            val progress = remember {
+                                val animate = previousTab != tab && MotionSpec.shouldAnimate(page) && prefs.intensity > 0
+                                Animatable(if (animate) 0f else 1f)
+                            }
+                            LaunchedEffect(tab) {
+                                if (progress.value < 1f) {
+                                    val timing: androidx.compose.animation.core.TweenSpec<Float> = if (prefs.speed == 1f) tween(MotionSpec.TAB_ENTER_DURATION.toInt())
+                                    else tween((MotionSpec.TAB_ENTER_DURATION / prefs.speed).roundToInt())
+                                    progress.animateTo(1f, timing)
+                                }
+                            }
+                            Column(Modifier.fillMaxSize().graphicsLayer {
+                                alpha = 1f - .24f * (1f - progress.value) * prefs.intensity
+                                scaleX = 1f - .025f * (1f - progress.value) * prefs.intensity
+                                scaleY = scaleX
+                                translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)
+                            }) {
+                                when (tab) {
+                                    0 -> TodayScreen(page, revision, bottomClearance)
+                                    1 -> ComposeWeek(page, revision, bottomClearance)
+                                    2 -> CampusAccountScreen(page, revision, bottomClearance)
+                                }
+                            }
+                        }
+                        SideEffect { previousTab = tab }
+                    }
+                    if (floatingBar) {
+                        val frost = rememberGraphicsLayer()
+                        var glassOrigin by remember { mutableStateOf(Offset.Zero) }
+                        var lensSize by remember { mutableStateOf(IntSize.Zero) }
+                        val radius = with(LocalDensity.current) { 10.dp.toPx() }
+                        val blur = remember(radius, lensSize, blurBackdrop) {
+                            val plain = BlurEffect(radius, radius, TileMode.Clamp)
+                            if (blurBackdrop && Build.VERSION.SDK_INT >= 33 && lensSize != IntSize.Zero) {
+                                runCatching { lensEffect(radius, lensSize.width, lensSize.height) }.getOrDefault(plain)
+                            } else plain
+                        }
+                        val glassBase = MaterialTheme.colorScheme.surface
+                        val glassBackdrop = if (blurBackdrop) Modifier
+                            .onGloballyPositioned { glassOrigin = it.positionInRoot() }
+                            .drawBehind {
+                                // Record only the glass region plus an apron for the blur kernel.
+                                val apron = (radius * 3).roundToInt()
+                                val delta = contentOrigin - glassOrigin
+                                frost.renderEffect = blur
+                                frost.record(size = IntSize(size.width.roundToInt() + apron * 2,
+                                    size.height.roundToInt() + apron * 2)) {
+                                    drawRect(color = glassBase)
+                                    translate(delta.x + apron, delta.y + apron) { drawLayer(backdrop) }
+                                }
+                                translate(-apron.toFloat(), -apron.toFloat()) { drawLayer(frost) }
+                            } else Modifier
+                        val dark = Theme.dark()
+                        val tint = if (!blurBackdrop) Brush.verticalGradient(listOf(glassBase, glassBase)) else Brush.verticalGradient(listOf(
+                            glassBase.copy(alpha = if (dark) .82f else .78f),
+                            glassBase.copy(alpha = if (dark) .65f else .54f),
+                        ))
+                        val rim = Brush.verticalGradient(listOf(
+                            Color.White.copy(alpha = if (dark) .28f else .90f),
+                            MaterialTheme.colorScheme.outline.copy(alpha = .28f),
+                        ))
+                        val shape = RoundedCornerShape(50)
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp)
+                                .fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                                .graphicsLayer { scaleX = barScale; scaleY = barScale },
+                            shape = shape,
+                            color = Color.Transparent,
+                            shadowElevation = 8.dp,
+                        ) {
+                            MainNavigation(page, tab, Color.Transparent,
+                                Modifier.onSizeChanged { barHeight = it.height; lensSize = it }.clip(shape)
+                                    .then(glassBackdrop).background(tint).border(1.dp, rim, shape), scroll, true)
+                        }
                     }
                 }
-            }
-            if (!floatingBar) {
-                MainNavigation(page, tab, MaterialTheme.colorScheme.surface,
-                    Modifier.widthIn(max = 960.dp).fillMaxWidth())
+                if (!floatingBar) {
+                    MainNavigation(page, tab, MaterialTheme.colorScheme.surface,
+                        Modifier.widthIn(max = 960.dp).fillMaxWidth(), scroll, false)
+                }
             }
         }
     }
+}
+
+private val LocalScrollTarget = compositionLocalOf<MutableState<ScrollState?>?> { null }
+internal val LocalMainEditing = compositionLocalOf { mutableStateOf(false) }
+
+@Composable
+internal fun registerMainScroll(scroll: ScrollState): ScrollState {
+    val target = LocalScrollTarget.current
+    DisposableEffect(scroll, target) {
+        target?.value = scroll
+        onDispose { if (target?.value === scroll) target?.value = null }
+    }
+    return scroll
 }
 
 @Composable
-private fun MainNavigation(page: TimetableActivity, tab: Int, color: Color, modifier: Modifier) {
-    NavigationBar(
-        modifier = modifier,
-        containerColor = color,
-        windowInsets = WindowInsets(0, 0, 0, 0),
+private fun MainNavigation(
+    page: TimetableActivity,
+    tab: Int,
+    color: Color,
+    modifier: Modifier,
+    scroll: MutableState<ScrollState?>,
+    floating: Boolean,
+) {
+    val prefs = LocalCampusMotion.current
+    val animate = MotionSpec.shouldAnimate(page) && prefs.intensity > 0
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val position = remember { Animatable(tab.toFloat()) }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    var release by remember { mutableStateOf<Float?>(null) }
+    var momentum by remember { mutableFloatStateOf(0f) }
+    val pulse = LocalView.current
+    val haptic = rememberUpdatedState(prefs.haptics)
+    fun tick() {
+        if (haptic.value) pulse.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    }
+    fun choose(index: Int) {
+        if (index == tab) {
+            scroll.value?.let { state ->
+                scope.launch {
+                    if (animate) state.animateScrollTo(0, tween((320 / prefs.speed).roundToInt()))
+                    else state.scrollTo(0)
+                }
+            }
+        } else {
+            tick()
+            page.openTab(index)
+        }
+    }
+    LaunchedEffect(tab, drag == null) {
+        if (drag != null) return@LaunchedEffect
+        val start = release
+        release = null
+        if (start != null) position.snapTo(start)
+        if (animate) {
+            position.animateTo(tab.toFloat(), spring(
+                dampingRatio = .94f - .16f * prefs.intensity,
+                stiffness = 520f * prefs.speed * prefs.speed),
+                initialVelocity = if (start == null) position.velocity else momentum)
+        } else position.snapTo(tab.toFloat())
+    }
+    val focus by remember { derivedStateOf { (drag ?: position.value).roundToInt().coerceIn(0, 2) } }
+    val track = colors.primary
+    val line = colors.outlineVariant
+    val highlight = remember(track, drag != null) {
+        Brush.verticalGradient(listOf(
+            track.copy(alpha = if (drag == null) .18f else .28f),
+            track.copy(alpha = .095f)))
+    }
+    Row(
+        modifier.fillMaxWidth().background(color).drawBehind {
+            if (!floating) drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
+        }.padding(horizontal = if (floating) 6.dp else 12.dp, vertical = 5.dp)
+            .selectableGroup()
+            .pointerInput(tab, rtl) {
+                fun step() = size.width.coerceAtLeast(1) / 3f
+                fun point(x: Float): Float {
+                    val raw = (if (rtl) size.width - x else x) / step() - .5f
+                    return raw.coerceIn(0f, 2f)
+                }
+                val velocity = VelocityTracker()
+                fun finish(commit: Boolean) {
+                    val value = drag ?: return
+                    val speed = if (commit) velocity.calculateVelocity().x / step() else 0f
+                    momentum = (speed * if (rtl) -1 else 1).coerceIn(-6f, 6f)
+                    release = value
+                    drag = null
+                    val next = (value + momentum * .036f).roundToInt().coerceIn(0, 2)
+                    if (commit && next != tab) page.openTab(next)
+                }
+                try {
+                    detectHorizontalDragGestures(
+                        onDragStart = { velocity.resetTracking(); drag = point(it.x) },
+                        onDragCancel = { finish(false) },
+                        onDragEnd = { finish(true) },
+                    ) { change, _ ->
+                        change.consume()
+                        velocity.addPosition(change.uptimeMillis, change.position)
+                        val next = point(change.position.x)
+                        if (next.roundToInt() != drag?.roundToInt()) tick()
+                        drag = next
+                    }
+                } finally {
+                    if (drag != null) finish(false)
+                }
+            }.drawBehind {
+                val step = size.width / 3f
+                val value = (drag ?: position.value).coerceIn(0f, 2f)
+                val center = (.5f + if (rtl) 2f - value else value) * step
+                val stretch = if (animate) abs(value - value.roundToInt()) * .22f * prefs.intensity else 0f
+                val width = step * (if (floating) .94f else .78f) * (1f + stretch)
+                val left = center - width / 2
+                val corner = CornerRadius(size.height / 2)
+                drawRoundRect(highlight, Offset(left, 0f), Size(width, size.height), corner)
+                drawRoundRect(track.copy(alpha = .16f), Offset(left, 0f),
+                    Size(width, size.height), corner, style = Stroke(1.dp.toPx()))
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         tabNames.forEachIndexed { index, title ->
-            val selected = index == tab
-            NavigationBarItem(
-                selected = selected,
-                onClick = { page.openTab(index) },
-                icon = {
-                    MainIcon(
-                        tabIcons[index],
-                        if (selected) MaterialTheme.colorScheme.primary.toArgb()
-                        else MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
-                    )
-                },
-                label = { Text(title, maxLines = 1) },
-            )
+            val highlighted = focus == index
+            val tint by animateColorAsState(
+                if (highlighted) colors.primary else colors.onSurfaceVariant,
+                animationSpec = if (animate) tween(130) else snap(), label = "tab color")
+            Column(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(50))
+                    .selectable(selected = tab == index, role = Role.Tab, onClick = { choose(index) })
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.graphicsLayer {
+                    val strength = if (animate) prefs.intensity else 0f
+                    val proximity = 1f - abs((drag ?: position.value) - index).coerceIn(0f, 1f)
+                    scaleX = 1 + .08f * proximity * strength
+                    scaleY = scaleX
+                    translationY = -1.dp.toPx() * proximity * strength
+                }) { MainIcon(tabIcons[index], tint.toArgb()) }
+                Text(title, color = tint, style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            }
         }
     }
 }
 
+// Sample a slightly wider strip around the capsule rim. Pixels inside the
+// reading area retain the original blur so the icons remain optically stable.
+@android.annotation.TargetApi(33)
+private fun lensEffect(radius: Float, width: Int, height: Int): androidx.compose.ui.graphics.RenderEffect {
+    val shader = android.graphics.RuntimeShader("""
+        uniform shader page;
+        uniform float2 halfSize;
+        uniform float padding;
+        half4 main(float2 p) {
+            float2 q = p - halfSize - float2(padding);
+            float r = min(halfSize.x, halfSize.y);
+            float span = halfSize.x - r;
+            float2 v = q - float2(clamp(q.x, -span, span), 0.0);
+            float d = length(v);
+            float edge = smoothstep(0.56*r, r, d);
+            return page.eval(p - v * (0.135 * edge));
+        }
+    """.trimIndent())
+    shader.setFloatUniform("halfSize", width / 2f, height / 2f)
+    shader.setFloatUniform("padding", (radius * 3).roundToInt().toFloat())
+    val refraction = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "page")
+    val diffuse = android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+    return android.graphics.RenderEffect.createChainEffect(refraction, diffuse).asComposeRenderEffect()
+}
+
+@Composable
 private fun Modifier.swipeIntoTimetable(page: TimetableActivity, tab: Int): Modifier {
+    val editing = LocalMainEditing.current
     val direction = when (tab) {
         0 -> 1 // Today: swipe right to open the current week.
         2 -> -1 // Account: swipe left to reopen the selected week.
@@ -210,6 +410,7 @@ private fun Modifier.swipeIntoTimetable(page: TimetableActivity, tab: Int): Modi
             var horizontal = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (editing.value) break
                 val pointer = event.changes.singleOrNull() ?: break
                 if (pointer.id != down.id || pointer.isConsumed) break
                 val delta = pointer.position - down.position
@@ -283,7 +484,7 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int, bottomCl
         if (showBack) TextButton(onClick = page::leaveCampusDetail) { Text("返回") }
     }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().verticalScroll(registerMainScroll(rememberScrollState())).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         listOf(entries.take(3), entries.drop(3)).forEach { group ->
@@ -293,14 +494,21 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int, bottomCl
             ) {
                 Column {
                     group.forEachIndexed { index, entry ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
+                        val anchor = remember { CampusAnchor() }
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 68.dp))
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .clickable { entry.action.run() }.padding(14.dp),
+                                .then(anchor.modifier).clickable {
+                                    anchor.open(if (entry.icon in listOf("scan", "water")) "account" else entry.icon) {
+                                        entry.action.run()
+                                    }
+                                }.padding(14.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            MainIcon(entry.icon)
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { MainIcon(entry.icon) }
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(entry.title, style = MaterialTheme.typography.titleMedium)
                                 MainCaption(entry.subtitle)

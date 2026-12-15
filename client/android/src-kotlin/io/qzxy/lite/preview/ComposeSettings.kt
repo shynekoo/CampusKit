@@ -2,6 +2,17 @@
 package io.qzxy.lite.preview
 
 import android.content.Intent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -93,17 +104,32 @@ internal fun SettingsScreen(
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxSize(), color = colors.background) {
-        Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = UiTokens.SPACE_16.dp, vertical = UiTokens.SPACE_8.dp),
-                verticalArrangement = Arrangement.spacedBy(UiTokens.SPACE_16.dp)) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val collapsed by remember { derivedStateOf { scroll.value > 90 } }
+    val motion = LocalCampusMotion.current
+    val header by animateFloatAsState(if (collapsed) 1f else 0f, motion.spec(), label = "collapse")
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+        androidx.compose.ui.graphics.lerp(colors.background, colors.primary, .07f), colors.background,
+        colors.background)))) {
+        Column(Modifier.fillMaxWidth().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                .background(colors.surface.copy(alpha = header * if (motion.glass) .83f else 1f))
+                .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("‹ 返回")
+                }
+                if (collapsed) Text(title, Modifier.graphicsLayer { alpha = header }
+                    .clickable { scope.launch { scroll.animateScrollTo(0) } }.padding(12.dp),
+                    style = MaterialTheme.typography.titleMedium)
+            }
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column {
-                    TextButton(onClick = back, modifier = Modifier.heightIn(min = UiTokens.MIN_TOUCH.dp)) {
-                        Text("‹ 返回", color = colors.onBackground)
-                    }
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    Text(subtitle, Modifier.padding(top = 6.dp), color = colors.onSurfaceVariant)
+                    Text(subtitle, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
                 }
                 content()
                 Box(Modifier.size(UiTokens.SPACE_8.dp))
@@ -117,8 +143,8 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp)) {
         Text(title, Modifier.padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+        Surface(Modifier.fillMaxWidth(), shape = CampusContour(22),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline)) {
             Column { content() }
         }
     }
@@ -132,20 +158,40 @@ private fun RowIcon(name: String) {
         AndroidView(factory = { ImageView(it).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         } }, modifier = Modifier.size(20.dp),
-            update = { it.setImageDrawable(AppUi.icon(it.context, name, colors.onSurfaceVariant.toArgb(), 20)) })
+            update = { it.setImageDrawable(AppUi.icon(it.context, name, colors.primary.toArgb(), 20)) })
     }
 }
 
 @Composable
 private fun LinkRow(icon: String, title: String, summary: String, action: () -> Unit) {
-    SettingsRow(icon, title, summary, Modifier.clickable(role = Role.Button, onClick = action)) {
+    val anchor = remember { CampusAnchor() }
+    val source = remember { MutableInteractionSource() }
+    val held by source.collectIsPressedAsState()
+    val motion = LocalCampusMotion.current
+    val scale by animateFloatAsState(if (held) 1f - .025f * motion.intensity else 1f,
+        motion.spec(Response.Press), label = "press")
+    SettingsRow(icon, title, summary, Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (held) .055f else 0f))
+        .then(anchor.modifier).clickable(source, indication = null, role = Role.Button, onClick = {
+            anchor.open(when (title) {
+                "更新日志" -> "changelog"
+                "数据与隐私" -> "privacy"
+                "诊断日志" -> "diag"
+                else -> ""
+            }, action)
+        })) {
         Text("›", Modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun SwitchRow(icon: String, title: String, summary: String, checked: Boolean, action: (Boolean) -> Unit) {
-    SettingsRow(icon, title, summary, Modifier.toggleable(checked, role = Role.Switch, onValueChange = action)) {
+    val view = LocalView.current
+    val haptics = LocalCampusMotion.current.haptics
+    SettingsRow(icon, title, summary, Modifier.toggleable(checked, role = Role.Switch, onValueChange = {
+        if (haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        action(it)
+    })) {
         Switch(checked = checked, onCheckedChange = null)
     }
 }
@@ -251,7 +297,7 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
             }
             Section("主题色") {
                 LinkRow("theme", "选择颜色",
-                    if (accent == 0) "默认 #275DAD" else String.format("#%06X", accent and 0xffffff),
+                    if (accent == 0) "默认 #0964D9" else String.format("#%06X", accent and 0xffffff),
                     page::pickAccent)
                 if (accent != 0) TextButton(page::resetAppAccent) { Text("恢复默认主题色") }
             }
@@ -271,6 +317,21 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
                         }
                     }
                 }
+            }
+            val prefs = LocalCampusMotion.current
+            val store = page.motionStore()
+            Section("材质与动效") {
+                SwitchRow("theme", "液态玻璃", "在支持的设备上让悬浮底栏透出背景", prefs.glass) {
+                    store.edit().putBoolean("glass", it).apply()
+                }
+                SwitchRow("info", "触觉反馈", "导航切换与首页编辑", prefs.haptics) {
+                    store.edit().putBoolean("haptics", it).apply()
+                }
+                SwitchRow("today", "减弱动态效果", "减少位移、缩放与数字滚动", store.getBoolean("reduce", false)) {
+                    store.edit().putBoolean("reduce", it).apply()
+                }
+                MotionSlider("动画速度", prefs.speed, .7f..1.4f) { store.edit().putFloat("speed", it).apply() }
+                MotionSlider("动画强度", prefs.strength, .3f..1.5f) { store.edit().putFloat("strength", it).apply() }
             }
             Section("交互") {
                 SwitchRow("info", "返回手势动画", "系统支持时跟手缩成卡片", slide, page::setBackAnimation)
@@ -326,5 +387,19 @@ private fun PrivacyScreen(page: PrivacyActivity, revision: Int) {
                 page.startActivity(Intent(page, NoticeActivity::class.java))
             }
         }
+    }
+}
+
+@Composable
+private fun MotionSlider(name: String, saved: Float, range: ClosedFloatingPointRange<Float>, save: (Float) -> Unit) {
+    var value by remember(saved) { mutableFloatStateOf(saved) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            CampusAnimatedNumber("${kotlin.math.round(value * 100).toInt()}%",
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(value, { value = it }, valueRange = range, enabled = !LocalCampusMotion.current.reduced,
+            onValueChangeFinished = { save(value) })
     }
 }

@@ -1,29 +1,33 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -36,135 +40,262 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
     val day = remember(revision) { TimetableActivity.todayIndex() }
     val courses = remember(revision) { page.todayCourses() }
     val now = remember(revision) { ScheduleInfo.minutes() }
-    val colors = remember(revision) { page.courseColors() }
-    val shortcuts = remember(page) { page.lifeEntries() }
-    val academic = remember(page) { page.academicEntries() }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val registry = remember(page) {
+        (page.lifeEntries() + page.academicEntries() +
+            TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) })
+            .associateBy { it.icon }
+    }
+    val defaults = remember(registry) {
+        registry.keys.fold(listOf(HomeSlot("today", 4, 2))) { layout, id ->
+            layout.appendHomeTile(HomeSlot(id, if (id in listOf("score", "room", "eval", "check")) 2 else 1))
+        }
+    }
+    val storage = remember(page) { page.getSharedPreferences("campus_dashboard", 0) }
+    var items by remember(page) { mutableStateOf(decodeHome(storage.getString("layout_v1", null), defaults)) }
+    fun save(next: List<HomeSlot>) {
+        items = next
+        storage.edit().putString("layout_v1", encodeHome(next)).apply()
+    }
+    var editing by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<String?>(null) }
+    val flag = LocalMainEditing.current
+    SideEffect { flag.value = editing }
+    DisposableEffect(flag) { onDispose { flag.value = false } }
+    val scroll = registerMainScroll(rememberScrollState())
+    val haptic = LocalHapticFeedback.current
+    val prefs = LocalCampusMotion.current
+    val courseBounds = remember { mutableStateOf(Rect.Zero) }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
+    detail?.let { selected ->
+        WeekDetail(page, selected, courseBounds.value, MaterialTheme.colorScheme.primary) { detail = null }
+    }
+    val showCurrent = page::showCurrentSchedule
+    val greeting = when (now / 60) {
+        in 5..10 -> "早上好"
+        in 11..13 -> "中午好"
+        in 14..17 -> "下午好"
+        else -> "晚上好"
+    }
+    fun title(id: String) = registry[id]?.title ?: "今日课程"
+    val message = when {
+        page.scheduleUnreadable() -> "课表读取异常，已保留原数据"
+        !page.hasTermStart() -> "设置开学日期"
+        !page.hasCourses() -> "前往课表，导入课程"
+        week !in 1..CoursePickers.LAST_WEEK -> "当前日期不在教学周内"
+        courses.isEmpty() -> if (day >= 5) "周末愉快，今天没有课" else "今天没有课"
+        else -> null
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MainHeading(
-            "今日",
-            "${campusDays[day]} · $date" + if (week in 1..CoursePickers.LAST_WEEK) " · 第 ${week} 周" else "",
-        )
-        Column(
-            Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            if (editing) "编辑首页" else greeting,
+            "${date.drop(5).replace("-", " / ")}  ${campusDays[day]}" +
+                if (week in 1..CoursePickers.LAST_WEEK) " · 第 ${week} 周" else "",
+            titleStyle = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
         ) {
-            TodayEntries("校园生活", shortcuts)
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TodaySectionTitle("今天的课", Modifier.weight(1f))
-                        TextButton(onClick = page::showCurrentSchedule) { Text("查看课表") }
-                    }
-                    when {
-                        page.scheduleUnreadable() -> MainCaption("本机课表无法完整读取，已保留原数据。")
-                        !page.hasTermStart() -> {
-                            MainCaption("还没设置开学日期，无法判断今天属于第几周。")
-                            TextButton(onClick = page::semester) { Text("设置开学日期") }
-                        }
-                        week !in 1..CoursePickers.LAST_WEEK ->
-                            MainCaption("今天不在课表范围内（第 $week 周，仅支持 1–${CoursePickers.LAST_WEEK} 周）。")
-                        courses.isEmpty() -> MainCaption("今天没有课程")
-                        else -> {
-                            Text(
-                                ScheduleInfo.summary(courses, now),
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            courses.forEach { course ->
-                                TodayCourse(course, now, WeekBoard.colorIndexOf(course, colors))
-                            }
-                        }
-                    }
+            TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
+            if (!editing) IconButton(onClick = { page.openTab(2) }, modifier = Modifier.semantics {
+                contentDescription = "账号"
+            }) { MainIcon("user") }
+        }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            if (editing || items.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MainCaption("长按拖动 · 轻点调整大小", Modifier.weight(1f))
+                    TextButton(onClick = { editing = true; menu = "add" }) { Text("添加") }
+                    TextButton(onClick = { menu = "reset" }) { Text("还原") }
                 }
             }
-            TodayEntries("教务", academic)
-            TodayEntries(
-                "小游戏",
-                listOf(TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) }),
-            )
-            Spacer(Modifier.height(4.dp + bottomClearance))
-        }
-    }
-}
-
-@Composable
-private fun TodaySectionTitle(title: String, modifier: Modifier = Modifier) {
-    Text(title, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-}
-
-@Composable
-private fun TodayCourse(course: JSONObject, now: Int, colorIndex: Int) {
-    val first = course.optInt("first")
-    val last = course.optInt("last")
-    val status = ScheduleInfo.status(course, now)
-    val time = ClassTimes.range(first, last)
-    val ink = Color(WeekBoard.inkAt(colorIndex))
-    val reduceMotion = !MotionSpec.shouldAnimate(LocalContext.current)
-    val opacity by animateFloatAsState(
-        if (status == "已结束") .72f else 1f,
-        if (reduceMotion) snap() else tween(180),
-        label = "courseStatus",
-    )
-    Surface(
-        modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = opacity },
-        color = Color(WeekBoard.fillAt(colorIndex)),
-        contentColor = ink,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                course.optString("name"), style = MaterialTheme.typography.titleMedium,
-                textDecoration = if (status == "已结束") TextDecoration.LineThrough else null,
-            )
-            val details = listOf(time, "第 $first–$last 节", course.optString("room"), course.optString("teacher"))
-            Text(details.filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-            if (status == "正在上课" || status == "已结束") {
-                Text(status, style = MaterialTheme.typography.labelMedium)
+            DashboardGrid(items, editing, scroll, ::save,
+                edit = { if (prefs.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress); editing = true },
+                select = { id ->
+                    when {
+                        editing -> menu = id
+                        id != "today" -> registry.getValue(id).action.run()
+                        !page.hasTermStart() && !page.scheduleUnreadable() -> page.semester()
+                        message == null && courses.any { ScheduleInfo.status(it, now) != "已结束" } ->
+                            detail = courses.first { ScheduleInfo.status(it, now) != "已结束" }
+                        else -> showCurrent()
+                    }
+                }) { slot ->
+                if (slot.id == "today") {
+                    val colors = MaterialTheme.colorScheme
+                    Box(Modifier.fillMaxSize().onGloballyPositioned { courseBounds.value = it.boundsInWindow() }
+                        .background(Brush.linearGradient(listOf(colors.primaryContainer,
+                            lerp(colors.primaryContainer, colors.surface, .56f))))) {
+                        CourseSnapshot(slot, courses, now, message)
+                    }
+                } else ShortcutSnapshot(slot, registry.getValue(slot.id), revision)
             }
+            if (editing) FilledTonalButton(onClick = { editing = false }, modifier = Modifier.fillMaxWidth()) { Text("完成编辑") }
+            Spacer(Modifier.height(16.dp + bottomClearance))
         }
     }
-}
-
-@Composable
-private fun TodayEntries(title: String, entries: List<TimetableActivity.MainEntry>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TodaySectionTitle(title, Modifier.padding(start = 2.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val columns = (maxWidth.value / (138f * scale)).toInt().coerceIn(1, 4)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { entry ->
-                            Surface(
-                                Modifier.weight(1f),
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Column(
-                                    Modifier.clickable { entry.action.run() }.heightIn(min = 88.dp).padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    MainIcon(entry.icon)
-                                    Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                                    MainCaption(entry.subtitle)
+    menu?.let { id ->
+        val slot = items.find { it.id == id }
+        var w by remember(id) { mutableIntStateOf(slot?.w ?: 1) }
+        var h by remember(id) { mutableIntStateOf(slot?.h ?: 1) }
+        AlertDialog(
+            onDismissRequest = { menu = null },
+            title = { Text(when (id) { "add" -> "添加组件"; "reset" -> "还原首页布局？"; else -> title(id) }) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (id == "add") {
+                        val hidden = defaults.filter { tile -> items.none { it.id == tile.id } }
+                        if (hidden.isEmpty()) Text("所有组件都已显示")
+                        hidden.forEach { tile ->
+                            TextButton(onClick = { save(items.appendHomeTile(tile)); menu = null },
+                                modifier = Modifier.fillMaxWidth()) { Text("＋  " + title(tile.id)) }
+                        }
+                    } else if (slot == null) {
+                        Text("将恢复默认尺寸、顺序和可见组件。")
+                    } else {
+                        Text("尺寸预览   $w × $h")
+                        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (row in 1..4) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (col in 1..4) Box(Modifier.weight(1f).height(48.dp)
+                                    .background(if (row <= h && col <= w) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                                    .clickable {
+                                        w = col; h = row
+                                        if (prefs.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }, contentAlignment = Alignment.Center) {
+                                    Text("$col×$row", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        TextButton(onClick = { save(items.filterNot { it.id == id }); menu = null }) { Text("从首页移除") }
                     }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (slot != null) save(items.place(slot.copy(w = w, h = h, x = minOf(slot.x, 4 - w))))
+                    if (id == "reset") save(defaults)
+                    menu = null
+                }) { Text(if (id == "reset") "还原" else "完成") }
+            },
+            dismissButton = { TextButton(onClick = { menu = null }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun ShortcutSnapshot(slot: HomeSlot, entry: TimetableActivity.MainEntry, revision: Int) {
+    val c = MaterialTheme.colorScheme
+    val narrow = slot.w == 1
+    val info = if (slot.w > 1) recentSummary(entry.icon, revision) else null
+    val tone = when (entry.icon) {
+        "water", "room" -> Color(0xff007e94)
+        "scan", "check" -> Color(0xff087958)
+        "parcel", "torch" -> Color(0xffb45113)
+        "cap", "eval" -> Color(0xff784bc1)
+        else -> c.primary
+    }
+    val accent = if (Theme.dark()) lerp(tone, Color.White, .42f) else tone
+    @Composable fun Badge() {
+        Box(Modifier.size(if (narrow) 32.dp else 40.dp).background(accent.copy(alpha = .12f), CircleShape),
+            contentAlignment = Alignment.Center) { MainIcon(entry.icon, accent.toArgb()) }
+    }
+    @Composable fun Labels() {
+        Text(entry.title, style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold, maxLines = if (slot.h > 1) 2 else 1, overflow = TextOverflow.Ellipsis)
+        if (!narrow || slot.h > 1) Text(if (slot.h == 1) info?.headline ?: entry.subtitle else info?.caption ?: entry.subtitle, style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant, maxLines = if (slot.h > 1) 3 else 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (slot.w > 1 && slot.h == 1) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge()
+            Column { Labels() }
+        }
+    } else {
+        Column(Modifier.padding(if (narrow) 4.dp else 16.dp),
+            horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+            Badge()
+            if (slot.h > 1) {
+                Spacer(Modifier.weight(1f))
+                if (info != null) {
+                    CampusAnimatedNumber(info.headline, style = MaterialTheme.typography.titleLarge, color = accent)
+                    if (slot.h >= 3 && info.bars.isNotEmpty()) {
+                        Row(Modifier.height(72.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom) {
+                            info.bars.forEach { count ->
+                                Box(Modifier.weight(1f).fillMaxHeight(count.toFloat() / info.bars.max().coerceAtLeast(1))
+                                    .background(accent, MaterialTheme.shapes.extraSmall))
+                            }
+                        }
+                        MainCaption("成绩分布 · 不及格至 90 分以上")
+                    }
+                }
+            }
+            Labels()
+        }
+    }
+}
+
+@Composable
+private fun CourseSnapshot(slot: HomeSlot, courses: List<JSONObject>, now: Int, message: String?) {
+    val first = courses.firstOrNull { ScheduleInfo.status(it, now) != "已结束" }
+    val completed = courses.count { ScheduleInfo.status(it, now) == "已结束" }
+    val summary = message ?: ScheduleInfo.summary(courses, now)
+    val active = first != null && ScheduleInfo.status(first, now) == "正在上课"
+    val clock = first?.let { if (active) ClassTimes.end(it.optInt("last")) else ClassTimes.start(it.optInt("first")) }
+    val minutes = if (clock.isNullOrEmpty()) 0 else ScheduleInfo.minute(clock) - now
+    val narrow = slot.w == 1
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    val start = first?.let { ClassTimes.start(it.optInt("first")) }.orEmpty()
+    val elapsed = if (active && minutes > 0 && start.isNotBlank()) {
+        val passed = (now - ScheduleInfo.minute(start)).coerceAtLeast(0)
+        passed.toFloat() / (passed + minutes)
+    } else 0f
+    val progress by animateFloatAsState((completed + elapsed) / courses.size.coerceAtLeast(1),
+        LocalCampusMotion.current.spec(Response.Layout), label = "todayProgress")
+    Column(Modifier.fillMaxSize().padding(if (narrow) 6.dp else if (slot.h == 1) 10.dp else 16.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = summary },
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start) {
+        if (narrow) MainIcon("calendar", ink.toArgb())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (narrow) "${courses.size} 节" else "今日课程  ·  ${courses.size} 节",
+                style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            if (slot.w >= 3 && minutes > 0 && message == null) {
+                Spacer(Modifier.weight(1f))
+                val status = if (active) {
+                    if (Theme.dark()) Color(0xff70e7c3) else Color(0xff00684b)
+                } else ink
+                CampusAnimatedNumber("${minutes} 分钟后${if (active) "下课" else "上课"}",
+                    modifier = Modifier.background(status.copy(alpha = .1f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelMedium, color = status)
+            }
+        }
+        if (!narrow || slot.h > 1) {
+            Text(if (first == null || message != null) summary else first.optString("name"),
+                fontWeight = FontWeight.Bold, fontSize = if (slot.h > 1 && slot.w >= 3) 22.sp else 15.sp,
+                maxLines = if (slot.h > 1) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (first != null && slot.h > 1 && message == null) {
+                Text(listOf(ClassTimes.range(first.optInt("first"), first.optInt("last")), first.optString("room"),
+                    first.optString("teacher")).filter(String::isNotBlank).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (slot.h >= 2 && courses.isNotEmpty() && message == null) {
+                Box(Modifier.fillMaxWidth().height(4.dp).background(ink.copy(alpha = .12f), CircleShape)) {
+                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary, CircleShape))
+                }
+                if (slot.h >= 3) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        courses.forEach { course ->
+                            Text(listOf(ClassTimes.start(course.optInt("first")), course.optString("name"), course.optString("room"))
+                                .filter(String::isNotBlank).joinToString("   "),
+                                color = if (ScheduleInfo.status(course, now) == "已结束") ink.copy(alpha = .65f) else ink,
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                } else if (slot.w >= 3) {
+                    val next = courses.firstOrNull { it !== first && ScheduleInfo.status(it, now) == "待上课" }
+                    Text(if (next == null) "已完成 $completed / ${courses.size}" else "接下来  ·  " + next.optString("name"),
+                        style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

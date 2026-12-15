@@ -44,7 +44,8 @@ internal class CampusComposeRenderer(
         activity.window.decorView.setViewTreeLifecycleOwner(this)
         activity.window.decorView.setViewTreeSavedStateRegistryOwner(this)
         view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        view.setContent { content(revision) }
+        val source = CampusAnchor.take(activity).takeIf { saved == null }
+        view.setContent { CampusContainer(source) { content(revision) } }
     }
 
     override fun refresh() { revision++ }

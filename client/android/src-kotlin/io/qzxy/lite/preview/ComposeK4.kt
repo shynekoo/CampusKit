@@ -2,8 +2,18 @@
 package io.qzxy.lite.preview
 
 import android.os.Bundle
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.launch
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,7 +25,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -58,17 +67,42 @@ internal fun K4Screen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                val scroll = rememberLazyListState()
+                val scope = rememberCoroutineScope()
+                val hasScrolled by remember(scroll) {
+                    derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0 }
+                }
+                val animate = LocalCampusMotion.current.intensity > 0f
+                BoxWithConstraints(Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = if (hasScrolled) .94f else .52f))
+                    .padding(horizontal = 12.dp, vertical = 4.dp)) {
                     val compact = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.3f
                     val actions: @Composable () -> Unit = {
-                        if (reload != null) TextButton(onClick = reload, enabled = !loading) { Text("重新读取") }
+                        if (reload != null) {
+                            IconButton(onClick = reload, enabled = !loading,
+                                modifier = Modifier.semantics { contentDescription = "重新读取" }) {
+                                MainIcon("refresh", if (loading) AppUi.MUTED else AppUi.ACCENT)
+                            }
+                        }
                         extra()
                     }
                     Column {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = page::onBackPressed) { Text("返回") }
+                            FilledTonalIconButton(
+                                onClick = page::onBackPressed,
+                                modifier = Modifier.semantics { contentDescription = "返回" },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            ) { MainIcon("back") }
                             Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge)
+                            if (hasScrolled && reload == null && !compact) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        if (animate) scroll.animateScrollToItem(0) else scroll.scrollToItem(0)
+                                    }
+                                }) { Text("顶部") }
+                            }
                             if (!compact) actions()
                         }
                         if (compact) {
@@ -78,13 +112,27 @@ internal fun K4Screen(
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(
+                    state = scroll,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (loading && page is AcademicActivity && page.resultRows.isEmpty()) item("loading") {
+                        CampusSkeleton()
+                    }
                     if (message.isNotBlank()) item("status") {
-                        Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            style = MaterialTheme.typography.bodyMedium)
+                        Surface(
+                            Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                MainIcon("info")
+                                Text(message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                     content()
                 }
@@ -95,17 +143,21 @@ internal fun K4Screen(
 
 @Composable
 internal fun K4Title(text: String) {
-    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(4.dp, 16.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
 internal fun K4Disclosure(expanded: Boolean, content: @Composable () -> Unit) {
-    if (MotionSpec.shouldAnimate(LocalContext.current)) {
-        val duration = MotionSpec.LIST_TOGGLE_DURATION.toInt()
+    val motion = LocalCampusMotion.current
+    if (motion.intensity > 0f) {
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(animationSpec = tween(duration)) + fadeIn(animationSpec = tween(duration)),
-            exit = shrinkVertically(animationSpec = tween(duration)) + fadeOut(animationSpec = tween(duration)),
+            enter = expandVertically(animationSpec = motion.spec(Response.Layout)) + fadeIn(animationSpec = motion.spec(Response.Layout)),
+            exit = shrinkVertically(animationSpec = motion.spec(Response.Layout)) + fadeOut(animationSpec = motion.spec(Response.Layout)),
         ) { content() }
     } else if (expanded) content()
 }
@@ -128,6 +180,31 @@ internal fun EduAccountActions(account: () -> Unit, login: () -> Unit, signOut: 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(onClick = account) { Text("教务账号") }
         TextButton(onClick = login) { Text("网页登录") }
-        TextButton(onClick = signOut) { Text("退出登录") }
+        TextButton(onClick = signOut) { Text("退出登录", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+internal fun CampusSkeleton() {
+    val colors = MaterialTheme.colorScheme
+    val motion = LocalCampusMotion.current
+    val alpha = if (motion.reduced) .55f else {
+        val cycle = androidx.compose.animation.core.rememberInfiniteTransition(label = "loading")
+        cycle.animateFloat(.38f, .86f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(820), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "pulse").value
+    }
+    CampusCard {
+        repeat(2) { row ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth(if (row == 0) .68f else .49f).height(16.dp)
+                        .background(colors.outlineVariant.copy(alpha = alpha), CircleShape))
+                    Box(Modifier.fillMaxWidth(.85f).height(12.dp)
+                        .background(colors.outlineVariant.copy(alpha = alpha), CircleShape))
+                }
+                Box(Modifier.size(44.dp, 24.dp).background(colors.outlineVariant.copy(alpha = alpha), CircleShape))
+            }
+        }
     }
 }
