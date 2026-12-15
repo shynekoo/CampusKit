@@ -34,13 +34,33 @@ jobs:
       - name: Restore pinned Android dependencies
         shell: bash
         run: |
-          test "$(git rev-parse HEAD^)" = db829b6a3ef89e63432fd21400a3de4b182ace00
+          git merge-base --is-ancestor db829b6a3ef89e63432fd21400a3de4b182ace00 HEAD
+          test "$(git diff --name-only db829b6a3ef89e63432fd21400a3de4b182ace00 HEAD)" = .github/workflows/glass-playtest-280b1.yml
           python scripts/test_secrets.py --untracked
           python scripts/bootstrap_android.py
           chmod -R u+x tools/android-sdk/build-tools/*/bin 2>/dev/null || true
           find tools/android-sdk/build-tools -maxdepth 2 -type f \( -name aapt2 -o -name apksigner -o -name zipalign \) -exec chmod u+x {} +
           printf 'ANDROID_HOME=%s/tools/android-sdk\nANDROID_SDK_ROOT=%s/tools/android-sdk\nQZXY_ANDROID_SDK=%s/tools/android-sdk\n' "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          python scripts/fetch_gradle_inputs.py
+          python - <<'PY'
+          from urllib.error import HTTPError, URLError
+          from scripts import fetch_gradle_inputs as inputs
+
+          sources = (inputs.MAVEN, "https://maven-central.storage-download.googleapis.com/maven2/")
+          for source in sources:
+              inputs.MAVEN = source
+              try:
+                  inputs.restore()
+              except HTTPError as error:
+                  if error.code != 429 and not 500 <= error.code <= 599:
+                      raise
+                  print(f"Dependency repository returned HTTP {error.code}")
+              except URLError as error:
+                  print(f"Dependency repository unavailable: {error.reason}")
+              else:
+                  break
+          else:
+              raise SystemExit("Both pinned dependency sources are unavailable")
+          PY
       - name: Build isolated 2.8.0-beta.1 APK
         shell: bash
         env:
@@ -61,7 +81,24 @@ jobs:
                   data = data.replace(old, new)
               path.write_text(data, encoding='utf-8')
           PY
-          bash ./gradlew --no-daemon --dependency-verification strict \
+          cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              def addMirror = { repositories ->
+                  repositories.maven {
+                      url = uri(centralMirror)
+                      content {
+                          excludeGroupByRegex('com[.]android([.].*)?')
+                          excludeGroupByRegex('androidx([.].*)?')
+                          excludeGroupByRegex('com[.]google[.]android[.]gms([.].*)?')
+                      }
+                  }
+              }
+              addMirror(settings.pluginManagement.repositories)
+              addMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          GRADLE
+          bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
             -PstatsTest=true -PusageStatsUrl= -PstatsSummaryUrl= :app:assembleCampusBeta
       - name: Test-sign and verify APK identity
         shell: bash
