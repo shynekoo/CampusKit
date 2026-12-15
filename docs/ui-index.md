@@ -142,7 +142,7 @@
 
 ### ComposeToday.kt
 
-36 TodayScreen · 137 AlertDialog · 182 ShortcutSnapshot · 195 Badge · 199 Labels · 237 CourseSnapshot
+38 TodayScreen · 139 AlertDialog · 184 ShortcutSnapshot · 198 Badge · 272 CourseSnapshot
 
 
 ### ComposeWeek.kt
