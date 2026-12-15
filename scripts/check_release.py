@@ -513,6 +513,10 @@ def require_new_github_version(version, code, path):
     for key in ("GITHUB_RELEASE", "GITHUB_BETA"):
         error = fetch(urls[key], path)
         if error:
+            # 固定 preview tag 尚无 Release 时 GitHub 返回 404：视为没有已发布的预览清单，
+            # 仍不放过网络不可核实（UNVERIFIED）与正式清单缺失。
+            if key == "GITHUB_BETA" and error == "下载失败：HTTP 404":
+                continue
             raise RuntimeError(f"{key} 线上版本无法核实：{error}")
         published, error = load_manifest(path)
         if error or published["versionCode"] >= code or published["version"] == version:
