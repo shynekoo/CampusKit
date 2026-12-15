@@ -434,15 +434,15 @@ private fun Modifier.swipeIntoTimetable(page: TimetableActivity, tab: Int): Modi
 }
 
 @Composable
-internal fun MainIcon(name: String, tint: Int = MaterialTheme.colorScheme.primary.toArgb()) {
+internal fun MainIcon(name: String, tint: Int = MaterialTheme.colorScheme.primary.toArgb(), sizeDp: Int = 24) {
     AndroidView(
-        modifier = Modifier.size(24.dp).clearAndSetSemantics {},
+        modifier = Modifier.size(sizeDp.dp).clearAndSetSemantics {},
         factory = { context ->
             ImageView(context).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
         },
-        update = { it.setImageDrawable(AppUi.icon(it.context, name, tint, 24)) },
+        update = { it.setImageDrawable(AppUi.icon(it.context, name, tint, sizeDp)) },
     )
 }
 

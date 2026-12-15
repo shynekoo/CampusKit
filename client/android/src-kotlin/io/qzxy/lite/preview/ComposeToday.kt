@@ -10,6 +10,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -192,44 +194,77 @@ private fun ShortcutSnapshot(slot: HomeSlot, entry: TimetableActivity.MainEntry,
         else -> c.primary
     }
     val accent = if (Theme.dark()) lerp(tone, Color.White, .42f) else tone
-    @Composable fun Badge() {
-        Box(Modifier.size(if (narrow) 32.dp else 40.dp).background(accent.copy(alpha = .12f), CircleShape),
-            contentAlignment = Alignment.Center) { MainIcon(entry.icon, accent.toArgb()) }
+    val type = MaterialTheme.typography
+    @Composable fun Badge(size: Dp, glyphDp: Int = 24) {
+        Box(Modifier.size(size).background(accent.copy(alpha = .12f), CircleShape),
+            contentAlignment = Alignment.Center) { MainIcon(entry.icon, accent.toArgb(), glyphDp) }
     }
-    @Composable fun Labels() {
-        Text(entry.title, style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold, maxLines = if (slot.h > 1) 2 else 1, overflow = TextOverflow.Ellipsis)
-        if (!narrow || slot.h > 1) Text(if (slot.h == 1) info?.headline ?: entry.subtitle else info?.caption ?: entry.subtitle, style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant, maxLines = if (slot.h > 1) 3 else 1, overflow = TextOverflow.Ellipsis)
-    }
-    if (slot.w > 1 && slot.h == 1) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Badge()
-            Column { Labels() }
-        }
-    } else {
-        Column(Modifier.padding(if (narrow) 4.dp else 16.dp),
-            horizontalAlignment = if (narrow) Alignment.CenterHorizontally else Alignment.Start,
+    when {
+        narrow && slot.h == 1 -> Column(Modifier.fillMaxSize().padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-            Badge()
-            if (slot.h > 1) {
-                Spacer(Modifier.weight(1f))
-                if (info != null) {
-                    CampusAnimatedNumber(info.headline, style = MaterialTheme.typography.titleLarge, color = accent)
-                    if (slot.h >= 3 && info.bars.isNotEmpty()) {
-                        Row(Modifier.height(72.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.Bottom) {
-                            info.bars.forEach { count ->
-                                Box(Modifier.weight(1f).fillMaxHeight(count.toFloat() / info.bars.max().coerceAtLeast(1))
-                                    .background(accent, MaterialTheme.shapes.extraSmall))
-                            }
-                        }
-                        MainCaption("成绩分布 · 不及格至 90 分以上")
+            Badge(32.dp)
+            Text(entry.title, style = type.labelMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        slot.h == 1 -> Row(Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge(40.dp)
+            Column {
+                Text(entry.title, style = type.titleSmall, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(info?.headline ?: entry.subtitle, style = type.bodySmall, color = c.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        info == null -> {
+            // A tall shortcut is one centered group, not a header and a distant footer.
+            val website = entry.icon == "school" || entry.icon == "globe"
+            val compactSite = narrow && website
+            val accessible = if (compactSite) Modifier.clearAndSetSemantics {
+                contentDescription = "${entry.title}，${entry.subtitle}"
+            } else Modifier
+            Column(Modifier.fillMaxSize().padding(if (narrow) 4.dp else 12.dp).then(accessible),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                when {
+                    !narrow -> Badge(56.dp, 32)
+                    slot.h >= 3 -> Badge(48.dp, 30)
+                    else -> Badge(42.dp, 26)
+                }
+                Spacer(Modifier.height(if (narrow && slot.h == 2) 8.dp else 12.dp))
+                Text(if (compactSite) entry.title.removeSuffix("官网") else entry.title,
+                    style = if (narrow) type.titleSmall else type.titleMedium,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(if (compactSite) "官网" else entry.subtitle,
+                    style = if (narrow) type.labelMedium else type.bodySmall, color = c.onSurfaceVariant,
+                    textAlign = TextAlign.Center, softWrap = !website,
+                    maxLines = if (website) 1 else 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        else -> Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Badge(36.dp)
+                Text(entry.title, style = type.titleSmall, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(10.dp))
+            CampusAnimatedNumber(info.headline, style = type.titleLarge, color = accent)
+            Text(info.caption, style = type.bodySmall, color = c.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (slot.h >= 3 && info.bars.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                val peak = info.bars.max().coerceAtLeast(1)
+                Row(Modifier.weight(1f, fill = false).height(72.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                    info.bars.forEach { count ->
+                        Box(Modifier.weight(1f).fillMaxHeight(count.toFloat() / peak)
+                            .background(accent, MaterialTheme.shapes.extraSmall))
                     }
                 }
+                MainCaption("成绩分布 · 不及格至 90 分以上")
             }
-            Labels()
         }
     }
 }

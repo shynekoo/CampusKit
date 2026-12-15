@@ -132,6 +132,13 @@ def main():
     forbid(compose_today, ".pointerInput(", "ComposeToday", "do not install a second horizontal gesture handler")
     require(compose_today, "ScheduleInfo.summary(courses, now)", "ComposeToday", "keep the Java time rules")
     require(compose_today, "page::showCurrentSchedule", "ComposeToday", "the timetable entry selects this week")
+    shortcuts = compose_today.partition("private fun ShortcutSnapshot(")[2].partition("private fun CourseSnapshot(")[0]
+    forbid(shortcuts, "Spacer(Modifier.weight(", "ShortcutSnapshot", "keep the icon and labels together on tall cards")
+    require(shortcuts, "verticalArrangement = Arrangement.Center", "ShortcutSnapshot", "center the multi-row shortcut group")
+    require(shortcuts, "textAlign = TextAlign.Center", "ShortcutSnapshot", "center wrapped labels on single-column shortcuts")
+    require(shortcuts, 'entry.title.removeSuffix("官网")', "ShortcutSnapshot", "avoid broken domains on single-column website shortcuts")
+    require(shortcuts, "softWrap = !website", "ShortcutSnapshot", "never split a website address over multiple lines")
+    require(shortcuts, "info.bars.isNotEmpty()", "ShortcutSnapshot", "keep recent score charts on tall data cards")
     require(compose_week, "WeekBoard.groupCourses(courses)", "ComposeWeek", "reuse overlap resolution")
     require(compose_week, "coerceAtLeast(0.dp).roundToPx() / sections", "ComposeWeek",
             "size the grid from its measured viewport on first layout")
