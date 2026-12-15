@@ -469,18 +469,23 @@ def github_asset(url, target):
     file was written.
     """
     match = GITHUB_ASSET.fullmatch(url)
-    if not match:
-        return False
-    owner, repo, tag, name = match.groups()
+    if match:
+        owner, repo, tag, name = match.groups()
+        endpoint = f"repos/{owner}/{repo}/releases/tags/{urllib.parse.unquote(tag)}"
+    else:
+        match = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+)/releases/latest/download/([^/?#]+)", url)
+        if not match:
+            return False
+        owner, repo, name = match.groups()
+        endpoint = f"repos/{owner}/{repo}/releases/latest"
     try:
         listing = subprocess.run(
-            ["gh", "api", f"repos/{owner}/{repo}/releases/tags/{urllib.parse.unquote(tag)}",
-             "--jq", '.assets | map({id, name, size})'],
-            capture_output=True, text=True, timeout=120)
+            ["gh", "api", endpoint, "--jq", '.assets | map({id, name, size})'],
+            capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return False
     if listing.returncode:
-        return False
+        return None if "Not Found" in (listing.stderr or "") else False
     try:
         archive = next((asset for asset in json.loads(listing.stdout)
                         if asset["name"] == urllib.parse.unquote(name)), None)
@@ -497,8 +502,11 @@ def fetch(url, target, timeout=20):
     route returns the same bytes, so it is tried first and the public URL stays the
     fallback for every other host.
     """
-    if github_asset(url, target):
+    result = github_asset(url, target)
+    if result is True:
         return ""
+    if result is None:
+        return "下载失败：HTTP 404"
     return download(url, target, timeout=timeout)
 
 
