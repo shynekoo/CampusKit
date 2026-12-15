@@ -77,6 +77,11 @@ final class AppChangelog {
      * 收录口径写在这里，免得下次有人以为漏了。</p>
      */
     static final Entry[] ENTRIES = {
+        new Entry("2.8.0", 1999, "2026-12-15", null,
+            new Item(Kind.ADDED, "首页改为可自由排布的四列卡片：拖动调整位置与大小，课程卡显示倒计时和课程详情"),
+            new Item(Kind.ADDED, "加入液态玻璃底栏、深色模式，以及可调节的动效和触觉反馈"),
+            new Item(Kind.IMPROVED, "重做课表、校园服务、成绩与学业进度图表、设置页和桌面课表组件"),
+            new Item(Kind.IMPROVED, "优化今日页小卡片排版：图标与文字居中，网址不再折行")),
         new Entry("2.7.1", 1972, "2026-12-05", null,
             new Item(Kind.ADDED, "新增小游戏跳一跳（测试版）")),
         new Entry("2.7.0", 1956, "2026-12-03", null,

@@ -6,8 +6,8 @@
 
 | 项 | 值 |
 | :-- | :-- |
-| 当前正式版 | **2.7.1**（versionCode `1972`，2026-12-05）；GitHub、Gitee 已上线，国内站待同步 |
-| 上一版正式版 | 2.7.0（`1956`，2026-12-03） |
+| 当前正式版 | **2.8.0**（versionCode `1999`，2026-12-15）；GitHub、国内下载站已上线，Gitee 暂未同步 |
+| 上一版正式版 | 2.7.1（`1972`，2026-12-05） |
 | 最新预览版 | 见 [GitHub 清单](delivery/update/beta-github.json)与 [Gitee 清单](delivery/update/beta-gitee.json) |
 | 后续构建 | 见 [版本配置](release-versions.json) |
 | 当前产物 | [GitHub Release](https://github.com/shynekoo/CampusKit/releases/tag/v2.7.1) · 16,157,155 B · `sha256 d780928e…dec3a2026` |
@@ -22,6 +22,16 @@
 - 更早版本的发布说明见 [`delivery/release-*.md`](delivery/)。
 
 ---
+
+## [2.8.0] - 2026-12-15
+
+- 重做首页、课表与校园服务界面：今日页卡片支持四列自由布局，可拖动并调整尺寸。
+- 加入液态玻璃底栏、深色模式，以及可调节的动效与触觉反馈。
+- 优化成绩与学业进度图表、设置页和桌面课表组件。
+- 优化今日页小卡片排版：图标与文字居中，网址不再折行。
+
+tag `v2.8.0`，`versionCode 1999`；GitHub Release 与国内下载站已上线同一批签名 APK，Gitee 本轮未同步。
+源码：https://github.com/shynekoo/CampusKit/tree/v2.8.0
 
 ## [2.7.1] - 2026-12-05
 
