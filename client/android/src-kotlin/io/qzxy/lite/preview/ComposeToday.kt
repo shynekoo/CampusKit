@@ -42,9 +42,12 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
     val day = remember(revision) { TimetableActivity.todayIndex() }
     val courses = remember(revision) { page.todayCourses() }
     val now = remember(revision) { ScheduleInfo.minutes() }
+    var journal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (journal) JournalDialog(page) { journal = false; JournalLog.back() }
     val registry = remember(page) {
         (page.lifeEntries() + page.academicEntries() +
-            TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) })
+            TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) } +
+            TimetableActivity.MainEntry("journal", "学期手账", "把日子装订成册") { journal = true })
             .associateBy { it.icon }
     }
     val defaults = remember(registry) {
@@ -112,7 +115,7 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
                 select = { id ->
                     when {
                         editing -> menu = id
-                        id != "today" -> registry.getValue(id).action.run()
+                        id != "today" -> { JournalLog.enter(id); registry.getValue(id).action.run() }
                         !page.hasTermStart() && !page.scheduleUnreadable() -> page.semester()
                         message == null && courses.any { ScheduleInfo.status(it, now) != "已结束" } ->
                             detail = courses.first { ScheduleInfo.status(it, now) != "已结束" }
@@ -197,7 +200,7 @@ private fun ShortcutSnapshot(slot: HomeSlot, entry: TimetableActivity.MainEntry,
     val type = MaterialTheme.typography
     @Composable fun Badge(size: Dp, glyphDp: Int = 24) {
         Box(Modifier.size(size).background(accent.copy(alpha = .12f), CircleShape),
-            contentAlignment = Alignment.Center) { MainIcon(entry.icon, accent.toArgb(), glyphDp) }
+            contentAlignment = Alignment.Center) { if (entry.icon == "journal") JournalIcon() else MainIcon(entry.icon, accent.toArgb(), glyphDp) }
     }
     when {
         narrow && slot.h == 1 -> Column(Modifier.fillMaxSize().padding(4.dp),

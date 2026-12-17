@@ -46,6 +46,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import io.qzxy.lite.preview.MoreActivity
 import io.qzxy.lite.preview.R
+import io.qzxy.lite.preview.JournalLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -175,6 +176,10 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    val round = remember(session) { System.nanoTime() }
+    var begun by remember(session) { mutableStateOf(false) }
+    DisposableEffect(round) { onDispose { if (begun) JournalLog.game(round, false, session.score) } }
+    SideEffect { if (begun) JournalLog.game(round, active && !paused && !showSkins && !showRobotGift && phase != JumpPhase.FINISHED, session.score) }
     LaunchedEffect(session, active, paused, showSkins, showRobotGift, models != null) {
         if (!active || paused || showSkins || showRobotGift || models == null) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -197,6 +202,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                     if (session.phase == JumpPhase.FINISHED && oldPhase != JumpPhase.FINISHED) audio.finished()
                 }
                 if (session.score > oldScore) {
+                    JournalLog.game(round, true, session.score)
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     totalScore = (totalScore.toLong() + session.score - oldScore).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     val newBest = maxOf(best, session.score)
@@ -292,6 +298,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                             val down = awaitFirstDown()
                             if (!session.canPress) return@awaitEachGesture
                             touchInterrupted = false
+                            begun = true
                             session.press(down.position.x >= size.width / 2f)
                             phase = session.phase
                             if (soundEnabled) audio.updateCharge(true, skin)

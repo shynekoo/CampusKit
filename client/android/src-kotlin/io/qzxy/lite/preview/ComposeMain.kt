@@ -92,6 +92,8 @@ internal object ComposeMain {
 @Composable
 private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tab = remember(revision) { page.selectedTab() }
+    DisposableEffect(page) { JournalLog.start(page); onDispose {} }
+    LaunchedEffect(tab) { JournalLog.tab(tab) }
     val floatingBar = remember(revision) { Theme.floatingBottomBar() }
     val stateHolder = rememberSaveableStateHolder()
     var previousTab by remember { mutableIntStateOf(tab) }
@@ -500,6 +502,7 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int, bottomCl
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .then(anchor.modifier).clickable {
                                     anchor.open(if (entry.icon in listOf("scan", "water")) "account" else entry.icon) {
+                                        JournalLog.enter(entry.icon)
                                         entry.action.run()
                                     }
                                 }.padding(14.dp),
