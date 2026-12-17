@@ -42,6 +42,15 @@ internal class Report(val book:Book,all:List<Visit>,today:LocalDate) {
     val scores=games.values.map { list -> list.maxOf { it.score } }
     val best=scores.maxOrNull()?:0
     val lessons=book.courses.filter { it.date in book.from..book.to }.distinct()
+        .sortedWith(compareBy({ it.date },{ it.name },{ it.room },{ it.first }))
+        .fold(mutableListOf<CourseDay>()) { acc,v ->
+            val prev=acc.lastOrNull()
+            if(prev!=null && prev.date==v.date && prev.name==v.name && prev.room==v.room &&
+                v.first<=prev.last+1 && v.first !in listOf(5,9)) {
+                acc[acc.lastIndex]=prev.copy(last=maxOf(prev.last,v.last))
+            } else acc.add(v)
+            acc
+        }
     val periods=lessons.sumOf { it.last-it.first+1 }
     val busy=lessons.groupBy { it.week }.maxByOrNull { (_,v)->v.sumOf { it.last-it.first+1 } }?.key
     val room=lessons.map { it.room }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key

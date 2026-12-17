@@ -57,6 +57,12 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
     }
     val storage = remember(page) { page.getSharedPreferences("campus_dashboard", 0) }
     var items by remember(page) { mutableStateOf(decodeHome(storage.getString("layout_v1", null), defaults)) }
+    LaunchedEffect(storage) {
+        if (!storage.contains("journal_added")) {
+            if (items.none { it.id == "journal" }) items = items.appendHomeTile(HomeSlot("journal"))
+            storage.edit().putBoolean("journal_added", true).putString("layout_v1", encodeHome(items)).apply()
+        }
+    }
     fun save(next: List<HomeSlot>) {
         items = next
         storage.edit().putString("layout_v1", encodeHome(next)).apply()

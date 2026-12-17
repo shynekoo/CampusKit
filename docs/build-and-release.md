@@ -296,3 +296,7 @@ tag、源码归档与发布说明保留。清单不得指向已删除的文件�
    `check_route_boundary` 的断言与 `client/fieldtest/README` 说明，属独立变更。
 3. **把 `--field-water` 改名**（如 `--with-water`）。它现在是「正常发布必带参数」，名字里的 "field" 会误导发布者
    以为可以省略（2.5.5 / 2.5.7 两次事故）。改名需要同时覆盖文档、CI 与发布脚本；过渡期可两个名字都接受并打印告警。
+
+### 手账分支验证
+
+Journal verification 在学期手账分支向 main 发起的 PR 中构建隔离测试包，使用临时测试密钥，运行独立人格断言，并在 Android 34 模拟器抓取书架、章节、海报与操作视频。测试 APK 与截图分别保存在 Actions 的 CampusKit-journal 和 journal-captures 产物中。不同运行的测试签名不同。流程不发布版本或改动更新清单。

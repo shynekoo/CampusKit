@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.text.*
-import java.io.File
 
 internal val inks=listOf(0xc85436,0x304b84,0x327363,0x715590,0xb74e23,0x16777a,0xb44869,0x225fa0,
     0x97651a,0x356e90,0x487041,0xb2393a,0x81518f,0x805037,0x995a21,0x1e706b,0x995871).map { it or Color.BLACK }

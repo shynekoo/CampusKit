@@ -151,6 +151,7 @@ jobs:
           adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.TimetableActivity
           mkdir captures
           sleep 5
+          adb_run exec-out screencap -p > captures/launch.png
           tap_text() {
             adb_run shell uiautomator dump /sdcard/ui.xml >/dev/null
             adb_run exec-out cat /sdcard/ui.xml > /tmp/ui.xml
@@ -159,26 +160,43 @@ jobs:
           from xml.etree import ElementTree as ET
           import re,sys
           for e in ET.parse('/tmp/ui.xml').iter('node'):
-              if re.search(sys.argv[1],e.get('text','')):
+              if re.search(sys.argv[1],e.get('text','')+' '+e.get('content-desc','')):
                   a,b,c,d=map(int,re.findall(r'\d+',e.get('bounds')))
                   if d>b and c>a:
                       print((a+c)//2,(b+d)//2)
                       break
           PY
           )
-            test -n "$pos" || return 1
+            if [ -z "$pos" ]; then
+              cp /tmp/ui.xml captures/miss.xml
+              adb_run exec-out screencap -p > captures/miss.png
+              echo "Missing $1"
+              grep -o 'text="[^"]*"' /tmp/ui.xml | cut -c1-140 || true
+              return 1
+            fi
             adb_run shell input tap $pos
             sleep 2
           }
-          tap_text '知道了，开始使用|不同意，继续使用' || true
+          tap_text '知道了，开始使用|不同意，继续使用|开始使用' || adb_run shell input keyevent 4
+          sleep 2
+          tap_text '以后再说|暂不更新|暂不|稍后再说' || true
+          adb_run exec-out screencap -p > captures/home.png
           if ! tap_text '学期手账'; then
             adb_run shell input swipe 510 1730 510 480 500
-            tap_text '学期手账'
+            if ! tap_text '学期手账'; then
+              adb_run shell input keyevent 4
+              sleep 1
+              adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.TimetableActivity
+              sleep 2
+              tap_text '知道了，开始使用|不同意，继续使用' || true
+              tap_text '学期手账'
+            fi
           fi
           adb_run exec-out screencap -p > captures/00.png
           "$adb" shell screenrecord --time-limit 100 --size 720x1440 /sdcard/journal.mp4 &
           sleep 1
-          tap_text '学年'
+          tap_text '学年' || adb_run shell input tap 540 920
+          sleep 2
           for i in $(seq 1 8); do
             if [ "$i" = 7 ]; then
               adb_run exec-out screencap -p > captures/card.png
@@ -190,6 +208,8 @@ jobs:
           adb_run shell pkill -2 screenrecord || true
           sleep 3
           adb_run pull /sdcard/journal.mp4 captures/
+          adb_run shell input swipe 400 1640 400 1110 400
+          sleep 1
           for style in 青春校园 液态玻璃 复古手账; do
             tap_text '保存相册'
             tap_text "$style"
@@ -200,3 +220,13 @@ jobs:
         with:
           name: journal-captures
           path: captures
+      - name: Compare unsigned beta sizes with PR base
+        if: always()
+        shell: bash
+        run: |
+          feature=$(stat -c%s "$(head -1 "$RUNNER_TEMP/playtest-inputs")")
+          git restore --source="${{ github.event.pull_request.base.sha }}" -- client/android
+          bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.31 -Pg1.campusBeta.versionCode=1997 :app:assembleCampusBeta
+          baseline=$(stat -c%s "$(head -1 "$RUNNER_TEMP/playtest-inputs")")
+          echo "APK_SIZE baseline=$baseline feature=$feature delta=$((feature-baseline))"

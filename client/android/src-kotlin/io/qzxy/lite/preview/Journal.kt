@@ -8,7 +8,6 @@ import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,7 +64,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
     var touch by remember { mutableStateOf(prefs.getBoolean("touch",true)) }
     var music by remember { mutableStateOf(prefs.getBoolean("music",false)) }
     var sound by remember { mutableStateOf(prefs.getBoolean("sound",false)) }
-    val dark=when(theme) { 1->false;2->true;else->isSystemInDarkTheme() }
+    val dark=when(theme) { 1->false;2->true;else->Theme.dark() }
     val still=reduced || LocalCampusMotion.current.intensity<=0
     var now by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while(true) { delay(30000); now=LocalDate.now() } }
@@ -150,7 +149,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                         scope.launch {
                                             JournalLog.flush()
                                             val ok=runCatching { JournalLog.manage(page,action) }.isSuccess
-                                            if(ok) { JournalLog.flush("open"); version++ }
+                                            if(ok && action!="备份") { JournalLog.resetSession(); version++ }
                                             Toast.makeText(page,action+if(ok)"成功" else "失败，请检查本机备份和剩余空间",Toast.LENGTH_LONG).show()
                                         }
                                     }) { Text("确认") }
@@ -170,7 +169,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                     val b=item.book
                                     val open=remember { Animatable(0f) }
                                     val scope=rememberCoroutineScope()
-                                    val cover=art[if(b.fall)18 else 17]
+                                    val cover=art[if(b.fall)27 else 20]
                                     val progress=(item.elapsed.toFloat()/(b.to.toEpochDay()-b.from.toEpochDay()+1)).coerceIn(0f,1f)
                                     Box(Modifier.fillMaxWidth().height(if(index==0) 364.dp else 252.dp).graphicsLayer {
                                         rotationY=-open.value*82; transformOrigin=TransformOrigin(0f,.5f); cameraDistance=14*density
@@ -208,7 +207,8 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
     val kind=r.personality
     val letter=remember(kind,id) {
         val key="letter$id-$kind"
-        val i=prefs.getInt(key,Math.floorMod(id,5))
+        val used=(1..4).map { prefs.getInt("letter${id-it}-$kind",-1) }
+        val i=prefs.getInt(key,(0..4).first { it !in used })
         prefs.edit().putInt(key,i).putInt("kind$id",kind).apply()
         letters[kind][i]
     }
@@ -321,7 +321,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                         list.take(if(all) list.size else 3).forEachIndexed { n,v ->
                                             val fraction=amount(v).toFloat()/sum
                                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                                MainIcon(if(v.key=="week")"cap" else v.key)
+                                                MainIcon(if(v.key=="week")"calendar" else v.key)
                                                 Text("  ${n+1}  ${names[v.key]?:v.key}",Modifier.weight(1f))
                                                 Text("%.1f%%".format(fraction*100))
                                             }

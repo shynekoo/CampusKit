@@ -30,5 +30,17 @@ fun main() {
         check(r.hours.sum()==r.total && r.opens==n)
         check(r.days==if(kind==9)4 else n)
     }
+    val a=CourseDay(d,1,"数学","A",1,1,"08:30")
+    val split=b.copy(courses=listOf(a,a,a.copy(first=2,last=2),a.copy(date=b.to.plusDays(1))))
+    val visits=listOf(Visit(d,1379,1,"week",60000,"open",0,0),
+        Visit(d.plusDays(1),12,2,"week",20000,"open",0,0),
+        Visit(d.plusDays(1),440,3,"room",30000,"open",0,0),
+        Visit(b.to.plusDays(1),0,4,"room",12000,"open",0,0))
+    val sample=Report(split,visits,b.to)
+    check(sample.periods==2 && sample.lessons.size==1)
+    check(sample.days==2 && sample.total==110000L && sample.longest==60000L)
+    check(sample.latest=="00:12" && sample.earliest=="07:20")
+    check(letters.flatten().distinct().size==85)
+    check(letters.flatten().all { text -> text.count { it in '一'..'龥' } in 50..80 })
     println("17 journal profiles passed")
 }

@@ -48,7 +48,7 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
             db=LogDb(a.applicationContext)
             a.application.registerActivityLifecycleCallbacks(this)
         }
-        a.window.decorView.post { if(!a.isFinishing && !a.isDestroyed && a.window.decorView.isShown) onActivityResumed(a) }
+        a.window.decorView.post { if(!a.isFinishing && !a.isDestroyed && a.window.decorView.isShown && a !in active) onActivityResumed(a) }
     }
     private fun insert(v:Visit) {
         db.writableDatabase.execSQL("INSERT INTO visits VALUES(?,?,?,?,?,?,?,?)",
@@ -76,6 +76,10 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
         zone=ZoneId.systemDefault()
         if(event.isNotEmpty()) record(Instant.ofEpochMilli(wall).atZone(zone),0,event)
     }
+    fun resetSession() {
+        session=System.currentTimeMillis()
+        flush("open")
+    }
     fun enter(key:String) {
         flush()
         feature=key
@@ -84,7 +88,10 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
     }
     fun tab(index:Int) {
         val next=listOf("today","week","account").getOrNull(index)?:""
-        if(home!=next) { home=next; enter(next) }
+        if(home!=next) {
+            home=next
+            if(next=="week") enter(next) else back()
+        }
     }
     fun back() { flush(); feature=home }
     fun game(id:Long,running:Boolean,score:Int) {
