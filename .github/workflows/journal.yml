@@ -1,0 +1,282 @@
+name: Journal verification
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campuskit-journal
+  cancel-in-progress: true
+
+jobs:
+  package:
+    if: github.head_ref == 'feature/semester-journal' && github.repository == 'shynekoo/CampusKit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17.0.12+7'
+      - name: Restore Android SDK and pinned inputs
+        shell: bash
+        run: |
+          python scripts/bootstrap_android.py
+          chmod -R u+x tools/android-sdk/build-tools/*/bin 2>/dev/null || true
+          find tools/android-sdk/build-tools -maxdepth 2 -type f \( -name aapt2 -o -name apksigner -o -name zipalign \) -exec chmod u+x {} +
+          printf 'ANDROID_HOME=%s/tools/android-sdk\nANDROID_SDK_ROOT=%s/tools/android-sdk\nQZXY_ANDROID_SDK=%s/tools/android-sdk\n' "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          python - <<'PY'
+          from urllib.error import HTTPError, URLError
+          from scripts import fetch_gradle_inputs as inputs
+
+          sources = (inputs.MAVEN, "https://maven-central.storage-download.googleapis.com/maven2/")
+          for source in sources:
+              inputs.MAVEN = source
+              try:
+                  inputs.restore()
+              except HTTPError as error:
+                  if error.code != 429 and not 500 <= error.code <= 599:
+                      raise
+                  print(f"Dependency repository returned HTTP {error.code}")
+              except URLError as error:
+                  print(f"Dependency repository unavailable: {error.reason}")
+              else:
+                  break
+          else:
+              raise SystemExit("Both pinned dependency sources are unavailable")
+          PY
+      - name: Build isolated playtest APK
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              def addMirror = { repositories ->
+                  repositories.maven {
+                      url = uri(centralMirror)
+                      content {
+                          excludeGroupByRegex('com[.]android([.].*)?')
+                          excludeGroupByRegex('androidx([.].*)?')
+                          excludeGroupByRegex('com[.]google[.]android[.]gms([.].*)?')
+                      }
+                  }
+              }
+              addMirror(settings.pluginManagement.repositories)
+              addMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          GRADLE
+          bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.31 -Pg1.campusBeta.versionCode=1997 :app:assembleCampusBeta
+      - name: Test journal profiles
+        shell: bash
+        run: |
+          gradle_cache="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          compiler=$(find "$gradle_cache/wrapper/dists" -name 'kotlin-compiler-embeddable-*.jar' -print -quit)
+          test -n "$compiler"
+          lib=$(dirname "$compiler")
+          stdlib=$(find "$lib" -maxdepth 1 -name 'kotlin-stdlib-*.jar' -print -quit)
+          java -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+            -no-stdlib -no-reflect -classpath "$stdlib" -d "$RUNNER_TEMP/jump-test.jar" \
+            client/android/src-kotlin/io/qzxy/lite/preview/JournalStats.kt \
+            client/android/src-kotlin/io/qzxy/lite/preview/JournalCopy.kt \
+            client/android/src-test-kotlin/io/qzxy/lite/preview/JournalTest.kt
+          java -cp "$RUNNER_TEMP/jump-test.jar:$stdlib" io.qzxy.lite.preview.JournalTestKt
+      - name: Sign APK for verification
+        shell: bash
+        run: |
+          find build/app/outputs/apk -name '*.apk' -print > "$RUNNER_TEMP/playtest-inputs"
+          test "$(wc -l < "$RUNNER_TEMP/playtest-inputs")" -eq 1
+          read -r unsigned_apk < "$RUNNER_TEMP/playtest-inputs"
+          apk_tools="$ANDROID_HOME/build-tools/36.0.0"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/playtest.p12"' EXIT
+          export PLAYTEST_KEY_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/playtest.p12" -storetype PKCS12 \
+            -storepass:env PLAYTEST_KEY_PASSWORD -keypass:env PLAYTEST_KEY_PASSWORD \
+            -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=CampusKit Emulator Test"
+          mkdir -p playtest-dist
+          signed_apk=playtest-dist/CampusKit-journal.apk
+          "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
+          "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
+            --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
+          "$apk_tools/apksigner" verify --verbose "$signed_apk"
+          "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
+          grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
+          (cd playtest-dist && sha256sum CampusKit-journal.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CampusKit-journal
+          path: playtest-dist/*.apk
+      - name: Capture semester reader on Android
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          sdk=/usr/local/lib/android/sdk
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image='system-images;android-34;google_apis;x86_64'
+          sudo chmod a+rw /dev/kvm
+          "$manager" --install "$image"
+          printf 'no\n' | "$avdmanager" create avd --force --name jump-test --package "$image"
+          "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$sdk/platform-tools/adb"
+          adb_run() {
+            timeout 35 "$adb" "$@"
+          }
+          trap 'adb_run logcat -d -s AndroidRuntime:E 2>/dev/null | tail -40 || true; adb_run emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
+          timeout 180 "$adb" wait-for-device
+          for attempt in $(seq 1 90); do
+            if [ "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb_run shell input keyevent 82
+          adb_run install playtest-dist/CampusKit-journal.apk
+          adb_run shell wm size 1080x2160
+          adb_run shell wm density 400
+          adb_run shell settings put system font_scale 1.0
+          adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.TimetableActivity
+          mkdir captures
+          sleep 5
+          adb_run exec-out screencap -p > captures/launch.png
+          tap_text() {
+            adb_run shell uiautomator dump /sdcard/ui.xml >/dev/null
+            adb_run exec-out cat /sdcard/ui.xml > /tmp/ui.xml
+            local pos
+            pos=$(python - "$1" <<'PY'
+          from xml.etree import ElementTree as ET
+          import re,sys
+          for e in ET.parse('/tmp/ui.xml').iter('node'):
+              if re.search(sys.argv[1],e.get('text','')+' '+e.get('content-desc','')):
+                  a,b,c,d=map(int,re.findall(r'\d+',e.get('bounds')))
+                  if d>b and c>a:
+                      print((a+c)//2,(b+d)//2)
+                      break
+          PY
+          )
+            if [ -z "$pos" ]; then
+              cp /tmp/ui.xml captures/miss.xml
+              adb_run exec-out screencap -p > captures/miss.png
+              echo "Missing $1"
+              grep -o 'text="[^"]*"' /tmp/ui.xml | cut -c1-140 || true
+              return 1
+            fi
+            adb_run shell input tap $pos
+            sleep 2
+          }
+          # Isolated emulator only. Fill a copy of the newly created database.
+          test "$(adb_run shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          package=io.qzxy.lite.statstest
+          adb_run shell am force-stop "$package"
+          adb_run root || true
+          sleep 4
+          timeout 40 "$adb" wait-for-device
+          db="/data/data/$package/databases/journal.db"
+          adb_run pull "$db" /tmp/journal.db
+          python - <<'PY'
+          import datetime as dt, json, sqlite3
+          c=sqlite3.connect('/tmp/journal.db')
+          c.execute('create table if not exists visits(d TEXT,m INTEGER,s INTEGER,k TEXT,t INTEGER,e TEXT,g INTEGER,p INTEGER)')
+          c.execute('create table if not exists plans(id INTEGER PRIMARY KEY,monday TEXT,courses TEXT)')
+          c.execute('pragma user_version=2')
+          now=dt.date.today()
+          start=dt.date(now.year-(now.month==1),9 if now.month>=8 or now.month==1 else 2,1)
+          monday=start+dt.timedelta(days=(-start.weekday())%7)
+          courses=[dict(day=i%5,first=k,last=k+1,room=['A301','B215','A301'][i%3],
+                   name='课程'+str(i),teacher='',parity=i%3,**{'from':1,'to':16}) for i,k in enumerate([1,3,5,7,9,3,5,1,5])]
+          c.execute('insert or replace into plans values(?,?,?)',(2*monday.year+int(monday.month==9),str(monday),json.dumps(courses)))
+          for day in range(min(120,(now-monday).days+1)):
+              if day%7==6: continue
+              for j,key in enumerate(['week','room','pay','week','torch','week','score']):
+                  n=day*7+j+1
+                  m=(480+j*93+(day*17)%90)%1440
+                  v=(str(monday+dt.timedelta(days=day)),m,n,key)
+                  game=n if key=='torch' else 0
+                  for t,e in [(0,'open'),(0,'tap'),(90000 if game else 0 if key=='pay' else 12000+day*200,'')]:
+                      c.execute('insert into visits values(?,?,?,?,?,?,?,?)',v+(t,e,game,(n*13)%173 if game else 0))
+          c.commit()
+          PY
+          adb_run shell "rm -f $db-wal $db-shm"
+          adb_run push /tmp/journal.db /data/local/tmp/journal.db
+          adb_run shell "cat /data/local/tmp/journal.db > $db"
+          adb_run shell am start -W -n "$package/io.qzxy.lite.preview.TimetableActivity"
+          sleep 4
+          tap_text '知道了，开始使用|不同意，继续使用' || true
+          sleep 3
+          tap_text '稍后|以后再说|暂不' || true
+          adb_run exec-out screencap -p > captures/home.png
+          adb_run shell input swipe 495 1630 495 550 360
+          sleep 2
+          adb_run exec-out screencap -p > captures/dashboard.png
+          tap_text '学期手账'
+          sleep 1
+          adb_run exec-out screencap -p > captures/00.png
+          "$adb" shell screenrecord --time-limit 150 --size 720x1440 /sdcard/journal.mp4 &
+          sleep 1
+          adb_run shell input tap 540 920
+          sleep 4
+          for i in $(seq 1 8); do
+            if [ "$i" = 7 ]; then
+              adb_run exec-out screencap -p > captures/card.png
+              adb_run shell input tap 540 665
+              sleep 3
+            fi
+            adb_run exec-out screencap -p > "captures/0$i.png"
+            if [ "$i" != 8 ]; then tap_text '下一章' || { adb_run shell input tap 952 1975; sleep 3; }; fi
+          done
+          adb_run shell pkill -2 screenrecord || true
+          sleep 3
+          adb_run pull /sdcard/journal.mp4 captures/
+          adb_run shell input swipe 400 1610 400 1030 400
+          sleep 1
+          for style in 青春校园 液态玻璃 复古手账; do
+            tap_text '保存相册'
+            tap_text "$style"
+          done
+          adb_run pull /sdcard/Pictures/CampusKit captures/
+          test "$(find captures/CampusKit -name '*.png' | wc -l)" -eq 3
+          tap_text '1080p'
+          tap_text '保存相册'
+          adb_run shell ls -t /sdcard/Pictures/CampusKit > /tmp/posters
+          adb_run pull "/sdcard/Pictures/CampusKit/$(head -1 /tmp/posters | tr -d '\r')" captures/large.png
+          adb_run shell input keyevent 4
+          sleep 2
+          tap_text '设置'
+          adb_run exec-out screencap -p > captures/settings.png
+          tap_text '主题'
+          tap_text '主题'
+          adb_run shell input keyevent 4
+          sleep 2
+          adb_run exec-out screencap -p > captures/dark.png
+          adb_run shell input tap 540 920
+          sleep 3
+          adb_run exec-out screencap -p > captures/resume.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: journal-captures
+          path: captures
+      - name: Compare unsigned beta sizes with PR base
+        if: always()
+        shell: bash
+        run: |
+          feature=$(stat -c%s "$(head -1 "$RUNNER_TEMP/playtest-inputs")")
+          git restore --source="${{ github.event.pull_request.base.sha }}" -- client/android
+          bash ./gradlew --init-script "$RUNNER_TEMP/central-mirror.gradle" --no-daemon --dependency-verification strict \
+            -PstatsTest=true -Pg1.campusBeta.versionName=2.7.1-beta.31 -Pg1.campusBeta.versionCode=1997 :app:assembleCampusBeta
+          baseline=$(stat -c%s "$(head -1 "$RUNNER_TEMP/playtest-inputs")")
+          echo "APK_SIZE baseline=$baseline feature=$feature delta=$((feature-baseline))"
