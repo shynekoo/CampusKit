@@ -248,7 +248,7 @@ public final class TimetableActivity extends SettingsPage implements App.Themed 
         String target="cn.com.yunma.school.app";
         Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("pay.xiaofubao.com://school?pageId=payCode"));
         intent.setClassName(target,"com.yunma.app.ui.main.MainActivity");
-        if(tryStart(intent))return;
+        if(tryStart(intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)))return;
         Intent fallback=getPackageManager().getLaunchIntentForPackage(target);
         if(fallback!=null && tryStart(fallback)) {
             android.widget.Toast.makeText(this,"已打开易校园，请点击付款码。",android.widget.Toast.LENGTH_LONG).show();return;
