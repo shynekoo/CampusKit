@@ -69,10 +69,15 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
     val still=reduced || LocalCampusMotion.current.intensity<=0
     var now by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while(true) { delay(30000); now=LocalDate.now() } }
+    var loadFailed by remember { mutableStateOf(false) }
     val data by produceState<Pair<List<Visit>,List<Report>>?>(null,version,now) {
+        loadFailed=false
+        try {
         JournalLog.flush()
         val rows=JournalLog.read()
         value=withContext(Dispatchers.Default) { rows to books(page,rows,now).map { Report(it,rows,now) } }
+        } catch(e:CancellationException) { throw e }
+        catch(e:Exception) { loadFailed=true }
     }
     val images by produceState<List<Bitmap>?>(null) {
         value=withContext(Dispatchers.IO) {
@@ -87,6 +92,15 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
     }
     fun close() { when { settings->settings=false; selected!=-1->selected=-1; else->exit() } }
     Dialog(::close,DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
+        val host=androidx.compose.ui.platform.LocalView.current
+        SideEffect {
+            (host.parent as? DialogWindowProvider)?.window?.let { window ->
+                androidx.core.view.WindowCompat.getInsetsController(window,host).apply {
+                    isAppearanceLightStatusBars=!dark
+                    isAppearanceLightNavigationBars=!dark
+                }
+            }
+        }
         val reports=data?.second.orEmpty()
         val art=images
         val report=reports.find { it.book.id==selected }
@@ -101,9 +115,13 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
             audio.chime()
         }
         MaterialTheme(colorScheme=if(dark) darkColorScheme(primary=Color(0xFFFFC998)) else lightColorScheme(primary=if(fall) Color(0xFF934427) else Color(0xFF266655))) {
-            Surface(Modifier.fillMaxSize(),color=bg) {
+            Surface(Modifier.fillMaxSize(),color=bg,contentColor=MaterialTheme.colorScheme.onSurface) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(.16f),Color.Transparent))).safeDrawingPadding()) {
-                    if(art==null || reports.isEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    if(loadFailed) Column(Modifier.align(Alignment.Center).padding(24.dp)) {
+                        Detail("手账暂时无法读取，请检查设备存储空间。")
+                        Button({version++}) { Text("重新加载") }
+                        TextButton(exit) { Text("返回首页") }
+                    } else if(art==null || reports.isEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center))
                     else AnimatedContent(if(settings) -2 else report?.book?.id?:-1,transitionSpec={
                         (fadeIn(tween(if(still)0 else 380))+scaleIn(initialScale=.91f,animationSpec=tween(if(still)0 else 430))) togetherWith fadeOut(tween(if(still)0 else 240))
                     },label="book") { id ->
@@ -350,7 +368,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                             3 -> {
                                 var byTime by remember { mutableStateOf(false) }
                                 var all by remember { mutableStateOf(false) }
-                                Heading(if(r.ranks.isEmpty()) "等你探索校园" else r.favorite())
+                                Heading(if(r.ranks.isEmpty()) "等你探索校园" else if(byTime) names[r.ranks.maxByOrNull { it.ms }?.key]?:"校园日常" else r.favorite())
                                 TextButton({byTime=!byTime}) { Text(if(byTime)"按时长排序 · 切换为次数" else "按次数排序 · 切换为时长") }
                                 AnimatedContent(byTime,label="ranking") { time ->
                                     val list=if(time) r.ranks.sortedByDescending { it.ms } else r.ranks
@@ -368,7 +386,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                                     else -> v.key
                                                 })
                                                 Text("  ${n+1}  ${names[v.key]?:v.key}",Modifier.weight(1f))
-                                                Text("%.1f%%".format(fraction*100))
+                                                Text(if(time && v.key in external)"—" else "%.1f%%".format(fraction*100))
                                             }
                                             LinearProgressIndicator(progress={fraction*entry.value},modifier=Modifier.fillMaxWidth())
                                             Text("${v.count} 次   ·   "+if(v.key in external)"停留时长不可统计" else lengthText(v.ms))
@@ -470,7 +488,7 @@ private fun exitImport(page:TimetableActivity) {
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    val preview by produceState<Bitmap?>(null,style,fields,large,retry) {
+    val preview by produceState<Bitmap?>(null,r,style,fields,large,retry) {
         value=null
         failed=false
         val request=runCatching { withContext(Dispatchers.Default) { poster(r,art,letter,style,fields,r.favorite(),if(large)1.5f else 1f) } }
