@@ -248,6 +248,23 @@ jobs:
             tap_text "$style"
           done
           adb_run pull /sdcard/Pictures/CampusKit captures/
+          test "$(find captures/CampusKit -name '*.png' | wc -l)" -eq 3
+          tap_text '1080p'
+          tap_text '保存相册'
+          adb_run shell ls -t /sdcard/Pictures/CampusKit > /tmp/posters
+          adb_run pull "/sdcard/Pictures/CampusKit/$(head -1 /tmp/posters | tr -d '\r')" captures/large.png
+          adb_run shell input keyevent 4
+          sleep 2
+          tap_text '设置'
+          adb_run exec-out screencap -p > captures/settings.png
+          tap_text '主题'
+          tap_text '主题'
+          adb_run shell input keyevent 4
+          sleep 2
+          adb_run exec-out screencap -p > captures/dark.png
+          adb_run shell input tap 540 920
+          sleep 3
+          adb_run exec-out screencap -p > captures/resume.png
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

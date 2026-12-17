@@ -35,7 +35,8 @@ internal class Report(val book:Book,all:List<Visit>,today:LocalDate) {
     private val visits=all.filter { it.date in book.from..book.to }
     val first=all.minOfOrNull { it.date }?.takeIf { it<=minOf(book.to,today) }
     val span=first?.let { ChronoUnit.DAYS.between(it,minOf(book.to,today))+1 }?:0
-    val days=visits.map { it.date }.distinct().size
+    val dates=visits.map { it.date }.toSet()
+    val days=dates.size
     val elapsed=(ChronoUnit.DAYS.between(book.from,minOf(today,book.to))+1).coerceAtLeast(1)
     val total=visits.sumOf { it.duration }
     val sessions=visits.groupBy { it.session }

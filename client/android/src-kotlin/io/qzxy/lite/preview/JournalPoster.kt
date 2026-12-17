@@ -42,7 +42,10 @@ internal fun poster(r:Report,picture:Bitmap,letter:String,style:Int,fields:Set<I
     }
     c.drawColor(if(style==2) 0xfff4e4c6.toInt() else 0xfffaf8f3.toInt())
     if(style==1) {
+        c.drawColor(ink)
+        p.alpha=30
         c.drawBitmap(picture,null,RectF(-420f,0f,1500f,1920f),p)
+        p.alpha=255
         c.drawColor(0x55ffffff)
         panel(RectF(44f,40f,1036f,1876f),68f,0xeaffffff.toInt())
     }
@@ -55,7 +58,7 @@ internal fun poster(r:Report,picture:Bitmap,letter:String,style:Int,fields:Set<I
     val side=if(style==0) 760f else 670f
     val rect=RectF(540-side/2,175f,540+side/2,175+side)
     c.save()
-    c.clipPath(Path().apply { addRoundRect(rect,if(style==1) 335f else 22f,if(style==1) 335f else 22f,Path.Direction.CW) })
+    c.clipPath(Path().apply { addRoundRect(rect,if(style==1) 120f else 22f,if(style==1) 120f else 22f,Path.Direction.CW) })
     p.alpha=255
     c.drawBitmap(picture,null,rect,p)
     c.restore()
@@ -63,9 +66,14 @@ internal fun poster(r:Report,picture:Bitmap,letter:String,style:Int,fields:Set<I
         panel(RectF(405f,134f,675f,192f),2f,0xaad9ac62.toInt())
         c.rotate(4f,540f,550f)
     }
-    text("科信小助手   /   学期手账                         "+r.book.label,84,76,32)
+    text("科信小助手   /   学期手账",84,76,31,width=420)
+    text(r.book.label,588,76,30,width=415)
     text(titles[r.personality],84,960,80,ink,true)
     text(letter,84,1090,40,0xff343239.toInt())
+    p.color=ink
+    p.alpha=72
+    p.strokeWidth=2f
+    c.drawLine(84f,1314f,996f,1314f,p)
     val data=listOf("相伴时光" to "${r.span} 天","见面日" to "${r.days} 天","一起度过" to lengthText(r.total),
         "常用功能" to top,"计划课时" to if(r.periods>0) r.periods.toString() else "—","跳一跳最高分" to (r.scores.maxOrNull()?.toString()?:"—"))
     fields.sorted().forEachIndexed { n,i ->

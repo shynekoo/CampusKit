@@ -22,7 +22,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
@@ -79,7 +78,11 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
         value=withContext(Dispatchers.IO) {
             val a=BitmapFactory.decodeResource(page.resources,R.drawable.journal)
             val b=BitmapFactory.decodeResource(page.resources,R.drawable.scenes)
-            List(20) { a.tile(it) }+List(8) { b.tile(it,2,4) }
+            val sample=BitmapFactory.Options().apply { inSampleSize=4 }
+            List(20) { a.tile(it) }+List(8) { b.tile(it,2,4) }+listOf(
+                BitmapFactory.decodeResource(page.resources,R.drawable.jump_cat_portrait,sample),
+                BitmapFactory.decodeResource(page.resources,R.drawable.jump_pad_00,sample)
+            )
         }
     }
     fun close() { when { settings->settings=false; selected!=-1->selected=-1; else->exit() } }
@@ -246,9 +249,11 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                 val drift=if(calm) null else rememberInfiniteTransition(label="drift").animateFloat(0f,1f,
                     infiniteRepeatable(tween(3400,easing=LinearEasing),RepeatMode.Reverse),label="light")
                 var hour by remember { mutableIntStateOf(r.peak) }
+                var selectedHour by remember { mutableStateOf(false) }
                 val scene=when {
+                    i==2 && !selectedHour -> 22
                     i==2 && hour in 5..9 -> 20
-                    i==2 && hour in 10..15 -> 23
+                    i==2 && hour in 10..15 -> 17
                     i==2 && hour in 16..18 -> 27
                     else -> 20+i
                 }
@@ -267,10 +272,20 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                 translationX=((drift?.value?:.5f)-.5f)*size.width*.045f
                             },contentScale=ContentScale.Crop)
                             }
-                            if(i==5) Image(painterResource(R.drawable.jump_cat_portrait),"橘猫",
-                                Modifier.align(Alignment.BottomCenter).size(70.dp).graphicsLayer {
-                                    translationY=-size.height*abs(sin((drift?.value?:0f)*9.425f))
-                                })
+                            if(i==5) {
+                                val cat=remember(art) { art[28].asImageBitmap() }
+                                Image(art[29].asImageBitmap(),null,Modifier.align(Alignment.BottomCenter).size(104.dp)
+                                    .graphicsLayer { scaleX=entry.value;scaleY=entry.value })
+                                Canvas(Modifier.align(Alignment.BottomCenter).padding(bottom=39.dp).size(88.dp)) {
+                                    val progress=abs(sin((drift?.value?:0f)*9.425f))
+                                    val frame=(progress*29).roundToInt()
+                                    val cell=cat.width/6
+                                    drawImage(cat,srcOffset=IntOffset(frame%6*cell,frame/6*cell),
+                                        srcSize=IntSize(cell,cell),
+                                        dstOffset=IntOffset(0,-(progress*size.height*.52f).roundToInt()),
+                                        dstSize=IntSize(size.width.toInt(),size.height.toInt()))
+                                }
+                            }
                             if(!calm) Canvas(Modifier.matchParentSize()) {
                                 repeat(13) { n ->
                                     val t=drift?.value?:0f
@@ -284,8 +299,22 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                         when(i) {
                             0 -> {
                                 Heading(r.first?.toString()?:"从今天起，慢慢写")
-                                Detail("这是我们在手账里的首次记录。")
+                                Detail(if(r.first==null)"这一学期还没有使用记录。" else "这是我们在手账里的首次记录。")
                                 Heading("相伴 ${(r.span*entry.value).roundToInt()} 天")
+                                val activeDays=r.dates
+                                val highlight=MaterialTheme.colorScheme.primary
+                                Canvas(Modifier.fillMaxWidth().height(82.dp)) {
+                                    val weeks=((r.book.to.toEpochDay()-r.book.from.toEpochDay())/7+1).toInt()
+                                    val dx=size.width/weeks
+                                    val dy=size.height/7
+                                    val radius=min(dx,dy)*.33f
+                                    for(n in 0 until weeks*7) {
+                                        val date=r.book.from.plusDays(n.toLong())
+                                        if(date>r.book.to) break
+                                        drawCircle(highlight.copy(if(date in activeDays) .9f else .12f),radius,
+                                            Offset((n/7+.5f)*dx,(n%7+.5f)*dy))
+                                    }
+                                }
                                 Detail("这个学期，有 ${r.days} 天我们在这里见面。\n很高兴，平常的日子也有了可以翻回去的一页。")
                             }
                             1 -> {
@@ -302,6 +331,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                     awaitPointerEventScope {
                                         while(true) {
                                             val e=awaitPointerEvent().changes.first()
+                                            selectedHour=true
                                             hour=(e.position.x*24/size.width).toInt().coerceIn(0,23)
                                         }
                                     }
@@ -353,6 +383,17 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                 Button({exitImport(page)}) { Text("导入课表") }
                             } else {
                                 Heading("${r.periods} 个计划课时")
+                                val load=remember(r) { r.lessons.groupBy { it.week }.mapValues { (_,list)-> list.sumOf { it.last-it.first+1 } } }
+                                val ink=MaterialTheme.colorScheme.primary
+                                Canvas(Modifier.fillMaxWidth().height(74.dp)) {
+                                    val step=size.width/(load.keys.maxOrNull()?:1)
+                                    val peak=load.values.maxOrNull()?.coerceAtLeast(1)?:1
+                                    load.forEach { (week,v) ->
+                                        val h=size.height*entry.value*v/peak
+                                        drawRoundRect(ink.copy(if(week==r.busy)1f else .33f),Offset(step*(week-.86f),size.height-h),
+                                            androidx.compose.ui.geometry.Size(step*.72f,h),androidx.compose.ui.geometry.CornerRadius(6f))
+                                    }
+                                }
                                 Detail("早八    ${r.lessons.count { it.start.startsWith("08:") }} 次        晚课    ${r.lessons.count { it.start>="18:00" }} 次")
                                 HorizontalDivider()
                                 Detail("第 ${r.busy} 周，课表排得最满。\n最常出现的教室    ${r.room?:"未注明"}")
