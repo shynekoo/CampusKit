@@ -32,7 +32,9 @@ import kotlin.math.*
 
 private val chapters="初次见面 时间足迹 时光图鉴 校园日常 课程回忆 娱乐时光 学期人格 学期明信片".split(" ")
 private val paper=RoundedCornerShape(26.dp)
-private val names=mapOf("week" to "课表","scan" to "趣智校园","pay" to "易校园","parcel" to "取件身份码",
+private val names=mapOf("import" to "导入课表","device" to "用水设备","privacy" to "数据与隐私",
+    "changes" to "更新日志","diag" to "诊断","stats" to "匿名统计","notice" to "公告","eduAccount" to "教务账号",
+    "waterAccount" to "慧生活账号","scanAccount" to "趣智账号","week" to "课表","scan" to "趣智校园","pay" to "易校园","parcel" to "取件身份码",
     "water" to "慧生活","torch" to "跳一跳","score" to "成绩","room" to "空教室","eval" to "学生评价",
     "check" to "学业情况","cap" to "教务系统","school" to "河工程官网","globe" to "科信官网","mail" to "意见反馈",
     "more" to "更多","theme" to "外观与主题","refresh" to "检查更新")
@@ -118,7 +120,7 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                 option("触觉反馈","touch",touch){touch=it}
                                 option("减少动态效果","still",reduced){reduced=it}
                                 OutlinedButton({theme=(theme+1)%3;prefs.edit().putInt("theme",theme).apply()}) { Text("主题 · "+listOf("跟随系统","浅色","深色")[theme]) }
-                                Detail("从 ${data?.first?.firstOrNull()?.date?:"今天"} 开始记录。旧版使用明细无法回溯。\n按本地自然日去重，日均只计算使用日。离开超过半分钟再回来算新一次打开，后台时长不计。按进入前台的时刻比较早晚，凌晨四点前排在前一生活日末尾。小时图按实际钟点拆分。\n学期优先采用课表开学周，默认二十周。假期记录保留，可调整日期纳入。课程仅代表已导入的安排，未同步的停调课无法推断。")
+                                Detail("从 ${data?.first?.minOfOrNull { it.date }?:"今天"} 开始记录。旧版使用明细无法回溯。\n按本地自然日去重，日均只计算使用日。离开超过半分钟再回来算新一次打开，后台时长不计。按进入前台的时刻比较早晚，凌晨四点前排在前一生活日末尾。小时图按实际钟点拆分。\n学期优先采用课表开学周，默认二十周。假期记录保留，可调整日期纳入。课程仅代表已导入的安排，未同步的停调课无法推断。")
                                 Heading("学期范围")
                                 reports.forEach { item ->
                                     val b=item.book
@@ -243,7 +245,13 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                 }
                 val drift=if(calm) null else rememberInfiniteTransition(label="drift").animateFloat(0f,1f,
                     infiniteRepeatable(tween(3400,easing=LinearEasing),RepeatMode.Reverse),label="light")
-                val scene=art[20+i]
+                var hour by remember { mutableIntStateOf(r.peak) }
+                val scene=when {
+                    i==2 && hour in 5..9 -> 20
+                    i==2 && hour in 10..15 -> 23
+                    i==2 && hour in 16..18 -> 27
+                    else -> 20+i
+                }
                 Column(Modifier.fillMaxSize().graphicsLayer {
                     val distance=if(calm)0f else pager.getOffsetDistanceInPages(i).coerceIn(-1f,1f)
                     rotationX=distance*10
@@ -253,10 +261,12 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                     verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     if(i!=6 && i!=7) {
                         Box(Modifier.fillMaxWidth().heightIn(max=240.dp).aspectRatio(2f).clip(paper)) {
-                            Image(scene.asImageBitmap(),null,Modifier.fillMaxSize().graphicsLayer {
+                            Crossfade(scene,animationSpec=tween(if(calm)0 else 480),label="daylight") { frame ->
+                            Image(art[frame].asImageBitmap(),null,Modifier.fillMaxSize().graphicsLayer {
                                 scaleX=1.06f;scaleY=1.06f
                                 translationX=((drift?.value?:.5f)-.5f)*size.width*.045f
                             },contentScale=ContentScale.Crop)
+                            }
                             if(i==5) Image(painterResource(R.drawable.jump_cat_portrait),"橘猫",
                                 Modifier.align(Alignment.BottomCenter).size(70.dp).graphicsLayer {
                                     translationY=-size.height*abs(sin((drift?.value?:0f)*9.425f))
@@ -285,7 +295,6 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                 Detail("使用日平均    ${lengthText(r.total/r.days.coerceAtLeast(1))}\n最长一次        ${lengthText(r.longest)}")
                             }
                             2 -> {
-                                var hour by remember { mutableIntStateOf(r.peak) }
                                 Heading(if(r.total==0L)"静候第一束光" else "${r.peak} 点，最常相遇")
                                 Text("%02d:00 — %02d:00     ".format(hour,hour+1)+lengthText(r.hours[hour]))
                                 val accent=MaterialTheme.colorScheme.primary
@@ -321,7 +330,13 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                         list.take(if(all) list.size else 3).forEachIndexed { n,v ->
                                             val fraction=amount(v).toFloat()/sum
                                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                                MainIcon(if(v.key=="week")"calendar" else v.key)
+                                                MainIcon(when(v.key) {
+                                                    "week","import" -> "calendar"
+                                                    "device","waterAccount" -> "water"
+                                                    "scanAccount","eduAccount" -> "user"
+                                                    "diag","changes","stats","notice","privacy" -> "more"
+                                                    else -> v.key
+                                                })
                                                 Text("  ${n+1}  ${names[v.key]?:v.key}",Modifier.weight(1f))
                                                 Text("%.1f%%".format(fraction*100))
                                             }
@@ -353,7 +368,18 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                             6 -> {
                                 var shown by remember { mutableStateOf(false) }
                                 val angle by animateFloatAsState(if(shown || skip)180f else 0f,if(calm)snap() else tween(820),label="turn")
-                                Column(Modifier.fillMaxWidth().background(if(angle<90)Color(0xFF142443) else Color(inks[kind]).copy(.13f),paper).padding(18.dp),
+                                val shade by animateColorAsState(if(angle<90) Color(0xFF142443) else Color(inks[kind]).copy(.13f),
+                                    tween(if(calm)0 else 360),label="reveal")
+                                Column(Modifier.fillMaxWidth().background(shade,paper).clip(paper).drawBehind {
+                                    if(angle<90) {
+                                        val t=drift?.value?:0f
+                                        repeat(18) { n ->
+                                            val u=n*2.4f+t*.35f
+                                            drawCircle(Color(0xFFFFDB87).copy(.7f),2.dp.toPx(),
+                                                Offset(size.width*(.5f+.47f*cos(u)),size.height*(.48f+.44f*sin(u))))
+                                        }
+                                    }
+                                }.padding(18.dp),
                                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
                                     Image(art[if(angle<90)19 else kind].asImageBitmap(),null,Modifier.widthIn(max=260.dp).fillMaxWidth().aspectRatio(1f).graphicsLayer {
                                         rotationY=if(angle<90)angle else angle-180;cameraDistance=density*12
@@ -361,8 +387,18 @@ private fun Report.favorite()=ranks.firstOrNull { it.count>0 }?.let { names[it.k
                                     }.clip(paper).clickable { click();shown=!shown },contentScale=ContentScale.Crop)
                                     if(angle<90) Text("点击揭晓你的学期人格",Modifier.clickable {click();shown=true},color=Color.White)
                                     else {
-                                        Heading(titles[kind])
-                                        Text(letter,Modifier.graphicsLayer { alpha=((angle-90)/90).coerceIn(0f,1f) },fontSize=17.sp,lineHeight=29.sp)
+                                        val reveal=remember { Animatable(if(calm)1f else 0f) }
+                                        LaunchedEffect(calm) { if(calm) reveal.snapTo(1f) else reveal.animateTo(1f,tween(1100)) }
+                                        Box(Modifier.graphicsLayer {
+                                            alpha=(reveal.value*3).coerceAtMost(1f)
+                                            translationY=(1-alpha)*28f
+                                        }) { Heading(titles[kind]) }
+                                        letter.split("。").filter { it.isNotEmpty() }.forEachIndexed { index,line ->
+                                            Text(line+"。",Modifier.graphicsLayer {
+                                                alpha=(reveal.value*2.5f-.5f-index*.5f).coerceIn(0f,1f)
+                                                translationY=(1-alpha)*20f
+                                            },fontSize=17.sp,lineHeight=28.sp)
+                                        }
                                         TextButton({shown=false;skip=false}) { Text("重新揭晓") }
                                     }
                                 }

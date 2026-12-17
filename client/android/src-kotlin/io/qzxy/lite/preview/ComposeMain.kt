@@ -502,7 +502,7 @@ private fun CampusAccountScreen(page: TimetableActivity, revision: Int, bottomCl
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .then(anchor.modifier).clickable {
                                     anchor.open(if (entry.icon in listOf("scan", "water")) "account" else entry.icon) {
-                                        JournalLog.enter(entry.icon)
+                                        JournalLog.enter(when(entry.icon) { "scan" -> "scanAccount"; "water" -> "waterAccount"; else -> entry.icon })
                                         entry.action.run()
                                     }
                                 }.padding(14.dp),

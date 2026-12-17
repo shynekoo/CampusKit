@@ -12,12 +12,19 @@ import org.json.JSONArray
 import java.io.*
 
 
-private class LogDb(c:Context):SQLiteOpenHelper(c,"journal.db",null,1) {
+private class LogDb(c:Context):SQLiteOpenHelper(c,"journal.db",null,2) {
     override fun onCreate(db:SQLiteDatabase) {
         db.execSQL("CREATE TABLE visits(d TEXT,m INTEGER,s INTEGER,k TEXT,t INTEGER,e TEXT,g INTEGER,p INTEGER)")
         db.execSQL("CREATE INDEX byDay ON visits(d)")
+        createArchive(db)
     }
-    override fun onUpgrade(db:SQLiteDatabase,old:Int,new:Int) = error("Unsupported journal schema")
+    private fun createArchive(db:SQLiteDatabase) {
+        db.execSQL("CREATE TABLE plans(id INTEGER PRIMARY KEY,monday TEXT NOT NULL,courses TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX bySession ON visits(s)")
+    }
+    override fun onUpgrade(db:SQLiteDatabase,old:Int,new:Int) {
+        if(old<2) createArchive(db)
+    }
 }
 
 internal object JournalLog:Application.ActivityLifecycleCallbacks {
@@ -25,6 +32,7 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
     private val scope = CoroutineScope(SupervisorJob()+queue)
     private lateinit var db:LogDb
     private val active = mutableSetOf<Activity>()
+    private val destinations=java.util.WeakHashMap<Activity,String>()
     private var session=0L
     private var lastStop=-60000L
     private var tick=0L
@@ -62,13 +70,8 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
     fun flush(event:String="") {
         val now=SystemClock.elapsedRealtime()
         if(active.isNotEmpty()) {
-            var left=(now-tick).coerceAtLeast(0)
-            var at=Instant.ofEpochMilli(wall).atZone(zone)
-            while(left>0) {
-                val part=minOf(left,Duration.between(at,at.truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1)).toMillis().coerceAtLeast(1))
+            splitHours(Instant.ofEpochMilli(wall).atZone(zone),now-tick) { at,part ->
                 record(at,part,"")
-                left-=part
-                at=at.plus(Duration.ofMillis(part))
             }
         }
         tick=now
@@ -104,6 +107,24 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
         playing=running
         if(fresh || changed) flush(if(fresh) "game" else "score")
     }
+    private fun screen(a:Activity):String? = when(a.javaClass.simpleName) {
+        "AcademicActivity" -> if(a.intent.getStringExtra("mode")=="rooms") "room" else "score"
+        "AcademicStatusActivity" -> "check"
+        "EvaluationActivity" -> "eval"
+        "EduTimetableImportActivity" -> "import"
+        "EduPortalActivity" -> "cap"
+        "LifeDeviceActivity" -> "device"
+        "AppearanceActivity" -> "theme"
+        "PrivacyActivity" -> "privacy"
+        "StatisticsActivity" -> "stats"
+        "NoticeActivity" -> "notice"
+        "ChangelogActivity" -> "changes"
+        "FeedbackActivity" -> "mail"
+        "DiagActivity" -> "diag"
+        "EduAccountActivity" -> "eduAccount"
+        "AccountInfoActivity" -> if(a.intent.getBooleanExtra("life798",false)) "waterAccount" else "scanAccount"
+        else -> null
+    }
     override fun onActivityResumed(a:Activity) {
         if(a in active) return
         if(active.isEmpty()) {
@@ -111,10 +132,18 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
             val fresh=tick-lastStop>30000 || session==0L
             if(fresh) session=System.currentTimeMillis()
             active.add(a)
-            flush(if(fresh) "open" else "resume")
+            if(fresh) flush("open") else if(tick-lastStop>1000) flush("resume")
             handler.postDelayed(heartbeat,30000)
         } else active.add(a)
-        if(a is TimetableActivity && feature!="journal") back()
+        if(a is TimetableActivity) {
+            if(feature!="journal") back()
+        } else {
+            val prior=destinations[a]
+            val key=prior?:screen(a)?:feature
+            if(prior==null && key!=feature && key !in external) enter(key)
+            else { flush(); feature=key }
+            destinations[a]=key
+        }
     }
     override fun onActivityPaused(a:Activity) {
         if(a !in active) return
@@ -127,6 +156,21 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
     override fun onActivityStarted(a:Activity) {}
     override fun onActivityStopped(a:Activity) {}
     override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
+
+    suspend fun archive(live:Map<Int,Pair<LocalDate,String>>) = withContext(queue) {
+        val stored=mutableMapOf<Int,Pair<LocalDate,String>>()
+        val sql=db.writableDatabase
+        sql.rawQuery("SELECT * FROM plans",null).use { c ->
+            while(c.moveToNext()) stored[c.getInt(0)]=LocalDate.parse(c.getString(1)) to c.getString(2)
+        }
+        live.forEach { (id,v) ->
+            if(stored[id]!=v) {
+                sql.execSQL("INSERT OR REPLACE INTO plans VALUES(?,?,?)",arrayOf<Any>(id,v.first.toString(),v.second))
+                stored[id]=v
+            }
+        }
+        stored
+    }
 
     suspend fun read()=withContext(queue) {
         buildList {
@@ -141,15 +185,29 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
         if(action=="备份") {
             val rows=JSONArray()
             read().forEach { rows.put(JSONArray(listOf(it.date.toString(),it.minute,it.session,it.key,it.duration,it.event,it.game,it.score))) }
+            val plans=JSONArray()
+            archive(emptyMap()).forEach { (id,v) -> plans.put(JSONArray(listOf(id,v.first.toString(),v.second))) }
+            val payload=org.json.JSONObject().put("version",2).put("rows",rows).put("plans",plans)
             val stream=file.startWrite()
-            try { stream.write(rows.toString().toByteArray()); file.finishWrite(stream) }
+            try { stream.write(payload.toString().toByteArray()); file.finishWrite(stream) }
             catch(e:Exception) { file.failWrite(stream); throw e }
         } else {
-            val rows=if(action=="恢复") JSONArray(file.readFully().decodeToString()) else JSONArray()
+            val raw=if(action=="恢复") file.readFully().decodeToString() else "[]"
+            val payload=if(raw.startsWith("{")) org.json.JSONObject(raw) else null
+            if(payload!=null) require(payload.getInt("version")==2)
+            val rows=payload?.getJSONArray("rows")?:JSONArray(raw)
+            val plans=payload?.getJSONArray("plans")?:JSONArray()
             val sql=db.writableDatabase
             sql.beginTransaction()
             try {
                 sql.delete("visits",null,null)
+                sql.delete("plans",null,null)
+                for(i in 0 until plans.length()) {
+                    val v=plans.getJSONArray(i)
+                    val monday=LocalDate.parse(v.getString(1))
+                    require(term(monday)==v.getInt(0) && JSONArray(v.getString(2)).length()<=500)
+                    sql.execSQL("INSERT INTO plans VALUES(?,?,?)",arrayOf<Any>(term(monday),monday.toString(),v.getString(2)))
+                }
                 for(i in 0 until rows.length()) {
                     val r=rows.getJSONArray(i)
                     insert(Visit(LocalDate.parse(r.getString(0)),r.getInt(1).also { require(it in 0..1439) },
@@ -160,4 +218,4 @@ internal object JournalLog:Application.ActivityLifecycleCallbacks {
         }
     }
 }
-internal val external=setOf("pay","parcel","scan","school","globe")
+internal val external=setOf("pay","parcel","scan")

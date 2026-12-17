@@ -4,6 +4,11 @@ package io.qzxy.lite.preview
 import java.time.LocalDate
 
 fun main() {
+    val slices=mutableListOf<Pair<Int,Long>>()
+    splitHours(java.time.ZonedDateTime.parse("2026-12-31T23:59:59+08:00"),3603000) { t,n ->
+        slices.add(t.hour to n)
+    }
+    check(slices==listOf(23 to 1000L,0 to 3600000L,1 to 2000L))
     val d=LocalDate.of(2026,9,1)
     val b=Book(term(d),d,d.plusDays(139),emptyList())
     check(term(d)==term(LocalDate.of(2027,1,1)))

@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
-import java.time.LocalDate
+import java.time.*
 import java.time.temporal.ChronoUnit
 import kotlin.math.*
+
+/** Assign elapsed time along the instant timeline, including repeated DST hours. */
+internal inline fun splitHours(start:ZonedDateTime,elapsed:Long,emit:(ZonedDateTime,Long)->Unit) {
+    var left=elapsed
+    var at=start
+    while(left>0) {
+        val next=at.truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1)
+        val part=minOf(left,Duration.between(at,next).toMillis().coerceAtLeast(1))
+        emit(at,part)
+        left-=part
+        at=at.plus(Duration.ofMillis(part))
+    }
+}
 
 internal data class Visit(val date:LocalDate, val minute:Int, val session:Long, val key:String,
     val duration:Long, val event:String, val game:Long, val score:Int)
@@ -20,7 +33,7 @@ internal data class Rank(val key:String,val count:Int,val ms:Long)
 
 internal class Report(val book:Book,all:List<Visit>,today:LocalDate) {
     private val visits=all.filter { it.date in book.from..book.to }
-    val first=all.firstOrNull()?.date?.takeIf { it<=minOf(book.to,today) }
+    val first=all.minOfOrNull { it.date }?.takeIf { it<=minOf(book.to,today) }
     val span=first?.let { ChronoUnit.DAYS.between(it,minOf(book.to,today))+1 }?:0
     val days=visits.map { it.date }.distinct().size
     val elapsed=(ChronoUnit.DAYS.between(book.from,minOf(today,book.to))+1).coerceAtLeast(1)

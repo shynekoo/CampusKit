@@ -148,6 +148,7 @@ jobs:
           adb_run install playtest-dist/CampusKit-journal.apk
           adb_run shell wm size 1080x2160
           adb_run shell wm density 400
+          adb_run shell settings put system font_scale 1.0
           adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.TimetableActivity
           mkdir captures
           sleep 5
@@ -177,38 +178,70 @@ jobs:
             adb_run shell input tap $pos
             sleep 2
           }
-          tap_text '知道了，开始使用|不同意，继续使用|开始使用' || adb_run shell input keyevent 4
-          sleep 2
-          tap_text '以后再说|暂不更新|暂不|稍后再说' || true
+          # Isolated emulator only. Fill a copy of the newly created database.
+          test "$(adb_run shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          package=io.qzxy.lite.statstest
+          adb_run shell am force-stop "$package"
+          adb_run root || true
+          sleep 4
+          timeout 40 "$adb" wait-for-device
+          db="/data/data/$package/databases/journal.db"
+          adb_run pull "$db" /tmp/journal.db
+          python - <<'PY'
+          import datetime as dt, json, sqlite3
+          c=sqlite3.connect('/tmp/journal.db')
+          c.execute('create table if not exists visits(d TEXT,m INTEGER,s INTEGER,k TEXT,t INTEGER,e TEXT,g INTEGER,p INTEGER)')
+          c.execute('create table if not exists plans(id INTEGER PRIMARY KEY,monday TEXT,courses TEXT)')
+          c.execute('pragma user_version=2')
+          now=dt.date.today()
+          start=dt.date(now.year-(now.month==1),9 if now.month>=8 or now.month==1 else 2,1)
+          monday=start+dt.timedelta(days=(-start.weekday())%7)
+          courses=[dict(day=i%5,first=k,last=k+1,room=['A301','B215','A301'][i%3],
+                   name='课程'+str(i),teacher='',parity=i%3,**{'from':1,'to':16}) for i,k in enumerate([1,3,5,7,9,3,5,1,5])]
+          c.execute('insert or replace into plans values(?,?,?)',(2*monday.year+int(monday.month==9),str(monday),json.dumps(courses)))
+          for day in range(min(120,(now-monday).days+1)):
+              if day%7==6: continue
+              for j,key in enumerate(['week','room','pay','week','torch','week','score']):
+                  n=day*7+j+1
+                  m=(480+j*93+(day*17)%90)%1440
+                  v=(str(monday+dt.timedelta(days=day)),m,n,key)
+                  game=n if key=='torch' else 0
+                  for t,e in [(0,'open'),(0,'tap'),(90000 if game else 0 if key=='pay' else 12000+day*200,'')]:
+                      c.execute('insert into visits values(?,?,?,?,?,?,?,?)',v+(t,e,game,(n*13)%173 if game else 0))
+          c.commit()
+          PY
+          adb_run shell "rm -f $db-wal $db-shm"
+          adb_run push /tmp/journal.db /data/local/tmp/journal.db
+          adb_run shell "cat /data/local/tmp/journal.db > $db"
+          adb_run shell am start -W -n "$package/io.qzxy.lite.preview.TimetableActivity"
+          sleep 4
+          tap_text '知道了，开始使用|不同意，继续使用' || true
+          sleep 3
+          tap_text '稍后|以后再说|暂不' || true
           adb_run exec-out screencap -p > captures/home.png
-          if ! tap_text '学期手账'; then
-            adb_run shell input swipe 510 1730 510 480 500
-            if ! tap_text '学期手账'; then
-              adb_run shell input keyevent 4
-              sleep 1
-              adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.TimetableActivity
-              sleep 2
-              tap_text '知道了，开始使用|不同意，继续使用' || true
-              tap_text '学期手账'
-            fi
-          fi
-          adb_run exec-out screencap -p > captures/00.png
-          "$adb" shell screenrecord --time-limit 100 --size 720x1440 /sdcard/journal.mp4 &
-          sleep 1
-          tap_text '学年' || adb_run shell input tap 540 920
+          adb_run shell input swipe 495 1630 495 550 360
           sleep 2
+          adb_run exec-out screencap -p > captures/dashboard.png
+          tap_text '学期手账'
+          sleep 1
+          adb_run exec-out screencap -p > captures/00.png
+          "$adb" shell screenrecord --time-limit 150 --size 720x1440 /sdcard/journal.mp4 &
+          sleep 1
+          adb_run shell input tap 540 920
+          sleep 4
           for i in $(seq 1 8); do
             if [ "$i" = 7 ]; then
               adb_run exec-out screencap -p > captures/card.png
-              tap_text '点击揭晓'
+              adb_run shell input tap 540 665
+              sleep 3
             fi
             adb_run exec-out screencap -p > "captures/0$i.png"
-            if [ "$i" != 8 ]; then tap_text '下一章'; fi
+            if [ "$i" != 8 ]; then tap_text '下一章' || { adb_run shell input tap 952 1975; sleep 3; }; fi
           done
           adb_run shell pkill -2 screenrecord || true
           sleep 3
           adb_run pull /sdcard/journal.mp4 captures/
-          adb_run shell input swipe 400 1640 400 1110 400
+          adb_run shell input swipe 400 1610 400 1030 400
           sleep 1
           for style in 青春校园 液态玻璃 复古手账; do
             tap_text '保存相册'
