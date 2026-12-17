@@ -1,5 +1,7 @@
 # AGENT-HANDOFF · 科信小助手（CampusKit）接手指南
 
+> 最新接手入口：[docs/agent-handoff.md](docs/agent-handoff.md)。以下保留 2026-12-01 的交接记录；不要将旧版构建、发布或架构说明当成现状。
+
 供任意版本、任意 Agent 接手时快速对齐现状。原则：**以当前仓库代码和技术文档为准，不凭记忆推断**。
 本文只写现状与硬约束；逐轮排查过程不入库，需要时查 Git 历史与 [`CHANGELOG.md`](CHANGELOG.md)。
 
