@@ -1,8 +1,8 @@
 name: Journal verification
 
 on:
-  push:
-    branches: [feature/semester-journal]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.repository == 'shynekoo/CampusKit'
+    if: github.head_ref == 'feature/semester-journal' && github.repository == 'shynekoo/CampusKit'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -106,10 +106,10 @@ jobs:
             -alias playtest -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=CampusKit Emulator Test"
           mkdir -p playtest-dist
-            signed_apk=playtest-dist/CampusKit-journal.apk
-            "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
-            "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
-              --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
+          signed_apk=playtest-dist/CampusKit-journal.apk
+          "$apk_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$RUNNER_TEMP/playtest-aligned.apk"
+          "$apk_tools/apksigner" sign --ks "$RUNNER_TEMP/playtest.p12" --ks-key-alias playtest \
+            --ks-pass env:PLAYTEST_KEY_PASSWORD --out "$signed_apk" "$RUNNER_TEMP/playtest-aligned.apk"
           "$apk_tools/apksigner" verify --verbose "$signed_apk"
           "$apk_tools/aapt2" dump badging "$signed_apk" > "$RUNNER_TEMP/playtest-badging"
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
@@ -118,3 +118,85 @@ jobs:
         with:
           name: CampusKit-journal
           path: playtest-dist/*.apk
+      - name: Capture semester reader on Android
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          sdk=/usr/local/lib/android/sdk
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image='system-images;android-34;google_apis;x86_64'
+          sudo chmod a+rw /dev/kvm
+          "$manager" --install "$image"
+          printf 'no\n' | "$avdmanager" create avd --force --name jump-test --package "$image"
+          "$sdk/emulator/emulator" -avd jump-test -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$sdk/platform-tools/adb"
+          adb_run() {
+            timeout 35 "$adb" "$@"
+          }
+          trap 'adb_run logcat -d -s AndroidRuntime:E 2>/dev/null | tail -40 || true; adb_run emu kill >/dev/null 2>&1 || true; tail -n 40 "$RUNNER_TEMP/emulator.log"' EXIT
+          timeout 180 "$adb" wait-for-device
+          for attempt in $(seq 1 90); do
+            if [ "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb_run shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb_run shell input keyevent 82
+          adb_run install playtest-dist/CampusKit-journal.apk
+          adb_run shell wm size 1080x2160
+          adb_run shell wm density 400
+          adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.TimetableActivity
+          mkdir captures
+          sleep 5
+          tap_text() {
+            adb_run shell uiautomator dump /sdcard/ui.xml >/dev/null
+            adb_run exec-out cat /sdcard/ui.xml > /tmp/ui.xml
+            local pos
+            pos=$(python - "$1" <<'PY'
+          from xml.etree import ElementTree as ET
+          import re,sys
+          for e in ET.parse('/tmp/ui.xml').iter('node'):
+              if re.search(sys.argv[1],e.get('text','')):
+                  a,b,c,d=map(int,re.findall(r'\d+',e.get('bounds')))
+                  if d>b and c>a:
+                      print((a+c)//2,(b+d)//2)
+                      break
+          PY
+          )
+            test -n "$pos" || return 1
+            adb_run shell input tap $pos
+            sleep 2
+          }
+          tap_text '知道了，开始使用|不同意，继续使用' || true
+          if ! tap_text '学期手账'; then
+            adb_run shell input swipe 510 1730 510 480 500
+            tap_text '学期手账'
+          fi
+          adb_run exec-out screencap -p > captures/00.png
+          "$adb" shell screenrecord --time-limit 100 --size 720x1440 /sdcard/journal.mp4 &
+          sleep 1
+          tap_text '学年'
+          for i in $(seq 1 8); do
+            if [ "$i" = 7 ]; then
+              adb_run exec-out screencap -p > captures/card.png
+              tap_text '点击揭晓'
+            fi
+            adb_run exec-out screencap -p > "captures/0$i.png"
+            if [ "$i" != 8 ]; then tap_text '下一章'; fi
+          done
+          adb_run shell pkill -2 screenrecord || true
+          sleep 3
+          adb_run pull /sdcard/journal.mp4 captures/
+          for style in 青春校园 液态玻璃 复古手账; do
+            tap_text '保存相册'
+            tap_text "$style"
+          done
+          adb_run pull /sdcard/Pictures/CampusKit captures/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: journal-captures
+          path: captures
