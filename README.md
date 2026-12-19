@@ -61,6 +61,10 @@
 - **诊断日志**：默认关闭，只记录白名单字段，可导出脱敏后的故障报告
 - **更多与账号页**：数据与隐私（内含使用公告全文）、更新日志、开源许可（离线全文）、意见反馈
 
+## 仓库内小游戏
+
+- **橘猫快跑**：像素风闯关跑酷网页小游戏（HTML5 Canvas），纯前端、无需构建，支持键盘与触屏。在浏览器中打开 [`games/orange-cat-run/index.html`](games/orange-cat-run/index.html) 即可游玩，说明见 [`games/orange-cat-run/README.md`](games/orange-cat-run/README.md)。它不随 Android 安装包分发；背景音乐为第三方作品，版权归原权利人所有。
+
 ## 项目特色
 
 - **原生实现**：Java 与 Android View 承载现有业务，主界面、设置与小游戏等页面使用 Kotlin + Jetpack Compose
@@ -92,6 +96,7 @@ bash ./gradlew :core:check :app:assembleCampusRelease :app:assembleCampusBeta
 client/android   原生 Android 客户端（Activity / View / 主题 / 平台适配）
 client/core      不依赖 Android 的规则层：会话、解析、课表、用水状态机、更新校验
 client/fieldtest 正常用水控制的独立 source set，编入 campus 变体
+games/           网页小游戏（浏览器直接打开，不随 APK 分发）
 scripts/         构建、断言与发布辅助脚本
 docs/            架构、模块、构建、安全、诊断等文档
 delivery/        构建产物与历次发布说明
