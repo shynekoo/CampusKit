@@ -1,0 +1,35 @@
+{
+ "version": "2.4",
+ "code": 204,
+ "date": "2026-12-19",
+ "minApk": 204,
+ "page": "https://github.com/666chen666666/CampusKit/tree/feature/orange-cat-run/games/orange-cat-run",
+ "notes": [
+  "金币 / 小鱼 / 道具改为像素级贴合：必须真正碰到橘猫身体的可见像素才结算，磁铁也是先拉到身边再按像素吃",
+  "奖励关金币间距 18→22，不再挤成一团，整排金币同步轻微浮动；偶发道具留出 5px 间隙",
+  "Boss 关路线只放小鼠（吃鼠反击），把赛道留给 Boss 亲手投掷：鸦将军等 Boss 的投掷障碍恢复密集",
+  "新增应用内自动更新：左下角版本按钮可手动检查，发现新版后一键下载/校验/重启生效"
+ ],
+ "files": [
+  {
+   "path": "index.html",
+   "size": 151340,
+   "sha256": "d499b89602e689637805f308bf16e3d6a9bc6ccf0d4963562fc01b5168997b0a"
+  },
+  {
+   "path": "bgm/memories.mp3",
+   "size": 1297002,
+   "sha256": "0e53afcb05a16e1abf2aca117deacf9397b0c7c198175b9039570837517319d7"
+  },
+  {
+   "path": "bgm/qifeng.mp3",
+   "size": 1306271,
+   "sha256": "7c63a9ab4f5eff76291305488ef7c686d82acdc4158dc9d5c296b02f1c3eb632"
+  },
+  {
+   "path": "bgm/jybd.mp3",
+   "size": 731996,
+   "sha256": "2b0f32f5d43e6375b87761e7bac089366fa6ca5a4802f90a33d50dbfc39a7226"
+  }
+ ]
+}
