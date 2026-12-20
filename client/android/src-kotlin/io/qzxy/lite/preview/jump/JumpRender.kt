@@ -128,17 +128,19 @@ private fun plainFrame(pad: JumpPlatform) = when {
 
 internal fun DrawScope.drawJumpScene(
     game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap, models: PlatformModels, skin: JumpSkin, avatar: ImageBitmap,
+    scene: CampusSky = CampusSky.DAY, particles: Boolean = true, rich: Boolean = true,
 ) {
     val scale = minOf(size.width / 6.25f, size.height / 6.8f)
     if (scale <= 0f) return
     val focus = game.camera
     val view = IsoView(
         Offset(size.width * .5f - (focus.x - focus.z) * .8660254f * scale,
-            size.height * .69f + (focus.x + focus.z) * .5f * scale),
+            size.height * .65f + (focus.x + focus.z) * .5f * scale),
         scale,
     )
-    drawCampusBackdrop(game, scale)
-    drawCourtyardFloor(view, game)
+    drawCampusBackdrop(game, scale, scene)
+    if (rich) drawCourtyardFloor(view, game, scene)
+    if (particles) weather(scene, game.time, scale, rich)
 
     val pads = listOfNotNull(game.previous, game.current) + game.next
     val standing = game.phase != JumpPhase.AIRBORNE && game.phase != JumpPhase.FALLING && game.phase != JumpPhase.FINISHED
@@ -147,7 +149,7 @@ internal fun DrawScope.drawJumpScene(
         // Both soles share a level model. Rest on the higher of their two contact points.
         JUMP_BOOT_OFFSETS.maxOf { game.membraneHeight(game.current, game.position + it) }
     } else currentTop
-    val drawCharacter = { drawAvatar(game, view, footLevel, skin, avatar) }
+    val drawCharacter = { drawAvatar(game, view, footLevel, skin, avatar, particles) }
 
     for (pad in pads) {
         val shadow = view.point(pad.position(game.time) + GroundPoint(.065f, -.085f), -.68f)
@@ -191,7 +193,7 @@ internal fun DrawScope.drawJumpScene(
         }
         drawIceTrail(game, pad, view, top)
         drawPortalPulse(game, pad, view, top)
-        drawContactEffects(game, pad, view, top, sparks)
+        if (particles) drawContactEffects(game, pad, view, top, sparks)
         drawAvatarShadow(game, pad, view, top, skin)
         val marker = view.point(center, top)
         val radius = scale * pad.half * .32f
@@ -233,11 +235,10 @@ private fun DrawScope.drawScoreGain(game: JumpGame, view: IsoView, text: TextMea
     drawText(layout, color = tint, topLeft = label, alpha = alpha)
 }
 
-private fun DrawScope.drawCourtyardFloor(view: IsoView, game: JumpGame) {
+private fun DrawScope.drawCourtyardFloor(view: IsoView, game: JumpGame, scene: CampusSky) {
     val horizon = size.height * .48f
-    val cycle = (game.time % 90f) / 90f
-    val night = ((1f - cos(cycle * 2f * PI.toFloat())) * .72f).coerceIn(0f, 1f)
-    val paving = lerp(Color(0xFFBAC8AF), Color(0xFF576A83), night)
+    val night = scene.night
+    val paving = scene.floor
     val joint = lerp(Color(0xFF536F69), Color(0xFF8094B6), night)
     val x = floor(game.camera.x / 1.55f) * 1.55f
     val z = floor(game.camera.z / 1.55f) * 1.55f
@@ -284,6 +285,13 @@ private fun DrawScope.drawModel(
 private fun DrawScope.drawPlatformModel(
     models: PlatformModels, view: IsoView, pad: JumpPlatform, center: GroundPoint, top: Float,
 ) {
+    if (pad.kind == PlatformKind.PLAIN && !pad.round && !pad.instrumentCase) {
+        val variant = ((center.x + center.z) * 10f).roundToInt() % 4
+        if (variant == 1 || variant == 2) {
+            campusParcel(view, center, pad, top, variant == 1)
+            return
+        }
+    }
     val springFrame = (-top / pad.half / .42f * 8f).roundToInt().coerceIn(0, 8)
     val frame = if (pad.kind == PlatformKind.SPRING) {
         drawPlatformSprite(models, 21, view, center, 0f, pad.half)
@@ -425,7 +433,7 @@ private fun DrawScope.drawContactEffects(
         center - Offset(radius, radius * .5f), Size(radius * 2f, radius), style = Stroke(view.scale * .023f))
 }
 
-private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin: JumpSkin, models: ImageBitmap) {
+private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin: JumpSkin, models: ImageBitmap, particles: Boolean) {
     val facing = if (game.avatarFacingRight) 1f else -1f
     val impactAge = game.touchdown?.let { game.time - it.time } ?: 1f
     val airborne = game.phase == JumpPhase.AIRBORNE
@@ -437,7 +445,23 @@ private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin
         game.position + offset * (clearance / offset.length().coerceAtLeast(.01f))
     } ?: game.position
     val feet = view.point(game.position, (if (airborne) 0f else top) + game.height)
-    if (charge > .02f) drawChargeParticles(view, game, top, foreground = false)
+    if (particles && charge > .02f) drawChargeParticles(view, game, top, foreground = false)
+    if (charge > 0f) {
+        val r = view.scale * (.28f + .16f * charge)
+        drawOval(Color.White.copy(.44f + .5f * charge), feet - Offset(r, r * .46f),
+            Size(r * 2, r * .92f), style = Stroke(view.scale * .027f))
+    }
+    if (particles && airborne) {
+        val launch = game.takeoff
+        if (launch != null) {
+            val start = view.point(launch.position)
+            for (i in 1..6) {
+                val fraction = i * .042f
+                drawCircle(Color.White.copy(.54f - i * .078f), view.scale * (.09f - i * .011f),
+                    feet + (start - feet) * fraction + Offset(0f, -view.scale * .16f))
+            }
+        }
+    }
     rotate(game.tilt, pivot = if (edge == null) feet else view.point(pivot, top)) {
         if (skin == JumpSkin.ROBOT) {
             val frame = when {
@@ -465,7 +489,7 @@ private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin
                 originY = .5f + .30f * MODEL_PROJECTION / 2.04f)
         }
     }
-    if (charge > .02f) drawChargeParticles(view, game, top, foreground = true)
+    if (particles && charge > .02f) drawChargeParticles(view, game, top, foreground = true)
 }
 
 private fun DrawScope.drawChargeParticles(view: IsoView, game: JumpGame, surface: Float, foreground: Boolean) {
@@ -620,5 +644,29 @@ private fun DrawScope.drawIceTrail(game: JumpGame, pad: JumpPlatform, view: IsoV
         drawLine(Color.White.copy(alpha = opacity * .84f),
             view.point(start.position + foot, top + .006f), view.point(end.position + foot, top + .006f),
             view.scale * .022f)
+    }
+}
+
+private fun DrawScope.campusParcel(view: IsoView, center: GroundPoint, pad: JumpPlatform, top: Float, book: Boolean) {
+    val h = pad.half
+    val paper = Palette(Color(0xfffff4d6), Color(0xffffefce), Color(0xffd6c9aa))
+    val kraft = Palette(Color(0xffedb979), Color(0xffd59152), Color(0xffaa6440))
+    val cover = Palette(Color(0xff69bdb8), Color(0xff38848d), Color(0xff286475))
+    if (book) {
+        for (i in 0..2) {
+            val y = top - i * .26f
+            val binding = if (i == 1) kraft else cover
+            block(view, center, h, y, y - .04f, binding, bevel = pad.bevel)
+            block(view, center, h * .97f, y - .04f, y - .22f, paper, bevel = pad.bevel)
+            block(view, center, h, y - .22f, y - .26f, binding, bevel = pad.bevel)
+        }
+    } else block(view, center, h, top, top - .76f, kraft, bevel = pad.bevel)
+    fun point(x: Float, z: Float) = view.point(center + GroundPoint(x * h, z * h), top)
+    val x = if (book) -.73f else 0f
+    drawLine(if (book) cover.side else paper.top, point(x, -.99f), point(x, .99f), view.scale * h * .16f)
+    drawLine(Color.White, point(.28f, .61f), point(.76f, .61f), view.scale * h * .22f)
+    repeat(4) { i ->
+        val u = .37f + i * .085f
+        drawLine(cover.side, point(u, .55f), point(u, .67f), view.scale * h * .035f)
     }
 }

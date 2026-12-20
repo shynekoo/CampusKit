@@ -76,6 +76,10 @@
         <activity android:name=".ScanActivity" android:exported="false" />
         <!-- Hands one downloaded package to the installer. Not exported: a URI minted here is
              only readable while the install intent carrying it is being handled. -->
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${apkAuthority}.jump" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/jump_share_paths" />
+        </provider>
         <provider android:name=".ApkProvider" android:authorities="${apkAuthority}"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".PrivacyActivity" android:exported="false" android:configChanges="orientation|screenSize" />

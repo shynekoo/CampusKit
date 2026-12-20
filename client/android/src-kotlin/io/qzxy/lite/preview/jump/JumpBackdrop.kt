@@ -10,20 +10,37 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tanh
 
-internal fun DrawScope.drawCampusBackdrop(game: JumpGame, scale: Float) {
-    val cycle = (game.time % 90f) / 90f
-    val angle = cycle * 2f * PI.toFloat()
-    val night = ((1f - cos(angle)) * .72f).coerceIn(0f, 1f)
-    val dusk = sin(angle).coerceAtLeast(0f) * (1f - night)
-    val sky = lerp(lerp(Color(0xFF74A7BA), Color(0xFFBF8190), dusk), Color(0xFF101D3D), night)
-    val light = lerp(lerp(Color(0xFFF4E1C4), Color(0xFFFFB797), dusk), Color(0xFF797397), night)
-    val haze = lerp(Color(0xFFBBCBC2), Color(0xFF455672), night)
-    val ground = lerp(Color(0xFF78968D), Color(0xFF26344A), night)
+internal enum class CampusSky(val title: String, val sky: Color, val sun: Color, val floor: Color, val night: Float, val dusk: Float) {
+    DAWN("晨曦", Color(0xffedafbd), Color(0xffffe5c5), Color(0xffa1b8ad), .06f, .36f),
+    DAY("晴空", Color(0xff639fd9), Color(0xfff4faff), Color(0xff86b6aa), 0f, 0f),
+    SUNSET("黄昏", Color(0xff8979b7), Color(0xffffb080), Color(0xff796e90), .32f, 1f),
+    NIGHT("星空", Color(0xff091634), Color(0xff7875a3), Color(0xff172d46), 1f, 0f),
+    BLOOM("樱花", Color(0xffd89ac0), Color(0xffffedf1), Color(0xffbf979f), .07f, .12f),
+    SNOW("冬日", Color(0xff82abce), Color(0xfffbffff), Color(0xff92afcb), .12f, .08f);
+
+    companion object {
+        fun current(hour: Int) = when (hour) {
+            in 5..7 -> DAWN
+            in 8..16 -> DAY
+            in 17..18 -> SUNSET
+            else -> NIGHT
+        }
+    }
+}
+
+internal fun DrawScope.drawCampusBackdrop(game: JumpGame, scale: Float, scene: CampusSky) {
+    val sky = scene.sky
+    val light = scene.sun
+    val night = scene.night
+    val dusk = scene.dusk
+    val haze = lerp(light, scene.floor, .38f)
+    val ground = scene.floor
     drawRect(Brush.verticalGradient(0f to sky, .42f to light, .61f to haze, 1f to ground))
 
     val horizon = size.height * .43f
@@ -183,5 +200,30 @@ private fun DrawScope.drawCampus(origin: Offset, unit: Float, night: Float) {
         drawOval(leaves, point(x - .15f, -height), Size(unit * .30f, unit * height * .85f))
         drawOval(brightLeaves.copy(alpha = .63f), point(x - .103f, -height * 1.02f),
             Size(unit * .214f, unit * height * .61f))
+    }
+}
+
+internal fun DrawScope.weather(scene: CampusSky, t: Float, scale: Float, rich: Boolean) {
+    if (scene == CampusSky.NIGHT) {
+        val p = (t % 8f) / 1.1f
+        if (p < 1f) {
+            val end = Offset(size.width * (.92f - p * .65f), size.height * (.08f + p * .2f))
+            drawLine(Color.White, end, end + Offset(scale, -scale * .5f), scale * .023f,
+                alpha = sin(p * PI.toFloat()).coerceIn(0f, 1f))
+        }
+    }
+    if (scene != CampusSky.BLOOM && scene != CampusSky.SNOW) return
+    val bloom = scene == CampusSky.BLOOM
+    repeat(if (rich) 46 else 14) { i ->
+        val drift = sin(t * .9f + i) * scale * .34f
+        val at = Offset(size.width * ((i * .618f) % 1f) + drift,
+            size.height * ((i * .237f + t * (.044f + i % 5 * .008f)) % 1f))
+        val r = scale * (.022f + (i % 4) * .009f)
+        if (bloom) {
+            rotate(i * 53f + t * 95f, at) {
+                drawOval(if (i % 2 == 0) Color(0xaffff2f6) else Color(0xbfff99bc),
+                    at - Offset(r * 1.8f, r), Size(r * 3.6f, r * 2f))
+            }
+        } else drawCircle(Color.White.copy(.78f), r, at)
     }
 }
