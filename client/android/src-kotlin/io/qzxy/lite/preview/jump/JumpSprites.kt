@@ -14,7 +14,7 @@ internal fun JumpSkin.atlas() = when (this) {
 internal fun JumpPlatform.model(time: Float): Int {
     if (kind == PlatformKind.TURNING) {
         val step = (angle(time)*8.276057f).roundToInt()%13
-        return if (step==0) 25 else 27+step
+        return if (step==0) 25 else 40-step
     }
     if (kind != PlatformKind.PLAIN) return 19+kind.ordinal
     // Stable across frames, replays and movement. Never draw a square on a circular hit area.
@@ -71,6 +71,10 @@ internal class Models(res: Resources, quality: Int) {
             quality==1 || (i>27 && quality<3) -> 2
             else -> 1
         })
+    }
+    val flips = JumpSkin.catalog.associateWith {
+        res.decode(if (it == JumpSkin.ROBOT) R.drawable.jump_flip_robot else R.drawable.jump_flip_pawn,
+            if (quality == 0) 2 else 1)
     }
     val heroes = JumpSkin.catalog.associateWith { res.decode(it.atlas(), if (quality<2) 2 else 1) }
 }

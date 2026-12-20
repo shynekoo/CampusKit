@@ -71,7 +71,7 @@ internal class JumpRenderer : SkyPainter() {
         if (weather) this@JumpRenderer.weather(this,plate.scene,t,quality)
         g.reward?.let {
             if (age<.91f) {
-                val caption = if (g.streak>1) "+${it.amount}  ×${g.streak}" else "+${it.amount}"
+                val caption = if (g.streak>1) "+${it.amount}  ·  ${g.streak} 连击" else "+${it.amount}"
                 caption(caption,x(g.current.center),y(g.current.center,1.66f+age*.61f),.235f,
                     if (it.contact.centered) GOLD else Color.WHITE,((.91f-age)*3).sat())
             }
@@ -121,7 +121,7 @@ internal class JumpRenderer : SkyPainter() {
         val r=p.half*u*born
         val size=3.4f*r
         if (size<1f || cx+size*.5f<0 || cx-size*.5f>width) return
-        val alpha=if (p.kind==PlatformKind.PHANTOM) .14f+.73f*p.phaseStrength(t) else opacity
+        val alpha=if (p.kind==PlatformKind.PHANTOM) opacity*(.14f+.73f*p.phaseStrength(t)) else opacity
         val model=p.model(t)
         val bmp=m.pads[model]
         val broken=g.fracture
@@ -186,6 +186,7 @@ internal class JumpRenderer : SkyPainter() {
             }
             else -> Unit
         }
+        if (model==8 && depth>0f) ellipse(cx,cy,r*.38f,AQUA,depth*5,.024f)
         if (fx && model==13) repeat(4) {
             val f=(t*.72f+it*.23f)%1
             light(cx+(.22f*sin(5*f+it)+.49f)*r,cy-f*r,r*.113f,r*.29f,.69f*(1-f))
@@ -200,7 +201,7 @@ internal class JumpRenderer : SkyPainter() {
                 cx,cy-r*1.07f,.203f,if (target) GOLD else Color.WHITE)
         }
         val d=p.clearance(g.position,t)
-        if (d>-.07f && !(!p.solid(t) || g.height<-.19f)) {
+        if (d>-.07f && p.solid(t) && g.height>=-.19f) {
             val h=g.height.coerceAtLeast(0f)
             shade(x(g.position)+h*u*.065f,y(g.position,-depth)+.023f*u,u*(.352f+h*.079f),
                 alpha*(1-h*.59f).sat()*.85f*((d+.07f)*11).sat())
@@ -224,15 +225,27 @@ internal class JumpRenderer : SkyPainter() {
         val size=u*(if(skin==JumpSkin.ROBOT) 1.371f else 1.452f)*entrance
         val warp=if (portal<.31f) (.1f+portal*3).sat() else 1f
         val robot=skin==JumpSkin.ROBOT
-        val atlas=m.heroes.getValue(skin)
+        val atlas=if (air) m.flips.getValue(skin) else m.heroes.getValue(skin)
         val frame=when {
             falling -> 18
             q>.5f -> 16
             land<.48f && g.touchdown?.centered==true -> 17
-            air -> (f*16).roundToInt()%16
+            air -> (16-(f*f*(3-2*f)*16).roundToInt())%16
             t%4.2f>4.041f -> 19
             t%5f in 2.6f..3.15f -> 1
             else -> 0
+        }
+        if (fx && g.phase==JumpPhase.SLIDING) {
+            repeat(13) { i ->
+                val v=(t*3f+i*.183f)%1
+                val a=i*2.4f
+                val px=cx-s*u*v*.504f+u*.192f*cos(a)
+                val py=cy+u*(v*.281f+sin(a)*.094f)
+                paint.color=0xffccffff.toInt()
+                paint.alpha=(255*(1-v)).toInt()
+                paint.strokeWidth=u*.016f
+                drawLine(px,py,px+s*u*.052f,py-u*.043f,paint)
+            }
         }
         if (g.canRelease) {
             val r=u*(.38f+.07f*q)
@@ -254,10 +267,11 @@ internal class JumpRenderer : SkyPainter() {
         save()
         translate(cx,cy)
         rotate(g.tilt+s*(if(air) 13f*sin(6.28f*f) else if(g.phase==JumpPhase.SLIDING) -14f else q*7))
-        scale(-s*(1-stretch*.463f)*warp,1+stretch)
-        val cell=atlas.width/5
-        val l=frame%5*cell
-        val b=frame/5*cell
+        scale(s*(1-stretch*.463f)*warp,1+stretch)
+        val cols=if (air) 4 else 5
+        val cell=atlas.width/cols
+        val l=frame%cols*cell
+        val b=frame/cols*cell
         src.set(l,b,l+cell,b+cell)
         sprite(atlas,-size/2,-size*.877f,size,size,if(falling) (1+level*.54f).sat() else 1f,src,plate.tint)
         restore()

@@ -27,14 +27,18 @@ private class Postcard : SkyPainter() {
         val img=Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888)
         val plate=CampusPlate(res,scene,1)
         val c=Canvas(img)
+        c.save()
+        c.drawBitmap(plate.clouds,null,Rect(0,0,1080,1920),paint)
+        c.translate(0f,-84f)
         landscape(c,plate,1f,0f,0f,true,3)
+        c.restore()
         weather(c,scene,1f,3)
         with(c) {
-            sprite(res.decode(R.drawable.jump_pad_00),115f,856f,850f,850f,1f,null,plate.tint)
+            sprite(res.decode(R.drawable.jump_pad_00),168f,887f,744f,744f,1f,null,plate.tint)
             val hero=res.decode(skin.atlas())
             val cell=hero.width/5
             src.set(2*cell,3*cell,3*cell,4*cell)
-            sprite(hero,260f,674f,560f,560f,1f,src,plate.tint)
+            sprite(hero,297f,731f,486f,486f,1f,src,plate.tint)
             paint.color=0xeb162f4c.toInt()
             drawRoundRect(66f,1436f,1014f,1836f,68f,68f,paint)
             val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign=Paint.Align.CENTER; typeface=Typeface.DEFAULT_BOLD }

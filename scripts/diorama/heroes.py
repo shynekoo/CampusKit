@@ -11,9 +11,9 @@ def face(y,z,state,robot=False):
         if state in (1,2,3,4):
             wire([(x+i*.015,y,z+(.05-i*i*.003)*(1 if state==2 else -1 if state==3 else 0)+(.015*k*i if state==1 else 0)) for i in range(-4,5)],.025,c)
         else:
-            ball(x,y,z,.048,c,.028,.093 if robot else .069)
-            if not robot:ball(x-.012,y-.024,z+.024,.017,white+'!')
-        ball(k*.27,y+.01,z-.095,.055,pink+'!' if robot else pink,.024,.022)
+            ball(x,y+(0 if robot else .029),z,.048,c,.028,.093 if robot else .069)
+            if not robot:ball(x-.012,y+.004,z+.024,.017,white+'!')
+        ball(k*.27,y+(.01 if robot else .086),z-.095,.055,pink+'!' if robot else pink,.024,.022)
     if not robot:
         wire([(i*.011,y-.016,z-.065+.002*i*i) for i in range(-4,5)],.012,coal)
 
@@ -82,3 +82,18 @@ for name,build in [('pawn',pawn),('robot',robot),('cat',cat)]:
         clear();build(max(0,i-15))
         setup(2.1,.807,15,(-.37 if i>=16 else -.37+i*tau/16),320,320,9)
         render('%s%02d'%(name,i))
+
+# Rotate the actual meshes about a point near the centre of mass.
+# A separate, smaller sheet avoids inflating the gallery's memory footprint.
+from mathutils import Matrix
+for name,build in [('pawn',pawn),('robot',robot)]:
+    for i in range(16):
+        clear();build(2 if i>11 else 0)
+        bpy.context.view_layer.update()
+        a=tau*i/16
+        pivot=Vector((0,0,.802))
+        transform=Matrix.Translation(pivot) @ Matrix.Rotation(-a,4,'Y') @ Matrix.Translation(-pivot)
+        for piece in list(scene.objects):
+            piece.matrix_world=transform @ piece.matrix_world
+        setup(2.1,.807,15,-.37+.32*sin(a),208,208,9)
+        render('flip%s%02d'%(name,i))

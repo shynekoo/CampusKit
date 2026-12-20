@@ -15,9 +15,12 @@ done
 for hero in pawn robot cat; do
     montage "$work"/"$hero"??.png -background none -geometry +0+0 -tile 5x4 -quality 90 "$target/jump_$hero.webp"
 done
+for hero in pawn robot; do
+    montage "$work"/flip"$hero"??.png -background none -geometry +0+0 -tile 4x4 -quality 87 "$target/jump_flip_$hero.webp"
+done
 for pad in "$work"/pad??.png; do
     convert "$pad" -quality 91 "$target/jump_pad_${pad: -6:2}.webp"
 done
-for isle in "$work"/isle?.png; do
+for isle in "$work"/district?.png "$work"/isle?.png; do
     convert "$isle" -quality 90 "$target/jump_$(basename "$isle" .png).webp"
 done

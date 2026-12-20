@@ -6,13 +6,13 @@ import android.content.res.Resources
 import io.qzxy.lite.preview.R
 import kotlin.math.*
 
-internal enum class CampusSky(val title: String, val sky: Int, val island: Int, val tint: Int) {
-    DAWN("晨光校园", R.drawable.jump_sky0, R.drawable.jump_isle0, 0xfffada),
-    DAY("晴空夏日", R.drawable.jump_sky1, R.drawable.jump_isle1, 0xffffff),
-    SUNSET("落日余晖", R.drawable.jump_sky2, R.drawable.jump_isle2, 0xffc4b8),
-    NIGHT("星夜校园", R.drawable.jump_sky3, R.drawable.jump_isle3, 0xbfcaff),
-    BLOOM("樱花春日", R.drawable.jump_sky4, R.drawable.jump_isle4, 0xffeafa),
-    SNOW("冬日初雪", R.drawable.jump_sky5, R.drawable.jump_isle5, 0xe3f6ff);
+internal enum class CampusSky(val title: String, val sky: Int, val island: Int, val district:Int, val tint: Int) {
+    DAWN("晨光校园", R.drawable.jump_sky0, R.drawable.jump_isle0, R.drawable.jump_district0, 0xfffada),
+    DAY("晴空夏日", R.drawable.jump_sky1, R.drawable.jump_isle1, R.drawable.jump_district1, 0xffffff),
+    SUNSET("落日余晖", R.drawable.jump_sky2, R.drawable.jump_isle2, R.drawable.jump_district2, 0xffc4b8),
+    NIGHT("星夜校园", R.drawable.jump_sky3, R.drawable.jump_isle3, R.drawable.jump_district3, 0xbfcaff),
+    BLOOM("樱花春日", R.drawable.jump_sky4, R.drawable.jump_isle4, R.drawable.jump_district4, 0xffeafa),
+    SNOW("冬日初雪", R.drawable.jump_sky5, R.drawable.jump_isle5, R.drawable.jump_district5, 0xe3f6ff);
 
     companion object {
         fun current(hour: Int) = when (hour) {
@@ -40,6 +40,7 @@ internal fun Resources.decode(id: Int, sample: Int = 1): Bitmap =
 internal class CampusPlate(res: Resources, val scene: CampusSky, sample: Int) {
     val clouds = res.decode(scene.sky, sample)
     val island = res.decode(scene.island, sample)
+    val satellite = res.decode(scene.district, sample)
     val tint = LightingColorFilter(scene.tint or Color.BLACK, 0)
 }
 
@@ -98,12 +99,12 @@ internal open class SkyPainter {
         }
         // Parallax wrap happens beyond the viewport. The hero island stays clear of the launch arc.
         val beat = sin(time*.87f)
-        val iw = unit*(.619f+intro*.32f)
-        val ix = w*(.612f+pan*.085f)-iw*.5f
-        val iy = h*(.273f+intro*.143f)+beat*unit*.012f-iw*.45f
+        val iw = unit*(.604f+intro*.32f)
+        val ix = w*(.612f+pan*.085f-.061f*sin(progress*.13f))-iw*.5f
+        val iy = h*(.303f+intro*.113f)+beat*unit*.012f-iw*.45f
         if (quality>0) {
-            val far = unit*.279f
-            sprite(plate.island, w*(.025f-pan*.049f),h*.263f+beat*unit*.006f,far,far*.893f,.42f)
+            val far = unit*.322f
+            sprite(plate.satellite, w*(.009f-pan*.049f),h*.264f+beat*unit*.006f,far,far*.893f,.42f)
         }
         sprite(plate.island,ix,iy,iw,iw*.893f,.96f)
         if (weather && quality>0) {
@@ -118,15 +119,15 @@ internal open class SkyPainter {
         }
         if (quality>=2) {
             val side = unit*.668f
-            val k = (progress*.046f)%2
+            val k = (progress*.046f+.176f)%2
             repeat(2) { i ->
                 val phase = (k+i)%2
-                val x = if (i==0) -.43f else .808f
-                sprite(plate.island,w*(x+pan*.088f),h*(.768f+.166f*phase)+unit*.024f*beat,
-                    side,side*.893f,.52f)
+                val x = if (i==0) -.432f else .829f
+                sprite(plate.satellite,w*(x+pan*.088f),h*(.737f+.166f*phase)+unit*.024f*beat,
+                    side,side*.875f,.58f*min(1f,min(phase,2-phase)*6f))
             }
         }
-        if (weather && s in listOf(CampusSky.DAY,CampusSky.DAWN,CampusSky.SUNSET)) {
+        if (weather && (s==CampusSky.DAY || s==CampusSky.DAWN || s==CampusSky.SUNSET)) {
             val plane = s == CampusSky.DAY
             repeat(if (plane) 1 else 5) { i ->
                 val x = w*(((time*.042f+i*.049f)%1f)*1.34f-.17f)

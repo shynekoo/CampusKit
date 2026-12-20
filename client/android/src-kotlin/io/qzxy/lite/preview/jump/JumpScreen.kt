@@ -47,7 +47,23 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     val context = LocalContext.current
     val records = remember(context) { context.getSharedPreferences("jump-game", Context.MODE_PRIVATE) }
     var best by remember(records) { mutableIntStateOf(records.getInt("best", 0)) }
-    var game by remember(platformPreview) { mutableStateOf(JumpGame(platformPreview = platformPreview)) }
+    // Reproducible input tests only in the separate playtest application. No physics overrides.
+    val seed = if (page.packageName=="io.qzxy.lite.statstest")
+        page.intent.getIntExtra("campuskit.jump.seed",-1) else -1
+    var game by remember(platformPreview,seed) {
+        mutableStateOf(if (seed>=0) JumpGame(kotlin.random.Random(seed)) else JumpGame(platformPreview=platformPreview))
+    }
+    // Isolated art review. Hidden skins are never added to the playable catalog or written to a save.
+    if (page.packageName=="io.qzxy.lite.statstest" && page.intent.getBooleanExtra("campuskit.jump.cat_gallery",false)) {
+        Box(Modifier.fillMaxSize().background(Ocean))
+        GameSheet("角色展示厅",page::finish) {
+            Stage(JumpSkin.CAT,0,208)
+            Text("橘猫",fontSize=22.sp,fontWeight=FontWeight.Bold)
+            Text("隐藏角色  ·  仅模型预览",color=Foam)
+            Link("返回",page::finish)
+        }
+        return
+    }
     val session = game
     val round = remember(session) { JumpRound(records, platformPreview) }
     var panel by remember { mutableStateOf("") }
@@ -168,9 +184,15 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     LaunchedEffect(session, active, paused, showSkins, showRobotGift, ready, rate) {
         if (!active || paused || showSkins || showRobotGift || !ready) return@LaunchedEffect
         var last = withFrameNanos { it }
+        val interval = if (rate>0) 1_000_000_000L / rate else 0L
+        var deadline = last+interval
         while (session.phase != JumpPhase.FINISHED) {
             withFrameNanos { now ->
-                if (rate>0 && now-last < 955_000_000L / rate) return@withFrameNanos
+                // Advance the deadline independently of display refresh (e.g. 60 on a 90 Hz screen).
+                if (interval>0) {
+                    if (now+800_000L < deadline) return@withFrameNanos
+                    deadline = if (now-deadline>=interval) now+interval else deadline+interval
+                }
                 val oldScore = session.score
                 val oldContact = session.touchdown
                 val oldPhase = session.phase
@@ -295,7 +317,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                         },modifier=Modifier.semantics { contentDescription="皮肤" }) { Portrait(skin,0,42) }
                     }
                 }
-                ScoreHud(points,best,round.previousBest,scene,Modifier.align(Alignment.TopCenter).padding(top=39.dp))
+                ScoreHud(points,best,round.previousBest,scene,Modifier.align(Alignment.TopCenter))
                 if (unlockNotice!=null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=68.dp)) { RobotReveal(92) }
                 val hint=when {
                     unlockNotice!=null -> unlockNotice

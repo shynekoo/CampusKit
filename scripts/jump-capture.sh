@@ -14,7 +14,7 @@ sky_fixture() {
   printf '<map><string name="sky">%s</string><string name="skin">%s</string><int name="best" value="237"/><int name="total_score" value="932"/></map>\n' "$1" "$2" > "$RUNNER_TEMP/jump.xml"
   adb_run push "$RUNNER_TEMP/jump.xml" /data/local/tmp/jump.xml
   adb_run shell "mkdir -p $(dirname "$prefs"); cp /data/local/tmp/jump.xml $prefs; chown \$(stat -c %u:%g /data/user/0/$package) $prefs; chmod 660 $prefs; restorecon $prefs"
-  launch_jump
+  launch_jump --ei campuskit.jump.seed "${3:--1}"
 }
 jump() {
   adb_run shell input swipe 265 613 265 613 "$1"
@@ -25,40 +25,67 @@ back() {
   sleep .7
 }
 shot fresh
+adb_run shell am force-stop "$package"
+launch_jump --ez campuskit.jump.cat_gallery true
+shot cat
 adb_run shell wm size 720x1440
 adb_run shell wm density 320
 for sky in DAWN DAY SUNSET NIGHT BLOOM SNOW; do
   hero=PAWN
   if [[ "$sky" == NIGHT || "$sky" == SNOW ]]; then hero=ROBOT; fi
-  sky_fixture "$sky" "$hero"
+  case "$sky" in
+    DAWN) seed=10 ;;
+    DAY) seed=9 ;;
+    SUNSET) seed=12 ;;
+    NIGHT) seed=2 ;;
+    BLOOM) seed=0 ;;
+    SNOW) seed=6 ;;
+  esac
+  sky_fixture "$sky" "$hero" "$seed"
   shot "$sky"
+done
+for seed in 23 11 17; do
+  sky_fixture DAY ROBOT "$seed"
+  shot "special-$seed"
 done
 adb_run shell wm size 540x1080
 adb_run shell wm density 160
 adb_run shell cmd uimode night yes
-sky_fixture DAY PAWN
+sky_fixture DAY PAWN 10
 shot tablet
 adb_run shell dumpsys gfxinfo "$package" reset >/dev/null
 sleep 12
 adb_run shell dumpsys gfxinfo "$package" framestats > screenshots/idle.txt
 adb_run shell dumpsys meminfo "$package" > screenshots/memory.txt
 adb_run shell am force-stop "$package"
-launch_jump --ez campuskit.jump.platform_preview true
+launch_jump --ei campuskit.jump.seed 316
+adb_run shell dumpsys gfxinfo "$package" reset >/dev/null
+for duration in 689 661 645 552 699 659 673 603; do
+  adb_run shell input swipe 390 613 390 613 "$duration"
+  sleep 1.25
+done
+adb_run shell dumpsys gfxinfo "$package" framestats > screenshots/active.txt
+shot fork-route
+adb_run shell am force-stop "$package"
+launch_jump --ei campuskit.jump.seed 316
 adb_run shell dumpsys gfxinfo "$package" reset >/dev/null
 adb_run shell screenrecord --bit-rate 4500000 --time-limit 38 /sdcard/game.mp4 &
 recording=$!
 sleep 2
-for duration in 670 674 659 657; do jump "$duration"; done
-shot route
-for duration in 490 608 580 644; do jump "$duration"; done
-adb_run shell am force-stop "$package"
-launch_jump
-for duration in 622 630 634 560; do jump "$duration"; done
+# Timed gestures against a fixed random seed. Scoring, forks and collision still use JumpGame.
+for duration in 689 661 645 552 699 659 673 603 638 656 661 579 719 710 687 713 715 571; do
+  adb_run shell input swipe 390 613 390 613 "$duration"
+  sleep 1.25
+done
 wait "$recording"
 adb_run pull /sdcard/game.mp4 screenshots/game.mp4
 adb_run shell dumpsys gfxinfo "$package" framestats > screenshots/play.txt
 adb_run shell cmd uimode night no
-sky_fixture BLOOM PAWN
+shot route
+sky_fixture BLOOM PAWN 316
+jump 689
+jump 661
+jump 645
 adb_run shell input swipe 270 570 270 570 2300 &
 touch=$!
 sleep .85

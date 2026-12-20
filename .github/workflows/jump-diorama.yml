@@ -1,9 +1,7 @@
 name: Jump · Android diorama capture
 
 on:
-  pull_request:
-    branches: [main]
-    paths: ['client/android/**/jump/**', '.github/workflows/jump-diorama.yml', 'scripts/jump-capture.sh']
+  workflow_dispatch:
   push:
     branches: [feat/jump-cloud-diorama]
 
@@ -174,11 +172,7 @@ jobs:
           adb_run shell am start -W -n io.qzxy.lite.statstest/io.qzxy.lite.preview.MoreActivity \
               --ez io.qzxy.lite.preview.JUMP_GAME true
           sleep 4
-          if test -f scripts/jump-capture.sh; then
-            source scripts/jump-capture.sh
-          else
-            shot before
-          fi
+          source scripts/jump-capture.sh
       - name: Collect Android captures and signed APK
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

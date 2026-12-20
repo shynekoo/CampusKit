@@ -90,7 +90,7 @@ internal fun ScoreHud(score:Int,best:Int,old:Int,scene:CampusSky,modifier:Modifi
     Column(modifier,horizontalAlignment=Alignment.CenterHorizontally) {
         Text("$number",Modifier.graphicsLayer { scaleX=pulse.value; scaleY=pulse.value },
             color=when { score>old -> jewel; night -> Color.White; else -> Ocean },
-            style=MaterialTheme.typography.displayMedium.copy(fontSize=52.sp,fontWeight=FontWeight.Black,
+            style=MaterialTheme.typography.displayMedium.copy(fontSize=if(number>999) 32.sp else 46.sp,fontWeight=FontWeight.Black,
                 shadow=Shadow(if(night || score>old) Ocean.copy(.65f) else Color.White.copy(.86f),Offset(0f,3f),9f)))
         Glass(Modifier) {
             Text(if(score>old) "新纪录  $best" else "最高  $best",
@@ -117,7 +117,7 @@ internal fun GameSheet(title:String,dismiss:()->Unit,body:@Composable ColumnScop
                 .verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=21.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.width(34.dp).height(4.dp).background(Foam.copy(.68f),CircleShape))
-                Text(title,Modifier.semantics { heading() },fontSize=23.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp)
+                Text(title,Modifier.semantics { heading() },fontSize=23.sp,fontWeight=FontWeight.Black,letterSpacing=.8.sp)
                 body()
             }
         }
@@ -187,7 +187,7 @@ internal fun Stage(skin:JumpSkin,frame:Int,side:Int) {
         Canvas(Modifier.matchParentSize()) {
             drawCircle(Brush.radialGradient(listOf(Foam.copy(.29f+.09f*pulse),Color.Transparent)))
             val width=(size.width*.87f).roundToInt()
-            drawImage(base,dstOffset=IntOffset(((size.width-width)/2).toInt(),(size.height*.42f).roundToInt()),dstSize=IntSize(width,width))
+            drawImage(base,dstOffset=IntOffset(((size.width-width)/2).toInt(),(size.height*.356f).roundToInt()),dstSize=IntSize(width,width))
         }
         Box(Modifier.graphicsLayer { translationY=-pulse*size.height*.033f }) { Portrait(skin,frame,side) }
     }

@@ -145,3 +145,26 @@ for i in range(6):
           ['ffdfd3','d8f4ff','ba96ff','7594f1','ffe3ff','caeafe'][i],
           [1.08,1,.84,.245,1.15,1.04][i])
     render('isle%d'%i)
+
+# Smaller satellites cross the camera path as a district scrolls past.
+for i in range(6):
+    clear()
+    snow=i==5
+    wall=['ffd994',milk,'f78758','939fd2','ffc792','faa977'][i]
+    roof=[red,'358696','824860',navy,'cd5563',white][i]
+    grass=['95d965','70d382','e7b452','317d75','9cd97d',white][i]
+    foliage=[['81bf44','c4dc55'],[teal,'49b972'],[red,gold],['326891','62d8ad'],['ff8db4','ffd2dd'],[white]][i]
+    ground()
+    if i in (0,3,5):
+        field()
+        for x in (-1.69,.13,1.63):tree(x,1.85,2)
+    else:
+        college(-1.615,1.109,2.29,2,'LAB')
+        clock(1.12,.52)
+        ball(.7,-1.22,.008,1.73,'3dc9e6~',.788,.063)
+        for k in range(3):tree(-2.72+k*.78,-.671,1.22+.315*k)
+    setup(10.6,.433,31,-.577,512,448,9,
+          ['ffcd92','fff5d4','ff995a','83a6ff','ffe1d4','ffedc4'][i],
+          ['ffdfd3','d8f4ff','ba96ff','7594f1','ffe3ff','caeafe'][i],
+          [1.08,1,.84,.275,1.15,1.04][i])
+    render('district%d'%i)
