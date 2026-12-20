@@ -1,187 +1,176 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.tanh
+import android.graphics.*
+import android.content.res.Resources
+import io.qzxy.lite.preview.R
+import kotlin.math.*
 
-internal fun DrawScope.drawCampusBackdrop(game: JumpGame, scale: Float) {
-    val cycle = (game.time % 90f) / 90f
-    val angle = cycle * 2f * PI.toFloat()
-    val night = ((1f - cos(angle)) * .72f).coerceIn(0f, 1f)
-    val dusk = sin(angle).coerceAtLeast(0f) * (1f - night)
-    val sky = lerp(lerp(Color(0xFF74A7BA), Color(0xFFBF8190), dusk), Color(0xFF101D3D), night)
-    val light = lerp(lerp(Color(0xFFF4E1C4), Color(0xFFFFB797), dusk), Color(0xFF797397), night)
-    val haze = lerp(Color(0xFFBBCBC2), Color(0xFF455672), night)
-    val ground = lerp(Color(0xFF78968D), Color(0xFF26344A), night)
-    drawRect(Brush.verticalGradient(0f to sky, .42f to light, .61f to haze, 1f to ground))
+internal enum class CampusSky(val title: String, val sky: Int, val island: Int, val district:Int, val tint: Int) {
+    DAWN("晨光校园", R.drawable.jump_sky0, R.drawable.jump_isle0, R.drawable.jump_district0, 0xfffada),
+    DAY("晴空夏日", R.drawable.jump_sky1, R.drawable.jump_isle1, R.drawable.jump_district1, 0xffffff),
+    SUNSET("落日余晖", R.drawable.jump_sky2, R.drawable.jump_isle2, R.drawable.jump_district2, 0xffc4b8),
+    NIGHT("星夜校园", R.drawable.jump_sky3, R.drawable.jump_isle3, R.drawable.jump_district3, 0xbfcaff),
+    BLOOM("樱花春日", R.drawable.jump_sky4, R.drawable.jump_isle4, R.drawable.jump_district4, 0xffeafa),
+    SNOW("冬日初雪", R.drawable.jump_sky5, R.drawable.jump_isle5, R.drawable.jump_district5, 0xe3f6ff);
 
-    val horizon = size.height * .43f
-    drawSkyDetails(game.time, scale, horizon, night, dusk, light)
-    val drift = tanh((game.camera.x - game.camera.z) * .12f) * scale
-    drawHills(horizon, scale, drift * .35f, lerp(Color(0xFFAAC2BA), Color(0xFF3B486A), night))
-    drawHills(horizon + scale * .16f, scale * .72f, -drift * .68f + scale * .6f,
-        lerp(Color(0xFF93AFAC), Color(0xFF313F60), night))
-
-    val campusBase = horizon + scale * .22f
-    val courtWidth = minOf(size.width * .82f, scale * 5.2f)
-    val campusScale = courtWidth / 5.5f
-    val center = Offset(size.width * .51f - drift * .48f, campusBase)
-    drawCampus(center, campusScale, night)
-
-    // The haze fades the distant pavement into the play area.
-    val mist = lerp(Color(0xFFDCE2C8), Color(0xFF4E6278), night)
-    drawRect(
-        Brush.verticalGradient(
-            listOf(Color.Transparent, mist.copy(alpha = .41f), Color.Transparent),
-            startY = campusBase - scale * .13f, endY = campusBase + scale * 1.13f,
-        ),
-        Offset(0f, campusBase - scale * .13f), Size(size.width, scale * 1.26f),
-    )
-}
-
-private fun DrawScope.drawSkyDetails(time: Float, scale: Float, horizon: Float, night: Float, dusk: Float, haze: Color) {
-    val sun = Offset(size.width * .22f, horizon * (.37f + dusk * .26f))
-    val glow = Color(0xFFFFD9A3).copy(alpha = (1f - night) * .48f)
-    drawCircle(Brush.radialGradient(listOf(glow, Color.Transparent), sun, scale * .85f), scale * .85f, sun)
-    drawCircle(Color(0xFFFFF0C8), scale * .205f, sun, alpha = (1f - night) * .92f)
-
-    for (strip in 0..3) {
-        val x = size.width * (.18f + strip * .23f) + sin(time * .028f + strip) * scale * .36f
-        val y = horizon * (.18f + (strip * 7 % 5) * .12f)
-        val reach = scale * (1.07f + strip % 2 * .64f)
-        val height = scale * (.087f + strip % 3 * .024f)
-        val cloud = Path().apply {
-            moveTo(x - reach, y)
-            cubicTo(x - reach * .65f, y - height * .16f, x - reach * .31f, y - height * 1.29f, x + reach * .10f, y - height)
-            cubicTo(x + reach * .42f, y - height * .71f, x + reach * .64f, y - height * .39f, x + reach, y)
-            cubicTo(x + reach * .39f, y + height * .22f, x - reach * .4f, y + height * .15f, x - reach, y)
-            close()
+    companion object {
+        fun current(hour: Int) = when (hour) {
+            in 5..7 -> DAWN
+            in 8..16 -> DAY
+            in 17..18 -> SUNSET
+            else -> NIGHT
         }
-        val tint = lerp(lerp(Color(0xFFF7F6DE), haze, .3f), Color(0xFF53648B), night)
-        drawPath(cloud, Brush.horizontalGradient(listOf(Color.Transparent, tint, Color.Transparent),
-            x - reach, x + reach), alpha = .60f - night * .25f)
-    }
-
-    if (night > .02f) {
-        for (star in 0..31) {
-            val x = size.width * ((star * 89 + 17) % 347) / 347f
-            val y = horizon * ((star * 73 + 31) % 193) / 224f
-            val shimmer = .74f + sin(time * .76f + star * 1.7f) * .24f
-            drawCircle(Color(0xFFE9F2FF), scale * (.009f + star % 5 * .003f), Offset(x, y),
-                alpha = night * .79f * shimmer)
-        }
-        val moon = Offset(size.width * .77f, horizon * .36f)
-        val glowColor = Color(0xFFCBD6FF).copy(alpha = night * .31f)
-        drawCircle(Brush.radialGradient(listOf(glowColor, Color.Transparent), moon, scale * .61f), scale * .61f, moon)
-        drawCircle(Color(0xFFFFEDCF), scale * .154f, moon, alpha = night * .93f)
-        drawCircle(Color(0xFFE0CBAC), scale * .038f, moon + Offset(-.053f, .04f) * scale, alpha = night * .57f)
-        drawCircle(Color(0xFFE0CBAC), scale * .023f, moon + Offset(.051f, -.026f) * scale, alpha = night * .42f)
-    }
-}
-
-private fun DrawScope.drawHills(horizon: Float, rise: Float, shift: Float, color: Color) {
-    val width = size.width
-    val left = -.23f * width + shift
-    val path = Path().apply {
-        moveTo(left, horizon + rise * .15f)
-        cubicTo(left + width * .25f, horizon - rise * .73f, left + width * .39f, horizon - rise * .44f,
-            left + width * .57f, horizon - rise * .17f)
-        cubicTo(left + width * .89f, horizon + rise * .33f, left + width * 1.04f, horizon - rise * .83f,
-            left + width * 1.44f, horizon - rise * .14f)
-        lineTo(width * 1.35f, horizon + rise * 1.05f)
-        lineTo(-width * .40f, horizon + rise * 1.05f)
-        close()
-    }
-    drawPath(path, Brush.verticalGradient(listOf(color, color.copy(alpha = .18f)),
-        horizon - rise * .65f, horizon + rise * 1.05f))
-}
-
-private fun DrawScope.drawCampus(origin: Offset, unit: Float, night: Float) {
-    fun ink(day: Long, dark: Long) = lerp(Color(day), Color(dark), night)
-    val facade = ink(0xFFB5C4B3, 0xFF475372)
-    val shadow = ink(0xFF899F9D, 0xFF323D5D)
-    val glass = ink(0xFF829D9C, 0xFF374D70)
-    val trim = ink(0xFFDBD8B9, 0xFF65718B)
-    val windows = ink(0xFFCAD8C0, 0xFFDDB886)
-    fun point(x: Float, y: Float) = origin + Offset(x, y) * unit
-    fun wall(x: Float, y: Float, w: Float, h: Float, color: Color) =
-        drawRect(color, point(x, y), Size(w * unit, h * unit))
-
-    fun wing(left: Float, height: Float, width: Float, bays: Int) {
-        val top = -height
-        wall(left, top, width, height, facade)
-        wall(left, top, width, .064f, trim)
-        wall(left, -.18f, width, .18f, shadow)
-        val pitch = width / bays
-        for (bay in 0 until bays) {
-            val x = left + bay * pitch
-            wall(x + pitch * .15f, top + .155f, pitch * .63f, .34f, glass)
-            wall(x + pitch * .21f, top + .195f, pitch * .14f, .19f, windows.copy(alpha = .82f))
-            if (bay % 3 != 1) {
-                wall(x + pitch * .47f, top + .195f, pitch * .18f, .19f, windows.copy(alpha = .58f))
+        fun select(key: String?, hour: Int, month: Int, surprise: CampusSky) = when (key) {
+            "RANDOM" -> surprise
+            "SEASON" -> when (month) {
+                in 3..5 -> BLOOM
+                in 6..8 -> DAY
+                in 9..11 -> SUNSET
+                else -> SNOW
             }
-            wall(x + pitch * .15f, top + .37f, pitch * .63f, .032f, trim)
+            else -> entries.firstOrNull { it.name == key } ?: current(hour)
+        }
+    }
+}
+
+internal fun Resources.decode(id: Int, sample: Int = 1): Bitmap =
+    BitmapFactory.decodeResource(this, id, BitmapFactory.Options().apply { inScaled = false; inSampleSize = sample })
+
+internal class CampusPlate(res: Resources, val scene: CampusSky, sample: Int) {
+    val clouds = res.decode(scene.sky, sample)
+    val island = res.decode(scene.island, sample)
+    val satellite = res.decode(scene.district, sample)
+    val tint = LightingColorFilter(scene.tint or Color.BLACK, 0)
+}
+
+// Scratch buffers belong to one Canvas client. Game, photo and preview never share mutable paints.
+internal open class SkyPainter {
+    protected val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    protected val dst = RectF()
+    protected val src = Rect()
+    protected val path = Path()
+    private val glow = RadialGradient(0f, 0f, 1f, Color.WHITE, 0x00ffffff, Shader.TileMode.CLAMP)
+    protected fun Canvas.sprite(bitmap: Bitmap, x: Float, y: Float, w: Float, h: Float,
+                                alpha: Float = 1f, crop: Rect? = null, filter: ColorFilter? = null) {
+        if (w <= 0 || h <= 0 || alpha <= 0 || x > width || x+w < 0 || y > height || y+h < 0) return
+        dst.set(x,y,x+w,y+h)
+        paint.colorFilter = filter
+        paint.alpha = (255*alpha).roundToInt().coerceIn(0,255)
+        drawBitmap(bitmap,crop,dst,paint)
+        paint.colorFilter = null
+    }
+
+    protected fun Canvas.light(x: Float, y: Float, w: Float, h: Float, opacity: Float) {
+        save()
+        translate(x,y)
+        scale(w,h)
+        paint.shader = glow
+        paint.alpha = (opacity*255).toInt().coerceIn(0,255)
+        drawCircle(0f,0f,1f,paint)
+        paint.shader = null
+        restore()
+    }
+
+    fun landscape(c: Canvas, plate: CampusPlate, time: Float, progress: Float, drift: Float,
+                  weather: Boolean, quality: Int, intro: Float = 0f) = with(c) {
+        val s = plate.scene
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val unit = min(w,h*.61f)
+        val zoom = 1.065f - intro*.06f
+        val pan = sin(drift*.27f)
+        sprite(plate.clouds,w*((1-zoom)/2+pan*.024f),h*(1-zoom)*.25f,w*zoom,h*zoom)
+        if (s == CampusSky.NIGHT) {
+            repeat(100) { i ->
+                val x = w*(i*.618034f%1)
+                val y = h*(i*.3371f%1)*.266f
+                val pulse = .52f+.42f*sin(time*2+i)
+                paint.color = Color.WHITE
+                paint.alpha = (pulse*255).toInt()
+                drawCircle(x,y,unit*(.001f+.0023f*pulse),paint)
+            }
+            val a = time%9f
+            if (weather && a<1f) {
+                paint.color = 0xafffffff.toInt()
+                paint.strokeWidth = unit*.002f
+                drawLine(w*(.82f-a*.63f),h*(.07f+a*.18f),w*(.91f-a*.63f),h*(.044f+a*.18f),paint)
+            }
+        }
+        // Parallax wrap happens beyond the viewport. The hero island stays clear of the launch arc.
+        val beat = sin(time*.87f)
+        val iw = unit*(.604f+intro*.32f)
+        val ix = w*(.612f+pan*.085f-.061f*sin(progress*.13f))-iw*.5f
+        val iy = h*(.303f+intro*.113f)+beat*unit*.012f-iw*.45f
+        if (quality>0) {
+            val far = unit*.322f
+            sprite(plate.satellite, w*(.009f-pan*.049f),h*.264f+beat*unit*.006f,far,far*.893f,.42f)
+        }
+        sprite(plate.island,ix,iy,iw,iw*.893f,.96f)
+        if (weather && quality>0) {
+            repeat(9) { i ->
+                val f = (time*1.34f+i*.234f)%1
+                light(ix+iw*(.414f+.025f*sin(i*12f)),iy+iw*(.754f+.18f*f),
+                    unit*.011f,unit*.028f,.65f*(1-f))
+            }
+            if (s==CampusSky.SUNSET || s==CampusSky.NIGHT || s==CampusSky.SNOW) {
+                for (x in 0..1) light(ix+iw*(.265f+.333f*x),iy+iw*.495f,iw*.085f,iw*.085f,.37f+.11f*beat)
+            }
+        }
+        if (quality>=2) {
+            val side = unit*.668f
+            val k = (progress*.046f+.176f)%2
+            repeat(2) { i ->
+                val phase = (k+i)%2
+                val x = if (i==0) -.432f else .829f
+                sprite(plate.satellite,w*(x+pan*.088f),h*(.737f+.166f*phase)+unit*.024f*beat,
+                    side,side*.875f,.58f*min(1f,min(phase,2-phase)*6f))
+            }
+        }
+        if (weather && (s==CampusSky.DAY || s==CampusSky.DAWN || s==CampusSky.SUNSET)) {
+            val plane = s == CampusSky.DAY
+            repeat(if (plane) 1 else 5) { i ->
+                val x = w*(((time*.042f+i*.049f)%1f)*1.34f-.17f)
+                val y = h*(.19f+.018f*sin(time*.97f+i)+.016f*i)
+                val a = unit*if (plane) .045f else .013f
+                path.reset()
+                path.moveTo(x+a,y-a*.32f)
+                path.lineTo(x,y+a*.47f)
+                path.lineTo(x-a,y-a*(if (plane) .5f else sin(time*6+i)*.68f))
+                path.lineTo(x,y)
+                path.close()
+                paint.color = if (plane) Color.WHITE else 0x99645163.toInt()
+                drawPath(path,paint)
+            }
         }
     }
 
-    wing(-2.64f, .72f, 1.51f, 5)
-    wing(1.04f, .62f, 1.57f, 5)
-    // Raised central reading hall with ribs and a pitched canopy.
-    wall(-1.10f, -1.015f, 2.20f, 1.015f, shadow)
-    wall(-.96f, -.94f, 1.86f, .94f, glass)
-    for (column in 0..6) {
-        val x = -.91f + column * .29f
-        wall(x, -.89f, .07f, .76f, facade)
-        if (column % 3 != 1) {
-            wall(x + .091f, -.79f, .13f, .44f, windows.copy(alpha = .58f))
+    fun weather(c: Canvas, s: CampusSky, time: Float, quality: Int) = with(c) {
+        val petal = s == CampusSky.BLOOM
+        val snow = s == CampusSky.SNOW
+        val floating = !petal && !snow
+        val count = (quality+1)*(if (floating) 9 else 22)
+        repeat(count) { i ->
+            val t = time*(.025f+i%7*.006f)
+            val y = (i*.7137f+t)%1f
+            val cy = height*if (floating) 1f-y else y
+            val cx = width*((i*.61803f+.076f*sin(i+time*.66f)+1f)%1)
+            val r = width*(.0017f+i%6*.00114f)
+            val pulse = sin(time*1.57f+i)
+            val opacity = if (cy>height*.415f && cy<height*.73f) .34f else .9f
+            if (floating || i%5==0) light(cx,cy,r*4,r*4,opacity*.287f)
+            paint.color = when {
+                petal -> if (i%2==0) 0xfffc73a4.toInt() else 0xffffdbea.toInt()
+                snow || s==CampusSky.DAY -> Color.WHITE
+                else -> 0xffffe780.toInt()
+            }
+            paint.alpha=(opacity*(165+78*pulse)).toInt()
+            if (petal) {
+                save()
+                rotate(140*pulse,cx,cy)
+                drawOval(cx-r,cy-r*.55f,cx+r,cy+r*.55f,paint)
+                restore()
+            } else drawCircle(cx,cy,if (floating) r*.66f else r,paint)
         }
-    }
-    val canopy = Path().apply {
-        val a = point(-1.24f, -.94f)
-        val b = point(-.69f, -1.17f)
-        val c = point(1.19f, -1.02f)
-        val d = point(1.03f, -.90f)
-        moveTo(a.x, a.y)
-        lineTo(b.x, b.y)
-        lineTo(c.x, c.y)
-        lineTo(d.x, d.y)
-        close()
-    }
-    drawPath(canopy, trim)
-    drawPath(canopy, facade.copy(alpha = .81f), style = Stroke(unit * .022f))
-    wall(-.67f, -.28f, 1.27f, .075f, trim)
-    wall(-.68f, -.205f, 1.29f, .19f, shadow)
-    for (step in 0..3) {
-        wall(-.52f - step * .068f, -.12f + step * .037f, 1.04f + step * .136f, .021f, trim)
-    }
-
-    val bark = ink(0xFF839E93, 0xFF3E516B)
-    val leaves = ink(0xFF8FAF9F, 0xFF476682)
-    val brightLeaves = ink(0xFFA9BFAA, 0xFF527088)
-    for (tree in 0..5) {
-        val x = when (tree) {
-            0 -> -2.8f
-            1 -> -2.33f
-            2 -> -1.32f
-            3 -> 1.42f
-            4 -> 2.16f
-            else -> 2.79f
-        }
-        val height = .31f + tree % 3 * .075f
-        drawLine(bark, point(x, .065f), point(x, -height / 2f), unit * .035f, cap = StrokeCap.Round)
-        drawOval(leaves, point(x - .15f, -height), Size(unit * .30f, unit * height * .85f))
-        drawOval(brightLeaves.copy(alpha = .63f), point(x - .103f, -height * 1.02f),
-            Size(unit * .214f, unit * height * .61f))
     }
 }

@@ -1,624 +1,309 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.sin
-import kotlin.math.roundToInt
+import android.graphics.*
+import kotlin.math.*
 
-private class IsoView(private val anchor: Offset, val scale: Float) {
-    fun point(p: GroundPoint, y: Float = 0f) =
-        anchor + Offset((p.x - p.z) * .8660254f, -(p.x + p.z) * .5f - y) * scale
-}
+private const val GOLD = 0xffffdf74.toInt()
+private const val INK = 0xff173357.toInt()
+private const val AQUA = 0xff8bffed.toInt()
+private fun Float.sat() = coerceIn(0f,1f)
 
-private data class Palette(val top: Color, val front: Color, val side: Color)
-
-private fun palette(kind: PlatformKind) = when (kind) {
-    PlatformKind.PLAIN -> Palette(Color(0xFFBCE9D6), Color(0xFF5CAB99), Color(0xFF42897F))
-    PlatformKind.SPRING -> Palette(Color(0xFFFED499), Color(0xFFD99B53), Color(0xFFAE723C))
-    PlatformKind.ICE -> Palette(Color(0xFFD3F3FF), Color(0xFF88BFDA), Color(0xFF618EAF))
-    PlatformKind.FRAGILE -> Palette(Color(0xFFF1B6A1), Color(0xFFCE836D), Color(0xFF9B635A))
-    PlatformKind.MOVING -> Palette(Color(0xFFE7D6FA), Color(0xFFAA96CA), Color(0xFF8775A8))
-    PlatformKind.PORTAL -> Palette(Color(0xFFBDE4FB), Color(0xFF6389B1), Color(0xFF53678E))
-    PlatformKind.TURNING -> Palette(Color(0xFFD7EAB2), Color(0xFF9EBA68), Color(0xFF769051))
-    PlatformKind.PHANTOM -> Palette(Color(0xFFD1CFFA), Color(0xFF9A96CC), Color(0xFF7C78AD))
-    PlatformKind.BOUNCE -> Palette(Color(0xFFFFD1DC), Color(0xFFDE9EAD), Color(0xFFAB798C))
-}
-
-private fun polygon(points: List<Offset>) = Path().apply {
-    moveTo(points.first().x, points.first().y)
-    for (point in points.drop(1)) lineTo(point.x, point.y)
-    close()
-}
-
-private fun DrawScope.block(
-    view: IsoView, center: GroundPoint, half: Float, top: Float, bottom: Float,
-    palette: Palette, angle: Float = 0f, alpha: Float = 1f, bevel: Float = 0f, baseScale: Float = 1f,
-): List<Offset> {
-    val inset = half - bevel
-    val corners = if (bevel > 0f) listOf(
-        GroundPoint(-half, -inset), GroundPoint(-inset, -half), GroundPoint(inset, -half),
-        GroundPoint(half, -inset), GroundPoint(half, inset), GroundPoint(inset, half),
-        GroundPoint(-inset, half), GroundPoint(-half, inset),
-    ) else listOf(GroundPoint(-half, -half), GroundPoint(half, -half),
-        GroundPoint(half, half), GroundPoint(-half, half))
-    val sine = sin(angle)
-    val cosine = cos(angle)
-    val flat = corners.map { p ->
-        center + GroundPoint(p.x * cosine - p.z * sine, p.x * sine + p.z * cosine)
+/** Orthographic camera matches the 37° Blender rig. Updating it never feeds back into JumpGame. */
+internal class JumpRenderer : SkyPainter() {
+    private var u = 1f
+    private var ox = 0f
+    private var oy = 0f
+    private var focus = 0f
+    private var zoom = 1f
+    private var last = -1f
+    private val shadow = RadialGradient(0f,0f,1f,INK,0x00173357,Shader.TileMode.CLAMP)
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+        setShadowLayer(6f,0f,3f,0xb5243055.toInt())
     }
-    val roof = flat.map { view.point(it, top) }
-    val base = flat.map { view.point(center + (it - center) * baseScale, bottom) }
-    for (index in flat.indices) {
-        val next = (index + 1) % flat.size
-        // Vertices with a left-to-right top edge face the camera in this projection.
-        if (roof[index].x < roof[next].x) {
-            val tone = if (roof[index].y > roof[next].y) palette.front else palette.side
-            val face = polygon(listOf(roof[index], roof[next], base[next], base[index]))
-            val litEdge = (roof[index] + roof[next]) / 2f
-            drawPath(face, Brush.verticalGradient(
-                listOf(lerp(tone, palette.top, .16f), tone, lerp(tone, Color(0xFF182840), .26f)),
-                startY = litEdge.y, endY = litEdge.y + (top - bottom).coerceAtLeast(.01f) * view.scale,
-            ), alpha = alpha)
+    private fun x(p: GroundPoint) = ox + (p.x-p.z)*.707107f*u
+    private fun y(p: GroundPoint, h: Float=0f) = oy - ((p.x+p.z)*.425548f+.798636f*h)*u
+
+    fun draw(c: Canvas, g: JumpGame, models: Models, plate: CampusPlate, skin: JumpSkin,
+             fx: Boolean, weather: Boolean, quality: Int, motion: Boolean, previous: CampusPlate?, mix: Float) = with(c) {
+        val t = g.time
+        val dt = (t-last).coerceIn(0f,.1f)
+        val enter = if (motion) (1-t/1.05f).sat().pow(3) else 0f
+        val travel = g.camera.x+g.camera.z
+        val side = g.camera.x-g.camera.z
+        if (previous!=null && mix<1f) {
+            landscape(this,previous,t,travel,side,weather,quality,enter)
+            saveLayerAlpha(0f,0f,width.toFloat(),height.toFloat(),(mix*255).toInt())
         }
-    }
-    val outline = polygon(roof)
-    drawPath(outline, Brush.linearGradient(
-        listOf(lerp(palette.top, Color.White, .11f), palette.top, lerp(palette.top, palette.front, .20f)),
-        start = roof.minBy { it.y }, end = roof.maxBy { it.y } + Offset(view.scale * .01f, view.scale * .01f),
-    ), alpha = alpha)
-    drawPath(outline, Color.White, alpha = alpha * .35f, style = Stroke(view.scale * .012f))
-    return roof
-}
-
-internal class PlatformModels(val standard: List<ImageBitmap>, val high: Map<Int, ImageBitmap>)
-
-private const val PLATFORM_SPAN = 3.80f
-
-internal fun highResolutionPlatforms(game: JumpGame, boardSize: IntSize): Set<Int> {
-    val scale = minOf(boardSize.width / 6.25f, boardSize.height / 6.8f)
-    if (scale * .555f * PLATFORM_SPAN / MODEL_PROJECTION <= 512f) return emptySet()
-    val pads = listOfNotNull(game.previous, game.current) + game.next
-    return buildSet {
-        for (pad in pads) {
-            if (scale * pad.half * PLATFORM_SPAN / MODEL_PROJECTION <= 512f) continue
-            when (pad.kind) {
-                PlatformKind.PLAIN -> add(plainFrame(pad))
-                PlatformKind.SPRING -> addAll(listOf(2, 21))
-                PlatformKind.FRAGILE -> add(16)
-                PlatformKind.ICE -> add(15)
-                PlatformKind.MOVING -> addAll(listOf(12, 13))
-                PlatformKind.TURNING -> add(14)
-                PlatformKind.PHANTOM -> addAll(listOf(17, 18))
-                PlatformKind.PORTAL -> add(19)
-                PlatformKind.BOUNCE -> add(20)
+        landscape(this,plate,t,travel,side,weather,quality,enter)
+        if (previous!=null && mix<1f) restore()
+        val fork = g.next.size>1
+        val to = g.target.center-g.current.center
+        val mid = if (fork) 0f else (to.x-to.z)*.35355f
+        val fit = if (fork) .173f else .259f
+        val blend = if (last<0 || !motion) 1f else 1-exp(-dt*9.2f)
+        focus += (mid-focus)*blend
+        zoom += (fit-zoom)*blend
+        last=t
+        val age = t-g.landedAt
+        val bounce = if (motion && age<.42f) sin(age*21)*exp(-age*8) else 0f
+        val breath = if (motion) .003f*sin(t*1.6f)+g.charge*.026f+bounce*.025f else 0f
+        u = min(width*zoom,height*.16f)*(1+breath-enter*.35f)
+        val airborne = g.phase==JumpPhase.AIRBORNE
+        val fall = g.phase==JumpPhase.FALLING || g.phase==JumpPhase.FINISHED
+        val follow = if (motion && airborne) g.flightProgress*.126f else 0f
+        ox = width*.5f-u*(side*.707107f+focus+follow*(g.position.x-g.position.z-side))
+        oy = height*(.667f+enter*.096f)+u*(travel*.425548f+follow+bounce*.05f+
+            if (motion && fall) g.height*.165f else 0f)
+        val level = when {
+            airborne || fall -> g.height
+            g.current.kind==PlatformKind.BOUNCE -> JUMP_BOOT_OFFSETS.maxOf { g.membraneHeight(g.current,g.position+it) }
+            else -> -g.platformDepth(g.current)
+        }
+        val covered = fall && g.position.x+g.position.z>g.current.center.x+g.current.center.z
+        if (covered) hero(g,skin,level,plate,models,fx)
+        for (p in g.next) platform(g,p,plate,models,fx)
+        platform(g,g.current,plate,models,fx)
+        if (!covered) hero(g,skin,level,plate,models,fx)
+        g.previous?.let { if (age<1.15f) platform(g,it,plate,models,fx, (1.15f-age).sat()*.66f) }
+        if (weather) this@JumpRenderer.weather(this,plate.scene,t,quality)
+        g.reward?.let {
+            if (age<.91f) {
+                val caption = if (g.streak>1) "+${it.amount}  ·  ${g.streak} 连击" else "+${it.amount}"
+                caption(caption,x(g.current.center),y(g.current.center,1.66f+age*.61f),.235f,
+                    if (it.contact.centered) GOLD else Color.WHITE,((.91f-age)*3).sat())
             }
         }
     }
-}
 
-private fun plainFrame(pad: JumpPlatform) = when {
-    pad.round -> 1
-    pad.instrumentCase -> 11
-    else -> 0
-}
-
-internal fun DrawScope.drawJumpScene(
-    game: JumpGame, scoreText: TextMeasurer, sparks: ImageBitmap, models: PlatformModels, skin: JumpSkin, avatar: ImageBitmap,
-) {
-    val scale = minOf(size.width / 6.25f, size.height / 6.8f)
-    if (scale <= 0f) return
-    val focus = game.camera
-    val view = IsoView(
-        Offset(size.width * .5f - (focus.x - focus.z) * .8660254f * scale,
-            size.height * .69f + (focus.x + focus.z) * .5f * scale),
-        scale,
-    )
-    drawCampusBackdrop(game, scale)
-    drawCourtyardFloor(view, game)
-
-    val pads = listOfNotNull(game.previous, game.current) + game.next
-    val standing = game.phase != JumpPhase.AIRBORNE && game.phase != JumpPhase.FALLING && game.phase != JumpPhase.FINISHED
-    val currentTop = platformTop(game, game.current)
-    val footLevel = if (standing && game.current.kind == PlatformKind.BOUNCE) {
-        // Both soles share a level model. Rest on the higher of their two contact points.
-        JUMP_BOOT_OFFSETS.maxOf { game.membraneHeight(game.current, game.position + it) }
-    } else currentTop
-    val drawCharacter = { drawAvatar(game, view, footLevel, skin, avatar) }
-
-    for (pad in pads) {
-        val shadow = view.point(pad.position(game.time) + GroundPoint(.065f, -.085f), -.68f)
-        val radius = scale * pad.half * if (pad.round) 1.32f else 1.80f
-        val opacity = platformOpacity(pad, game.time)
-        val shade = Color(0xFF1B3041)
-        this.scale(scaleX = 1f, scaleY = .4f, pivot = shadow) {
-            drawCircle(Brush.radialGradient(
-                0f to shade.copy(alpha = .27f * opacity),
-                .48f to shade.copy(alpha = .18f * opacity),
-                .79f to shade.copy(alpha = .065f * opacity),
-                1f to shade.copy(alpha = 0f),
-                center = shadow, radius = radius,
-            ), radius, shadow)
-        }
+    private fun Canvas.caption(value:String,cx:Float,cy:Float,scale:Float,color:Int,alpha:Float=1f) {
+        label.color=color
+        label.alpha=(alpha*255).roundToInt()
+        label.textSize=u*scale
+        val margin=min(width*.48f,label.measureText(value)/2+4)
+        drawText(value,cx.coerceIn(margin,width-margin),cy,label)
     }
 
-    // A descending robot is above the entire deck until contact, even behind its center.
-    // Only a falling robot needs to be occluded by nearby platform geometry.
-    val falling = game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED
-    var characterDrawn = false
-    for (pad in pads.sortedByDescending { it.position(game.time).let { center -> center.x + center.z } }) {
-        val center = pad.position(game.time)
-        if (falling && !characterDrawn && pad !== game.current &&
-            center.x + center.z < game.position.x + game.position.z
-        ) {
-            drawCharacter()
-            characterDrawn = true
-        }
-        val alpha = platformOpacity(pad, game.time)
-        val top = platformTop(game, pad)
-        if (game.fracture?.platform === pad) continue
-        val color = palette(pad.kind)
-        when (pad.kind) {
-            PlatformKind.PLAIN, PlatformKind.SPRING -> drawPlatformModel(models, view, pad, center, top)
-            PlatformKind.FRAGILE -> drawPlatformSprite(models, 16, view, center, top, pad.half, baseDepth = .52f)
-            else -> drawSpecialPlatform(game, pad, view, center, top, color, alpha, models)
-        }
-        if (pad.kind == PlatformKind.FRAGILE) {
-            drawCracks(game, pad, view, center, top, color.side)
-        }
-        drawIceTrail(game, pad, view, top)
-        drawPortalPulse(game, pad, view, top)
-        drawContactEffects(game, pad, view, top, sparks)
-        drawAvatarShadow(game, pad, view, top, skin)
-        val marker = view.point(center, top)
-        val radius = scale * pad.half * .32f
-        val marked = pad === game.target
-        if ((marked && pad.solid(game.time)) || pad.kind == PlatformKind.PLAIN) drawOval(
-            if (marked) Color(0xFFF6FFDD).copy(alpha = alpha * .95f) else color.side.copy(alpha = alpha * .38f),
-            marker - Offset(radius, radius * .52f),
-            Size(radius * 2, radius * 1.04f),
-            style = Stroke(scale * if (marked) .024f else .014f),
-        )
-        if (game.platformPreview) drawPlatformOutline(view, pad, center, top, game.time)
-        if (pad === game.current && standing && !characterDrawn) {
-            drawCharacter()
-            characterDrawn = true
-        }
+    private fun Canvas.ellipse(cx:Float,cy:Float,r:Float,color:Int,alpha:Float,thickness:Float=.019f,sweep:Float=360f) {
+        paint.color=color
+        paint.alpha=(255*alpha.sat()).toInt()
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=max(1f,u*thickness)
+        paint.strokeCap=Paint.Cap.ROUND
+        drawArc(cx-r,cy-r*.602f,cx+r,cy+r*.602f,-90f,sweep,false,paint)
+        paint.style=Paint.Style.FILL
     }
-    if (!characterDrawn) drawCharacter()
-    drawFracture(game, view)
-    drawScoreGain(game, view, scoreText)
-}
 
-private fun DrawScope.drawScoreGain(game: JumpGame, view: IsoView, text: TextMeasurer) {
-    val reward = game.reward ?: return
-    val elapsed = game.time - reward.contact.time
-    if (elapsed >= .9f) return
-    val progress = (elapsed / .9f).coerceIn(0f, 1f)
-    val alpha = ((1f - progress) * 2.5f).coerceAtMost(1f)
-    val layout = text.measure("+${reward.amount}", style = TextStyle(
-        fontSize = (view.scale / density * .33f).coerceIn(18f, 27f).sp,
-        fontWeight = FontWeight.Black,
-    ))
-    val point = view.point(reward.contact.position, .78f + .56f * progress)
-    val label = Offset(
-        (point.x - layout.size.width / 2f).coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f)),
-        (point.y - layout.size.height / 2f).coerceIn(0f, (size.height - layout.size.height).coerceAtLeast(0f)),
-    )
-    val tint = if (reward.contact.centered) Color(0xFFFFDF8E) else Color(0xFFEAFFFA)
-    drawText(layout, color = Color(0xFF183046), topLeft = label + Offset(1.5f, 2.5f), alpha = alpha * .9f)
-    drawText(layout, color = tint, topLeft = label, alpha = alpha)
-}
-
-private fun DrawScope.drawCourtyardFloor(view: IsoView, game: JumpGame) {
-    val horizon = size.height * .48f
-    val cycle = (game.time % 90f) / 90f
-    val night = ((1f - cos(cycle * 2f * PI.toFloat())) * .72f).coerceIn(0f, 1f)
-    val paving = lerp(Color(0xFFBAC8AF), Color(0xFF576A83), night)
-    val joint = lerp(Color(0xFF536F69), Color(0xFF8094B6), night)
-    val x = floor(game.camera.x / 1.55f) * 1.55f
-    val z = floor(game.camera.z / 1.55f) * 1.55f
-    val anchor = GroundPoint(x, z)
-    val edgeBrush = Brush.verticalGradient(
-        listOf(Color.Transparent, joint.copy(alpha = .13f), joint.copy(alpha = .25f)),
-        horizon, size.height,
-    )
-    clipRect(top = horizon) {
-        drawRect(Brush.verticalGradient(
-            listOf(Color.Transparent, paving.copy(alpha = .35f), paving.copy(alpha = .09f)),
-            horizon, size.height,
-        ), Offset(0f, horizon), Size(size.width, size.height - horizon))
-        for (index in -10..10) {
-            val offset = index * 1.55f
-            val thickness = view.scale * (if (index % 3 == 0) .019f else .009f)
-            drawLine(edgeBrush, view.point(anchor + GroundPoint(offset, -16f), -.72f),
-                view.point(anchor + GroundPoint(offset, 16f), -.72f), thickness)
-            drawLine(edgeBrush, view.point(anchor + GroundPoint(-16f, offset), -.72f),
-                view.point(anchor + GroundPoint(16f, offset), -.72f), thickness)
-        }
+    private fun Canvas.shade(cx:Float,cy:Float,r:Float,alpha:Float) {
+        save()
+        translate(cx,cy)
+        scale(r,r*.47f)
+        paint.shader=shadow
+        paint.alpha=(255*alpha.sat()).toInt()
+        drawCircle(0f,0f,1f,paint)
+        paint.shader=null
+        restore()
     }
-}
 
-private const val ROBOT_CELL = 224
-private const val MODEL_COLUMNS = 6
-// Pixels per world unit for the Blender camera at (-6, -6, 6).
-private const val MODEL_PROJECTION = .8164966f
-
-private fun DrawScope.drawModel(
-    atlas: ImageBitmap, frame: Int, anchor: Offset, extent: Float, cell: Int, originY: Float = .5f,
-) {
-    val pixels = extent.roundToInt().coerceAtLeast(1)
-    drawImage(
-        atlas,
-        srcOffset = IntOffset(frame % MODEL_COLUMNS * cell, frame / MODEL_COLUMNS * cell),
-        srcSize = IntSize(cell, cell),
-        dstOffset = IntOffset((anchor.x - pixels * .5f).roundToInt(), (anchor.y - pixels * originY).roundToInt()),
-        dstSize = IntSize(pixels, pixels),
-        filterQuality = FilterQuality.Medium,
-    )
-}
-
-private fun DrawScope.drawPlatformModel(
-    models: PlatformModels, view: IsoView, pad: JumpPlatform, center: GroundPoint, top: Float,
-) {
-    val springFrame = (-top / pad.half / .42f * 8f).roundToInt().coerceIn(0, 8)
-    val frame = if (pad.kind == PlatformKind.SPRING) {
-        drawPlatformSprite(models, 21, view, center, 0f, pad.half)
-        2 + springFrame
-    } else plainFrame(pad)
-    // Align the baked top with the live collision plane, including intermediate compression.
-    val origin = top + if (pad.kind == PlatformKind.SPRING) springFrame * (.42f / 8f) * pad.half else 0f
-    val fixedDepth = when (frame) {
-        0 -> .85f
-        1, 11 -> .80f
-        else -> null
-    }
-    drawPlatformSprite(models, frame, view, center, origin, pad.half, baseDepth = fixedDepth)
-}
-
-private fun DrawScope.drawPlatformSprite(
-    models: PlatformModels, frame: Int, view: IsoView, center: GroundPoint, height: Float,
-    half: Float, alpha: Float = 1f, baseDepth: Float? = null,
-) {
-    val depth = baseDepth?.times(half)
-    val anchor = view.point(center, if (depth == null) height else 0f)
-    val pixels = (view.scale * half * PLATFORM_SPAN / MODEL_PROJECTION).roundToInt().coerceAtLeast(1)
-    val bottom = view.point(center, -(depth ?: 0f))
-    val heightScale = if (depth == null) 1f else (1f + height / depth).coerceAtLeast(.2f)
-    scale(1f, heightScale, pivot = bottom) {
-        drawImage(
-            models.high[frame] ?: models.standard[frame],
-            dstOffset = IntOffset((anchor.x - pixels * .5f).roundToInt(), (anchor.y - pixels * .5f).roundToInt()),
-            dstSize = IntSize(pixels, pixels),
-            alpha = alpha,
-            filterQuality = FilterQuality.Medium,
-        )
-    }
-}
-
-private fun DrawScope.drawPlatformOutline(view: IsoView, pad: JumpPlatform, center: GroundPoint, top: Float, time: Float) {
-    val color = Color(0xB2F4FFF5)
-    if (pad.round) {
-        groundRing(view, center, top, pad.half, color, .014f)
-        return
-    }
-    val half = pad.half
-    val inset = half - pad.bevel
-    val angle = pad.angle(time)
-    val corners = listOf(
-        GroundPoint(-half, -inset), GroundPoint(-inset, -half), GroundPoint(inset, -half),
-        GroundPoint(half, -inset), GroundPoint(half, inset), GroundPoint(inset, half),
-        GroundPoint(-inset, half), GroundPoint(-half, inset),
-    )
-    val outline = polygon(corners.map { (x, z) ->
-        view.point(center + GroundPoint(x * cos(angle) - z * sin(angle), x * sin(angle) + z * cos(angle)), top)
-    })
-    drawPath(outline, color, style = Stroke(view.scale * .014f))
-}
-
-private fun platformTop(game: JumpGame, pad: JumpPlatform): Float = -game.platformDepth(pad)
-
-private fun DrawScope.drawCracks(game: JumpGame, pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float, ink: Color) {
-    val landing = game.touchdown?.takeIf { it.platform === pad }
-    val contact = landing?.position ?: center
-    val age = landing?.let { game.time - it.time } ?: 0f
-    val progress = (.24f + age * .38f).coerceAtMost(1f)
-    for (ray in 0..4) {
-        val a = .22f + ray * 1.2566f
-        val direction = GroundPoint(cos(a), sin(a))
-        var from = view.point(contact, top)
-        for (step in 1..4) {
-            val offset = direction * (pad.half * progress * step / 4f) +
-                GroundPoint(direction.z, -direction.x) * (if (step % 2 == 0) -.027f else .027f)
-            val p = contact + offset - center
-            val limit = pad.half * .86f
-            val to = view.point(center + GroundPoint(p.x.coerceIn(-limit, limit), p.z.coerceIn(-limit, limit)), top)
-            drawLine(ink, from, to, view.scale * (.022f - step * .002f))
-            from = to
-        }
-    }
-}
-
-private fun DrawScope.drawFracture(game: JumpGame, view: IsoView) {
-    val hit = game.fracture ?: return
-    val age = game.time - hit.time
-    if (age > .7f) return
-    val half = hit.platform.half
-    val colors = palette(PlatformKind.FRAGILE)
-    for (row in -1..1) {
-        for (column in -1..1) {
-            val start = hit.platform.center + GroundPoint(row * half * .62f, column * half * .62f)
-            val point = start + (start - hit.position) * (age * 1.3f)
-            val top = -3.8f * age * age + .22f * age * (column - row)
-            block(view, point, half * .28f, top, top - .13f, colors,
-                angle = age * (row + column), alpha = (1f - age / .7f).coerceIn(0f, 1f), bevel = half * .07f)
-        }
-    }
-}
-
-private fun DrawScope.drawAvatarShadow(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float, skin: JumpSkin) {
-    if (game.height < -.02f || !pad.solid(game.time) || pad.footClearance(game.position, game.time) < 0f ||
-        game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED) return
-    if (game.phase != JumpPhase.AIRBORNE && pad === game.current) {
-        for (offset in if (skin == JumpSkin.ROBOT) JUMP_BOOT_OFFSETS else listOf(GroundPoint(0f, 0f))) {
-            val foot = game.position + offset
-            val surface = if (pad.kind == PlatformKind.BOUNCE) game.membraneHeight(pad, foot) else top
-            val contact = view.point(foot, surface)
-            val radius = view.scale * if (skin == JumpSkin.PAWN) .21f else .135f
-            scale(1f, .56f, pivot = contact) {
-                drawCircle(Brush.radialGradient(
-                    listOf(Color(0x40182939), Color(0x00182939)), center = contact, radius = radius,
-                ), radius, contact)
+    private fun Canvas.platform(g:JumpGame,p:JumpPlatform,plate:CampusPlate,m:Models,fx:Boolean,opacity:Float=1f) {
+        val t=g.time
+        val pos=p.position(t)
+        val depth=g.platformDepth(p)
+        val age=t-p.visibleSince
+        val current=p===g.current
+        val target=p===g.target
+        val idle=if (current || age<.37f) 0f else .014f*sin(t*2+pos.x)
+        val cx=x(pos)
+        val cy=y(pos,-depth+idle)
+        val born=if (current || p===g.previous || age>.34f) 1f else 1-exp(-age*15)*cos(age*16)
+        val r=p.half*u*born
+        val size=3.4f*r
+        if (size<1f || cx+size*.5f<0 || cx-size*.5f>width) return
+        val alpha=if (p.kind==PlatformKind.PHANTOM) opacity*(.14f+.73f*p.phaseStrength(t)) else opacity
+        val model=p.model(t)
+        val bmp=m.pads[model]
+        val broken=g.fracture
+        if (broken!=null && broken.platform===p) {
+            val d=t-broken.time
+            repeat(12) { i ->
+                val a=i%4
+                val b=i/4
+                src.set(bmp.width*a/4,bmp.height*b/3,bmp.width*(a+1)/4,bmp.height*(b+1)/3)
+                save()
+                translate(cx+(a-1.5f)*size*(.25f+d*.51f),cy+size*((b-1)*.333f+.14f+d*d*(1+i%3)))
+                rotate(d*123*(a-1.5f))
+                sprite(bmp,-size/8,-size/6,size/4,size/3,(1-2*d).sat(),src,plate.tint)
+                restore()
             }
+            return
         }
-        return
-    }
-    val height = game.height.coerceAtLeast(0f)
-    val span = view.scale * (.42f + height * .12f)
-    val shadowTop = if (pad.kind == PlatformKind.BOUNCE) game.membraneHeight(pad, game.position) else top
-    val center = view.point(game.position, shadowTop)
-    drawOval(Color(0xFF193146).copy(alpha = .33f / (1f + height)),
-        center - Offset(span / 2f, span / 4f), Size(span, span / 2f))
-}
-
-private fun DrawScope.drawContactEffects(
-    game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float, sparks: ImageBitmap,
-) {
-    val launch = game.takeoff
-    val age = launch?.let { game.time - it.time } ?: 1f
-    if (launch != null && launch.platform === pad && age < .37f) {
-        drawJumpSprite(sparks, JumpSprite.DUST, age / .37f, view.point(launch.position, top + .07f), view.scale * 1.32f)
-    }
-    val hit = game.touchdown ?: return
-    val impactAge = game.time - hit.time
-    if (hit.platform !== pad || impactAge >= .33f) return
-    val radius = view.scale * (.07f + impactAge * (if (hit.centered) 1.04f else .58f))
-    val center = view.point(hit.position, top)
-    val tint = if (hit.centered) Color(0xFFFFDB84) else Color(0xFFE3FFF3)
-    if (hit.centered) {
-        drawJumpSprite(sparks, JumpSprite.SPARK, impactAge / .33f, center, view.scale * 1.24f)
-    }
-    drawOval(tint.copy(alpha = (1f - impactAge / .33f) * .85f),
-        center - Offset(radius, radius * .5f), Size(radius * 2f, radius), style = Stroke(view.scale * .023f))
-}
-
-private fun DrawScope.drawAvatar(game: JumpGame, view: IsoView, top: Float, skin: JumpSkin, models: ImageBitmap) {
-    val facing = if (game.avatarFacingRight) 1f else -1f
-    val impactAge = game.touchdown?.let { game.time - it.time } ?: 1f
-    val airborne = game.phase == JumpPhase.AIRBORNE
-    val charge = game.charge
-    val edge = game.edgeContact?.takeIf { game.time - it.time < .23f && game.phase == JumpPhase.FALLING }
-    val pivot = edge?.let {
-        val offset = game.position - it.platform.position(game.time)
-        val clearance = it.platform.clearance(game.position, game.time)
-        game.position + offset * (clearance / offset.length().coerceAtLeast(.01f))
-    } ?: game.position
-    val feet = view.point(game.position, (if (airborne) 0f else top) + game.height)
-    if (charge > .02f) drawChargeParticles(view, game, top, foreground = false)
-    rotate(game.tilt, pivot = if (edge == null) feet else view.point(pivot, top)) {
-        if (skin == JumpSkin.ROBOT) {
-            val frame = when {
-                airborne -> 8 + (game.flightProgress * 11f).roundToInt().coerceIn(0, 11)
-                charge > 0f -> (charge * 7f).roundToInt().coerceIn(0, 7)
-                impactAge < .25f -> 20 + (impactAge / .25f * 5f).roundToInt().coerceIn(0, 5)
-                else -> 0
+        val left=cx-size/2
+        val top=cy-size*.36f
+        val compression=depth*u*.799f
+        shade(cx+r*.09f,cy+r*1.56f,r*1.487f,alpha*.215f)
+        when {
+            p.kind==PlatformKind.SPRING && depth!=0f -> {
+                val seam=(bmp.height*.424f).toInt()
+                src.set(0,seam,bmp.width,bmp.height)
+                sprite(bmp,left,cy+size*.064f,size,size*.576f-compression,alpha,src,plate.tint)
+                src.set(0,0,bmp.width,seam)
+                sprite(bmp,left,top,size,size*.424f+1,alpha,src,plate.tint)
             }
-            scale(facing, 1f, pivot = feet) {
-                drawModel(models, frame, feet, view.scale * 1.62f / MODEL_PROJECTION, ROBOT_CELL,
-                    originY = .5f + .33f * MODEL_PROJECTION / 1.62f)
-            }
-        } else {
-            val direction = if (skin == JumpSkin.CAT || facing > 0) 0 else 30
-            val frame = when {
-                airborne -> 8 + (game.flightProgress * 15f).roundToInt().coerceIn(0, 15)
-                charge > 0f -> (charge * 7f).roundToInt().coerceIn(0, 7)
-                impactAge < .22f -> 24 + (impactAge / .22f * 5f).roundToInt().coerceIn(0, 5)
-                else -> 0
-            }
-            val atlasFrame = if (skin == JumpSkin.CAT && frame == 0 && charge == 0f && !airborne) {
-                30 + (game.time * 4f).toInt() % 6
-            } else direction + frame
-            drawModel(models, atlasFrame, feet, view.scale * 2.04f / MODEL_PROJECTION, if (skin == JumpSkin.CAT) 512 else ROBOT_CELL,
-                originY = .5f + .30f * MODEL_PROJECTION / 2.04f)
-        }
-    }
-    if (charge > .02f) drawChargeParticles(view, game, top, foreground = true)
-}
-
-private fun DrawScope.drawChargeParticles(view: IsoView, game: JumpGame, surface: Float, foreground: Boolean) {
-    val seconds = game.chargeSeconds
-    val newest = (seconds * 47f).toInt()
-    val tint = lerp(Color(0xFFF3FAFF), Color(0xFFFFF4CD), game.charge)
-    for (id in maxOf(0, newest - 21)..newest) {
-        val life = .24f + ((id * 13) % 17) * .009f
-        val age = (seconds - id / 47f) / life
-        if (age < 0f || age >= 1f) continue
-        val angle = ((id * 89) % 233) * (2f * PI.toFloat() / 233f)
-        val direction = GroundPoint(cos(angle), sin(angle))
-        if ((direction.x + direction.z < 0f) != foreground) continue
-        val reach = (.54f + ((id * 37) % 19) * .017f) * (1f - age)
-        val startHeight = .06f + ((id * 53) % 29) * .019f
-        val height = startHeight + (.25f - startHeight) * age
-        val position = view.point(game.position + direction * reach, surface + game.height + height)
-        val radius = view.scale * (.018f + (id % 5) * .003f) * (1f - age * .41f)
-        val alpha = (age * 8f).coerceAtMost(1f) * (1f - age) * (.76f + game.charge * .24f)
-        drawCircle(Color(0xFF416378), radius * 1.32f, position, alpha = alpha * .24f)
-        drawCircle(tint, radius, position, alpha = alpha)
-    }
-}
-
-private fun platformOpacity(pad: JumpPlatform, time: Float): Float =
-    .16f + pad.phaseStrength(time) * .84f
-
-private fun DrawScope.drawSpecialPlatform(
-    game: JumpGame, pad: JumpPlatform, view: IsoView, center: GroundPoint, top: Float,
-    color: Palette, alpha: Float, models: PlatformModels,
-) {
-    val half = pad.half
-    val steel = Palette(Color(0xFF52728A), Color(0xFF354D68), Color(0xFF263951))
-    when (pad.kind) {
-        PlatformKind.ICE -> drawPlatformSprite(models, 15, view, center, top, half, baseDepth = .56f)
-        PlatformKind.MOVING -> {
-            drawPlatformSprite(models, 12, view, pad.center, 0f, half)
-            drawPlatformSprite(models, 13, view, center, top, half)
-        }
-        PlatformKind.TURNING -> {
-            drawPlatformSprite(models, 14, view, center, 0f, half)
-            val angle = pad.angle(game.time)
-            val machining = Palette(Color(0xFFA6BFC2), Color(0xFF597780), Color(0xFF35505F))
-            block(view, center, half * .78f, top - .17f, top - .24f, steel, angle, bevel = half * .12f)
-            val flange = Palette(Color(0xFF9D8463), Color(0xFF856147), Color(0xFF493A34))
-            block(view, center, half * .94f, top - .10f, top - .18f, flange, angle, bevel = half * .08f)
-            block(view, center, half, top, top - .13f, machining, angle)
-            val forward = GroundPoint(cos(angle), sin(angle))
-            val across = GroundPoint(-forward.z, forward.x)
-            fun point(u: Float, v: Float) = view.point(center + (forward * u + across * v) * half, top)
-            for (groove in listOf(-.54f, 0f, .54f)) {
-                drawLine(steel.side, point(-.80f, groove), point(.80f, groove), view.scale * .015f)
-                drawLine(Color(0xFFD3DFD9), point(-.80f, groove + .034f), point(.80f, groove + .034f), view.scale * .011f)
-            }
-            drawPath(polygon(listOf(point(.91f, 0f), point(.59f, -.16f), point(.59f, .16f))), Color(0xFFFFC069))
-        }
-        PlatformKind.PHANTOM -> {
-            drawPlatformSprite(models, 17, view, center, 0f, half, alpha)
-            if (pad.solid(game.time)) {
-                drawPlatformSprite(models, 18, view, center, top, half, pad.phaseStrength(game.time))
-            }
-            val corners = listOf(GroundPoint(-half, -half), GroundPoint(half, -half),
-                GroundPoint(half, half), GroundPoint(-half, half))
-            val outline = polygon(corners.map { view.point(center + it, top) })
-            val strength = pad.phaseStrength(game.time)
-            if (strength < .98f) {
-                val rimAlpha = (1f - strength) * (.48f + .18f * sin(game.time * 11f))
-                drawPath(outline, Color(0xFFCBC8FF), alpha = rimAlpha, style = Stroke(view.scale * .047f))
-                val underside = polygon(corners.map { view.point(center + it, top - .12f) })
-                drawPath(underside, color.top, alpha = rimAlpha * .52f, style = Stroke(view.scale * .014f))
-                for (corner in corners) {
-                    drawLine(color.top, view.point(center + corner, top), view.point(center + corner, top - .12f),
-                        view.scale * .012f, alpha = rimAlpha * .52f)
+            p.kind==PlatformKind.BOUNCE && depth!=0f -> {
+                sprite(bmp,left,top-compression,size,size,alpha,null,plate.tint)
+                ellipse(cx,cy,r*.51f,Color.WHITE,.94f)
+                for(i in 0..15) {
+                    val a=i*.392699f
+                    paint.color=0x99ffb4de.toInt()
+                    paint.strokeWidth=u*.011f
+                    drawLine(cx+r*.49f*cos(a),cy+r*.291f*sin(a),cx+r*.92f*cos(a),cy+r*.554f*sin(a)-compression,paint)
                 }
             }
-            drawPath(outline, color.top, alpha = if (pad.solid(game.time)) .84f else .42f,
-                style = Stroke(view.scale * .021f))
+            else -> sprite(bmp,left,top,size,size,alpha,null,plate.tint)
         }
-        PlatformKind.PORTAL -> {
-            drawPlatformSprite(models, 19, view, center, top, half, baseDepth = .57f)
-            val radius = half * (.54f + sin(game.time * 3.3f) * .07f)
-            groundRing(view, center, top + .01f, radius, Color(0xFF9AF5F7).copy(alpha = .73f), .023f)
-            groundRing(view, center, top + .012f, radius * .63f, Color(0xFF799FF9).copy(alpha = .58f), .016f)
-        }
-        PlatformKind.BOUNCE -> {
-            drawPlatformSprite(models, 20, view, center, 0f, half)
-            val membrane = (0 until 24).map { index ->
-                val angle = index * PI.toFloat() / 12f
-                center + GroundPoint(cos(angle), sin(angle)) * (half * .80f)
+        when (p.kind) {
+            PlatformKind.PHANTOM -> if (p.phaseStrength(t)<1f) {
+                ellipse(cx,cy,r*.89f,if(p.solid(t)) GOLD else Color.WHITE,.46f+.42f*sin(t*15))
             }
-            drawPath(polygon(membrane.map { view.point(it, game.membraneHeight(pad, it)) }), steel.side)
-            val width = half * .78f
-            for (axis in 0..1) {
-                for (line in -3..3) {
-                    val side = line * width / 4f
-                    val reach = kotlin.math.sqrt(width * width - side * side)
-                    val path = Path()
-                    for (step in 0..12) {
-                        val along = reach * (step / 6f - 1f)
-                        val point = center + if (axis == 0) GroundPoint(side, along) else GroundPoint(along, side)
-                        val next = view.point(point, .008f + game.membraneHeight(pad, point))
-                        if (step == 0) path.moveTo(next.x, next.y) else path.lineTo(next.x, next.y)
-                    }
-                    drawPath(path, color.top, alpha = .77f, style = Stroke(view.scale * .012f))
+            PlatformKind.PORTAL,PlatformKind.TURNING -> {
+                ellipse(cx,cy,r*(.54f+.36f*(t%1)),AQUA,1-t%1,.033f)
+                if(fx) repeat(8) { i ->
+                    val a=t*2+i*.7854f
+                    light(cx+cos(a)*r*.87f,cy+sin(a)*r*.51f-r*((t+i*.392f)%1),.09f*r,.14f*r,.84f)
                 }
             }
-            groundRing(view, center, .01f, half * .84f, color.top, .026f)
+            PlatformKind.FRAGILE -> if (current) {
+                val rest=(t-g.landedAt)/2.3f
+                ellipse(cx,cy,r*.813f,Color.RED,rest,.022f,360*(1-rest).sat())
+                repeat(6) { i ->
+                    val a=i*1.0472f
+                    paint.color=0xaf812e25.toInt()
+                    paint.strokeWidth=u*.014f
+                    drawLine(cx,cy,cx+cos(a)*r*rest,cy+sin(a)*r*rest*.61f,paint)
+                }
+            }
+            else -> Unit
         }
-        PlatformKind.PLAIN, PlatformKind.SPRING, PlatformKind.FRAGILE -> Unit
+        if (model==8 && depth>0f) ellipse(cx,cy,r*.38f,AQUA,depth*5,.024f)
+        if (fx && model==13) repeat(4) {
+            val f=(t*.72f+it*.23f)%1
+            light(cx+(.22f*sin(5*f+it)+.49f)*r,cy-f*r,r*.113f,r*.29f,.69f*(1-f))
+        }
+        if (model==16) ellipse(cx,cy,r*(.8f+.36f*(t*2%1)),AQUA,1-t*2%1)
+        if (target && p.solid(t)) {
+            ellipse(cx,cy,r*.36f,INK,.27f,.044f)
+            ellipse(cx,cy,r*.36f,Color.WHITE,.94f)
+        }
+        if (g.next.size>1 && p!==g.previous && !current) {
+            caption((if (pos.x>g.current.center.x) "右" else "左") + if (p.bonus>0) " +3" else "",
+                cx,cy-r*1.07f,.203f,if (target) GOLD else Color.WHITE)
+        }
+        val d=p.clearance(g.position,t)
+        if (d>-.07f && p.solid(t) && g.height>=-.19f) {
+            val h=g.height.coerceAtLeast(0f)
+            shade(x(g.position)+h*u*.065f,y(g.position,-depth)+.023f*u,u*(.352f+h*.079f),
+                alpha*(1-h*.59f).sat()*.85f*((d+.07f)*11).sat())
+        }
     }
-}
 
-private fun DrawScope.groundRing(
-    view: IsoView, position: GroundPoint, top: Float, radius: Float, tint: Color, lineWidth: Float,
-) {
-    val center = view.point(position, top)
-    val span = radius * view.scale
-    drawOval(tint, center - Offset(span, span * .5f), Size(span * 2f, span),
-        style = Stroke(view.scale * lineWidth))
-}
-
-private fun DrawScope.drawPortalPulse(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float) {
-    val entry = game.touchdown
-    val exit = game.portalExit ?: return
-    val elapsed = game.time - exit.time
-    if (elapsed >= .45f) return
-    val effect = when {
-        pad === exit.platform -> exit
-        entry != null && entry.platform === pad && entry.time == exit.time -> entry
-        else -> return
+    private fun Canvas.hero(g:JumpGame,skin:JumpSkin,level:Float,plate:CampusPlate,m:Models,fx:Boolean) {
+        val t=g.time
+        val cx=x(g.position)
+        val cy=y(g.position,level)
+        val s=if (g.avatarFacingRight) 1f else -1f
+        val air=g.phase==JumpPhase.AIRBORNE
+        val q=g.charge
+        val f=g.flightProgress
+        val land=t-(g.touchdown?.time ?: -1f)
+        val portal=t-(g.portalExit?.time ?: -1f)
+        val falling=g.phase==JumpPhase.FALLING || g.phase==JumpPhase.FINISHED
+        val squash=if(land<.32f) sin(land*27f)*exp(-land*10f)*.267f else 0f
+        val entrance=(1-exp(-10*t)*cos(14*t)).coerceAtLeast(.04f)
+        val stretch=.017f*sin(3.6f*t)-q*.303f-squash+if(air) .215f*exp(-f*6) else 0f
+        val size=u*(if(skin==JumpSkin.ROBOT) 1.371f else 1.452f)*entrance
+        val warp=if (portal<.31f) (.1f+portal*3).sat() else 1f
+        val robot=skin==JumpSkin.ROBOT
+        val atlas=if (air) m.flips.getValue(skin) else m.heroes.getValue(skin)
+        val frame=when {
+            falling -> 18
+            q>.5f -> 16
+            land<.48f && g.touchdown?.centered==true -> 17
+            air -> (16-(f*f*(3-2*f)*16).roundToInt())%16
+            t%4.2f>4.041f -> 19
+            t%5f in 2.6f..3.15f -> 1
+            else -> 0
+        }
+        if (fx && g.phase==JumpPhase.SLIDING) {
+            repeat(13) { i ->
+                val v=(t*3f+i*.183f)%1
+                val a=i*2.4f
+                val px=cx-s*u*v*.504f+u*.192f*cos(a)
+                val py=cy+u*(v*.281f+sin(a)*.094f)
+                paint.color=0xffccffff.toInt()
+                paint.alpha=(255*(1-v)).toInt()
+                paint.strokeWidth=u*.016f
+                drawLine(px,py,px+s*u*.052f,py-u*.043f,paint)
+            }
+        }
+        if (g.canRelease) {
+            val r=u*(.38f+.07f*q)
+            ellipse(cx,cy,r,INK,.32f,.055f)
+            ellipse(cx,cy,r,if(q>=.995f) GOLD else AQUA,1f,.039f,360*q)
+            if(q>=.99f) light(cx,cy-u*.27f,u*.67f,u*.67f,.57f+.21f*sin(17*t))
+            if(fx) repeat(16) { i ->
+                val a=t*3+i*2.399f
+                val v=(t*1.6f+i*.318f)%1
+                light(cx+cos(a)*r*(1-v),cy-r*(sin(a)*.6f+v),u*.042f,u*.061f,q)
+            }
+        }
+        if(fx && (air || g.phase==JumpPhase.SLIDING)) repeat(9) { i ->
+            val d=(i+1)*.057f*u
+            light(cx-s*d,cy+d*(if(air) 1-2*f else .21f),d*.18f,d*.18f,1-i*.1f)
+        }
+        if(air && robot && fx) for (i in 0..1)
+            light(cx+(i-.5f)*u*.24f,cy+u*.04f,u*.112f,u*.27f,.965f)
+        save()
+        translate(cx,cy)
+        rotate(g.tilt+s*(if(air) 13f*sin(6.28f*f) else if(g.phase==JumpPhase.SLIDING) -14f else q*7))
+        scale(s*(1-stretch*.463f)*warp,1+stretch)
+        val cols=if (air) 4 else 5
+        val cell=atlas.width/cols
+        val l=frame%cols*cell
+        val b=frame/cols*cell
+        src.set(l,b,l+cell,b+cell)
+        sprite(atlas,-size/2,-size*.877f,size,size,if(falling) (1+level*.54f).sat() else 1f,src,plate.tint)
+        restore()
+        if (fx) {
+            g.takeoff?.let { burst(it,t,false) }
+            g.touchdown?.let { burst(it,t,true) }
+            g.portalExit?.let { burst(it,t,true) }
+        }
     }
-    val progress = (elapsed / .45f).coerceIn(0f, 1f)
-    val radius = if (effect === exit) .13f + progress * .58f else .61f - progress * .50f
-    val glow = Color(0xFF9BF9FF).copy(alpha = .90f * (1f - progress))
-    for (ring in 0..2) {
-        groundRing(view, effect.position, top + ring * .095f, radius, glow, .022f)
-    }
-}
 
-private fun DrawScope.drawIceTrail(game: JumpGame, pad: JumpPlatform, view: IsoView, top: Float) {
-    val start = game.touchdown ?: return
-    val end = game.iceExit ?: return
-    if (pad.kind != PlatformKind.ICE || start.platform !== pad || end.platform !== pad || end.time < start.time) return
-    val opacity = (1f - (game.time - end.time) / .65f).coerceIn(0f, 1f)
-    if (opacity <= 0f) return
-    val delta = end.position - start.position
-    val length = delta.length()
-    if (length <= .01f) return
-    val offset = GroundPoint(delta.z, -delta.x) * (.073f / length)
-    for (side in listOf(-1f, 1f)) {
-        val foot = offset * side
-        drawLine(Color.White.copy(alpha = opacity * .84f),
-            view.point(start.position + foot, top + .006f), view.point(end.position + foot, top + .006f),
-            view.scale * .022f)
+    private fun Canvas.burst(hit: JumpContact,t:Float,landing:Boolean) {
+        val a=(t-hit.time)/.54f
+        if (a !in 0f..1f) return
+        val cx=x(hit.position)
+        val cy=y(hit.position)
+        val special=hit.centered || hit.platform.kind==PlatformKind.PORTAL
+        val color=if(special) GOLD else Color.WHITE
+        ellipse(cx,cy,u*(.177f+.64f*a),color,(1-a)*.83f,.025f)
+        repeat(if (special) 22 else 9) {i ->
+            val theta=i*2.39996f
+            val d=(.26f+a*(.332f+i%4*.084f))*u
+            val px=cx+cos(theta)*d
+            val py=cy+sin(theta)*d*.52f-u*a*(1-a)*(if(landing) 2.7f else .66f)
+            paint.color=color
+            paint.alpha=((1-a)*255).toInt()
+            val r=u*(1-a)*.038f
+            drawCircle(px,py,r,paint)
+            if(special) {
+                paint.strokeWidth=r*.474f
+                drawLine(px,py-r*2.7f,px,py+r*2.7f,paint)
+                drawLine(px-r*2,py,px+r*2,py,paint)
+            }
+        }
     }
 }
