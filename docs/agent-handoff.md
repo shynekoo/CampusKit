@@ -10,17 +10,17 @@
 | :-- | :-- |
 | 技术栈 | Java、Kotlin、Jetpack Compose、Material 3 与 Gradle，保留旧 View 回退与 Python 校验脚本 |
 | 使用统计 | 支付宝云独立测试集合已部署。生产端点、完整平台验收和 Beta 条件见 [使用统计](usage-statistics.md) |
-| 线上正式版 | **2.7.1 / versionCode 1972**（tag `v2.7.1`，源码 `e70c48e`）；GitHub、Gitee 已发布，国内下载站仍为 2.7.0 |
+| 线上正式版 | **2.8.0 / versionCode 1999**（tag `v2.8.0`，源码 `04b23eb`）；GitHub、国内下载站已发布，Gitee 仍为 2.7.1 |
 | 发布分支 | `main` |
-| 线上最新包 | 2.7.1 正式 APK，16,157,155 B，`sha256 d780928e…dec3a2026` |
+| 线上最新包 | 2.8.0 正式 APK，16,288,227 B，`sha256 a1d02c45…b08175` |
 | 2.7.1 真机验收 | 维护者确认通过 |
-| 线上预览 | GitHub、Gitee 为 2.7.1-beta.3；国内下载站为 2.7.1-beta.1 |
-| 核心断言 | 实测见本文第三节；UI 契约 385 锚点、诊断隐私 692 项、WebView 5 处 |
+| 线上预览 | 国内下载站为 2.9.0-beta.1（2002）；GitHub 无 `preview` 清单，Gitee 为 2.7.1-beta.4 |
+| 核心断言 | 实测见本文第三节；UI 契约 499 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2026-12-05 当前 Sites 账号未列出既有站点，2.7.1 尚未同步，站点仍提供 2.7.0。
+1. **WorkBuddy 下载站**：2026-12-20 已重新发布，提供 2.8.0 正式版与 2.9.0-beta.1 预览清单。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -65,6 +65,8 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 `sha256 0e2e8c7e…3f76c`。WorkBuddy 站点 `beta.json` 与 APK 直链实测 200（长度一致），`update.json` 仍为
 2.7.0；GitHub `preview` 的 `beta.json` 与 APK 经 API 回读一致（公网 CDN 直链本机代理未实测）；Gitee
 `preview` 的 `beta.json` 回读一致、APK 直链 200。该版只含隐藏入口与内部细节，更新日志未列入口。
+
+**`2.9.0-beta.1` 发布核对（2026-12-20）**：合并 PR #8（橘猫快跑）、#11 / #12（跳一跳云上微缩校园与黑白棋子）后发布，仅国内渠道。APK 16,619,088 B、`sha256 95811603…2cddf3`，源码提交 `4ceeef7`；WorkBuddy 站点 `beta.json` 与 APK 直链实测 200，长度与 SHA-256 一致，`update.json` 仍为 2.8.0。GitHub / Gitee 未同步。
 
 **隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
 版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需
