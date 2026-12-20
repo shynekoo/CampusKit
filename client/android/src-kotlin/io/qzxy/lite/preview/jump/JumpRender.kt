@@ -53,20 +53,42 @@ internal class JumpRenderer : SkyPainter() {
         u = min(width*zoom,height*.16f)*(1+breath-enter*.35f)
         val airborne = g.phase==JumpPhase.AIRBORNE
         val fall = g.phase==JumpPhase.FALLING || g.phase==JumpPhase.FINISHED
-        val follow = if (motion && airborne) g.flightProgress*.126f else 0f
+        // Keep long misses on screen and carry camera momentum through the landing frame.
+        val follow = when {
+            !motion -> 0f
+            airborne -> .42f*g.flightProgress*g.flightProgress
+            fall -> if (g.takeoff?.platform === g.current) .42f else 0f
+            else -> .42f*(1-age/.31f).sat()
+        }
         ox = width*.5f-u*(side*.707107f+focus+follow*(g.position.x-g.position.z-side))
-        oy = height*(.667f+enter*.096f)+u*(travel*.425548f+follow+bounce*.05f+
+        oy = height*(.667f+enter*.096f)+u*(travel*.425548f+follow*(g.position.x+g.position.z-travel)*.425548f+bounce*.05f+
             if (motion && fall) g.height*.165f else 0f)
         val level = when {
             airborne || fall -> g.height
             g.current.kind==PlatformKind.BOUNCE -> JUMP_BOOT_OFFSETS.maxOf { g.membraneHeight(g.current,g.position+it) }
             else -> -g.platformDepth(g.current)
         }
-        val covered = fall && g.position.x+g.position.z>g.current.center.x+g.current.center.z
-        if (covered) hero(g,skin,level,plate,models,fx)
-        for (p in g.next) platform(g,p,plate,models,fx)
+        // Short jump: pass in front of the target, behind the departure deck.
+        // Overshoot: pass behind the target. A broken deck has no occluding surface.
+        val depth = g.position.x+g.position.z
+        fun behind(p:JumpPlatform):Boolean {
+            val pos=p.position(t)
+            return fall && depth>pos.x+pos.z && p.solid(t) && g.fracture?.platform!==p
+        }
+        var drawn=false
+        for (p in g.next) {
+            if (!drawn && behind(p)) {
+                hero(g,skin,level,plate,models,fx)
+                drawn=true
+            }
+            platform(g,p,plate,models,fx)
+        }
+        if (!drawn && behind(g.current)) {
+            hero(g,skin,level,plate,models,fx)
+            drawn=true
+        }
         platform(g,g.current,plate,models,fx)
-        if (!covered) hero(g,skin,level,plate,models,fx)
+        if (!drawn) hero(g,skin,level,plate,models,fx)
         g.previous?.let { if (age<1.15f) platform(g,it,plate,models,fx, (1.15f-age).sat()*.66f) }
         if (weather) this@JumpRenderer.weather(this,plate.scene,t,quality)
         g.reward?.let {
@@ -203,7 +225,7 @@ internal class JumpRenderer : SkyPainter() {
         val d=p.clearance(g.position,t)
         if (d>-.07f && p.solid(t) && g.height>=-.19f) {
             val h=g.height.coerceAtLeast(0f)
-            shade(x(g.position)+h*u*.065f,y(g.position,-depth)+.023f*u,u*(.352f+h*.079f),
+            shade(x(g.position)+h*u*.065f,y(g.position,-depth)+.023f*u,u*(.267f+h*.079f),
                 alpha*(1-h*.59f).sat()*.85f*((d+.07f)*11).sat())
         }
     }
@@ -222,7 +244,14 @@ internal class JumpRenderer : SkyPainter() {
         val squash=if(land<.32f) sin(land*27f)*exp(-land*10f)*.267f else 0f
         val entrance=(1-exp(-10*t)*cos(14*t)).coerceAtLeast(.04f)
         val stretch=.017f*sin(3.6f*t)-q*.303f-squash+if(air) .215f*exp(-f*6) else 0f
-        val size=u*(if(skin==JumpSkin.ROBOT) 1.371f else 1.452f)*entrance
+        // Depth is derived from the fixed-step trajectory, never from rendered frame count.
+        val drop=if(falling) (-level/1.66f).sat() else 0f
+        val edge=if(falling) g.edgeContact else null
+        val tip=if(edge!=null) ((t-edge.time)/.23f).sat() else 0f
+        val lean=tip*tip*(3-2*tip)
+        val size=u*(if(skin==JumpSkin.ROBOT) 1.04f else 1.10f)*entrance
+        val fade=((drop-.48f)/.52f).sat()
+        val visibility=1-fade*fade*(3-2*fade)
         val warp=if (portal<.31f) (.1f+portal*3).sat() else 1f
         val robot=skin==JumpSkin.ROBOT
         val atlas=if (air) m.flips.getValue(skin) else m.heroes.getValue(skin)
@@ -265,15 +294,29 @@ internal class JumpRenderer : SkyPainter() {
         if(air && robot && fx) for (i in 0..1)
             light(cx+(i-.5f)*u*.24f,cy+u*.04f,u*.112f,u*.27f,.965f)
         save()
-        translate(cx,cy)
-        rotate(g.tilt+s*(if(air) 13f*sin(6.28f*f) else if(g.phase==JumpPhase.SLIDING) -14f else q*7))
-        scale(s*(1-stretch*.463f)*warp,1+stretch)
+        translate(cx,cy+u*drop*drop*.83f)
+        if (falling) {
+            // Roll off the rim around the contact foot, then tumble about the centre of mass.
+            val direction=if (edge!=null && x(edge.position)<x(edge.platform.position(edge.time))) -1f
+                else if(edge!=null) 1f else s
+            val pivot=size*.168f*direction
+            rotate(direction*(54f*lean-6f*sin(tip*6.283f)),pivot,0f)
+            val centre=-size*.377f
+            translate(0f,centre)
+            rotate(direction*(if(edge!=null) 127f else 164f)*drop)
+            val shrink=1-.61f*drop
+            scale(s*shrink,shrink)
+            translate(0f,-centre)
+        } else {
+            rotate(s*(if(air) 13f*sin(6.28f*f) else if(g.phase==JumpPhase.SLIDING) -14f else q*7))
+            scale(s*(1-stretch*.463f)*warp,1+stretch)
+        }
         val cols=if (air) 4 else 5
         val cell=atlas.width/cols
         val l=frame%cols*cell
         val b=frame/cols*cell
         src.set(l,b,l+cell,b+cell)
-        sprite(atlas,-size/2,-size*.877f,size,size,if(falling) (1+level*.54f).sat() else 1f,src,plate.tint)
+        sprite(atlas,-size/2,-size*.877f,size,size,visibility,src,plate.tint)
         restore()
         if (fx) {
             g.takeoff?.let { burst(it,t,false) }

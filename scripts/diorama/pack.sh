@@ -12,10 +12,10 @@ g++ -O3 -fopenmp scripts/diorama/sky.cpp -o "$work/clouds"
 for sky in "$work"/sky?.ppm; do
     convert "$sky" -quality 90 "$target/jump_$(basename "$sky" .ppm).webp"
 done
-for hero in pawn robot cat; do
+for hero in pawn ivory robot; do
     montage "$work"/"$hero"??.png -background none -geometry +0+0 -tile 5x4 -quality 90 "$target/jump_$hero.webp"
 done
-for hero in pawn robot; do
+for hero in pawn ivory robot; do
     montage "$work"/flip"$hero"??.png -background none -geometry +0+0 -tile 4x4 -quality 87 "$target/jump_flip_$hero.webp"
 done
 for pad in "$work"/pad??.png; do

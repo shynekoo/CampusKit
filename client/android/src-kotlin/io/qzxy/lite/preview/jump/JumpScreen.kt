@@ -53,17 +53,6 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     var game by remember(platformPreview,seed) {
         mutableStateOf(if (seed>=0) JumpGame(kotlin.random.Random(seed)) else JumpGame(platformPreview=platformPreview))
     }
-    // Isolated art review. Hidden skins are never added to the playable catalog or written to a save.
-    if (page.packageName=="io.qzxy.lite.statstest" && page.intent.getBooleanExtra("campuskit.jump.cat_gallery",false)) {
-        Box(Modifier.fillMaxSize().background(Ocean))
-        GameSheet("角色展示厅",page::finish) {
-            Stage(JumpSkin.CAT,0,208)
-            Text("橘猫",fontSize=22.sp,fontWeight=FontWeight.Bold)
-            Text("隐藏角色  ·  仅模型预览",color=Foam)
-            Link("返回",page::finish)
-        }
-        return
-    }
     val session = game
     val round = remember(session) { JumpRound(records, platformPreview) }
     var panel by remember { mutableStateOf("") }
@@ -99,7 +88,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     var showRobotGift by remember(records) { mutableStateOf(records.getBoolean("robot_gift_pending", false)) }
     var skin by remember(records) { mutableStateOf(JumpSkin.equipped(records.getString("skin", null), best, robotGifted)) }
     var showSkins by remember { mutableStateOf(false) }
-    var unlockNotice by remember { mutableStateOf<String?>(null) }
+    var unlockNotice by remember { mutableStateOf<JumpSkin?>(null) }
     var frame by remember(session) { mutableIntStateOf(0) }
     var points by remember(session) { mutableIntStateOf(0) }
     var learned by remember { mutableStateOf(records.getBoolean("learned",false)) }
@@ -221,7 +210,9 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                     totalScore = (totalScore.toLong() + session.score - oldScore).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     val newBest = maxOf(best, session.score)
                     if (!JumpSkin.ROBOT.unlocked(best, robotGifted) && JumpSkin.ROBOT.unlocked(newBest)) {
-                        unlockNotice = "已解锁小机器人"
+                        unlockNotice = JumpSkin.ROBOT
+                    } else if (best < JumpSkin.IVORY.requiredBest && JumpSkin.IVORY.unlocked(newBest)) {
+                        unlockNotice = JumpSkin.IVORY
                     }
                     best = newBest
                     val gift = shouldGiftRobot(best, totalScore, robotGifted)
@@ -318,9 +309,9 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                     }
                 }
                 ScoreHud(points,best,round.previousBest,scene,Modifier.align(Alignment.TopCenter))
-                if (unlockNotice!=null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=68.dp)) { RobotReveal(92) }
+                unlockNotice?.let { item -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom=68.dp)) { SkinReveal(92, item) } }
                 val hint=when {
-                    unlockNotice!=null -> unlockNotice
+                    unlockNotice!=null -> "已解锁${unlockNotice?.title}"
                     touchInterrupted -> "触摸中断，已按当前蓄力起跳"
                     session.next.size>1 -> "按住左右滑动，选择落点"
                     session.canRelease -> null
@@ -336,7 +327,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
     }
     when {
         showRobotGift -> GameSheet("小机器人已解锁",::dismissRobotGift) {
-            RobotReveal(166)
+            SkinReveal(166, JumpSkin.ROBOT)
             Text("感谢同学的支持，送你一位新伙伴。")
             Action("收下",::dismissRobotGift)
         }

@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 internal fun JumpSkin.atlas() = when (this) {
     JumpSkin.PAWN -> R.drawable.jump_pawn
     JumpSkin.ROBOT -> R.drawable.jump_robot
-    JumpSkin.CAT -> R.drawable.jump_cat
+    JumpSkin.IVORY -> R.drawable.jump_ivory
 }
 
 internal fun JumpPlatform.model(time: Float): Int {
@@ -73,7 +73,11 @@ internal class Models(res: Resources, quality: Int) {
         })
     }
     val flips = JumpSkin.catalog.associateWith {
-        res.decode(if (it == JumpSkin.ROBOT) R.drawable.jump_flip_robot else R.drawable.jump_flip_pawn,
+        res.decode(when (it) {
+            JumpSkin.PAWN -> R.drawable.jump_flip_pawn
+            JumpSkin.IVORY -> R.drawable.jump_flip_ivory
+            JumpSkin.ROBOT -> R.drawable.jump_flip_robot
+        },
             if (quality == 0) 2 else 1)
     }
     val heroes = JumpSkin.catalog.associateWith { res.decode(it.atlas(), if (quality<2) 2 else 1) }

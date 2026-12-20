@@ -17,21 +17,19 @@ def face(y,z,state,robot=False):
     if not robot:
         wire([(i*.011,y-.016,z-.065+.002*i*i) for i in range(-4,5)],.012,coal)
 
-def pawn(state):
-    # Celadon porcelain, navy enamel plinth, school scarf and a gold sprout pin.
-    lathe(0,0,0,[(.28,0),(.36,.03),(.385,.09),(.38,.14),(.35,.2),(.283,.34),(.23,.53),(.235,.65),(.3,.75)],navy)
-    ring(0,0,.115,.375,.018,gold+'+')
-    ring(0,0,.2,.34,.014,mint)
-    star(0,-.307,.327,.084,gold+'+',True)
-    ball(0,0,.96,.446,milk,.432,.439)
-    face(-.42,.994,state)
-    for i in range(2):ring(0,0,.615+i*.069,.287,.073,red if not i else 'fe713c')
-    for i in range(2):
-        box(.322+i*.11,-.16,.5+i*.064,.14,.09,.36,red,.043).rotation_euler.y=-.36-i*.42
-    ball(.29,-.246,.639,.092,gold+'+')
-    disc(0,0,1.34,.23,.068,teal)
-    wire([(0,0,1.36),(.012,0,1.52)],.018,teal)
-    for k in (-1,1):ball(k*.11,0,1.52,.145,mint if k<0 else 'a4df4b',.088,.064).rotation_euler.y=-k*.52
+def chess_piece(enamel):
+    # Turned Staunton pawn, weighted base and rolled collar.
+    lathe(0,0,0,[(.363,0),(.415,.033),(.445,.079),(.445,.123),
+        (.426,.157),(.374,.183),(.363,.206),(.373,.238),(.356,.27),
+        (.294,.313),(.246,.372),(.193,.49),(.158,.634),(.15,.777),
+        (.166,.842),(.235,.898),(.285,.926),(.293,.957),(.273,.99),
+        (.191,1.019),(.154,1.074)],enamel,80)
+    ring(0,0,.187,.372,.014,'cc984e+')
+    ring(0,0,.904,.243,.012,'cc984e+')
+    ball(0,0,1.297,.321,enamel,n=64)
+
+def pawn(state): chess_piece('172035')
+def ivory(state): chess_piece('fff5db')
 
 def robot(state):
     for k in (-1,1):
@@ -59,25 +57,7 @@ def robot(state):
     ball(.085,0,1.61,.073,'59ffdc!')
     text(0,.02,1.446,'KX',.095,navy)
 
-def cat(state):
-    for k in (-1,1):
-        ball(.17*k,-.1,.119,.134,milk,.19,.12)
-        disc(.31*k,0,1.395,.196,.45,'f09332',.045,.024).rotation_euler.y=.24*k
-        disc(.32*k,-.087,1.395,.112,.27,pink,.015,.012).rotation_euler.y=.24*k
-    wire([(.3+.28*cos(i*.1-1.4),.22,.56+.39*sin(i*.1-1.4)) for i in range(22)],.089,'ef802e')
-    ball(0,0,.475,.357,'ed8233',.299,.414)
-    ball(0,-.2,.462,.243,milk,.134,.283)
-    ball(0,0,1,.502,'f89338',.428,.449)
-    for k in (-1,1):
-        ball(k*.1,-.35,.91,.17,milk,.078,.143)
-        ball(.318*k,-.142,.461,.106,'ffb659',.104,.205)
-        for j in range(2):wire([(.27*k,-.35,.96-j*.05),(.57*k,-.32,.99-.12*j)],.01,coal)
-    face(-.428,1.022,state)
-    for k in range(-1,2):ball(.11*k,-.299,1.296,.038,'a34526',.03,.106).rotation_euler.x=-.83
-    ring(0,0,.664,.307,.046,teal)
-    ball(0,-.34,.624,.085,gold+'+')
-
-for name,build in [('pawn',pawn),('robot',robot),('cat',cat)]:
+for name,build in [('pawn',pawn),('ivory',ivory),('robot',robot)]:
     for i in range(20):
         clear();build(max(0,i-15))
         setup(2.1,.807,15,(-.37 if i>=16 else -.37+i*tau/16),320,320,9)
@@ -86,7 +66,7 @@ for name,build in [('pawn',pawn),('robot',robot),('cat',cat)]:
 # Rotate the actual meshes about a point near the centre of mass.
 # A separate, smaller sheet avoids inflating the gallery's memory footprint.
 from mathutils import Matrix
-for name,build in [('pawn',pawn),('robot',robot)]:
+for name,build in [('pawn',pawn),('ivory',ivory),('robot',robot)]:
     for i in range(16):
         clear();build(2 if i>11 else 0)
         bpy.context.view_layer.update()

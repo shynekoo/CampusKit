@@ -229,8 +229,8 @@ internal fun SkinPicker(equipped:JumpSkin,best:Int,total:Int,gifted:Boolean,dism
         }
         when {
             !selected.unlocked(best,gifted) -> {
-                Text("最高分  $best / ${selected.requiredBest}",color=jewel)
-                Text("或累计得分  $total / 1000",color=mist)
+                Text("单局最高分  $best / ${selected.requiredBest}",color=jewel)
+                if (selected==JumpSkin.ROBOT) Text("或累计得分  $total / 1000",color=mist)
             }
             selected==equipped -> Text("已装备",color=Foam)
             else -> Action("装备",{equip(selected)})
@@ -363,7 +363,7 @@ internal fun Records(prefs: SharedPreferences, best: Int, total: Int) {
 }
 
 @Composable
-internal fun RobotReveal(side: Int) {
+internal fun SkinReveal(side: Int, skin: JumpSkin) {
     val light = remember { Animatable(0f) }
     LaunchedEffect(Unit) { light.animateTo(1f, tween(1250)) }
     Box(Modifier.size(side.dp), contentAlignment = Alignment.Center) {
@@ -377,6 +377,6 @@ internal fun RobotReveal(side: Int) {
                     center + ray * (size.width * .5f * p), 4f, alpha = 1f - p)
             }
         }
-        Portrait(JumpSkin.ROBOT, (light.value * 16).roundToInt()%16, side)
+        Portrait(skin, (light.value * 16).roundToInt()%16, side)
     }
 }
