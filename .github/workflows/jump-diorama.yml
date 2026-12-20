@@ -103,7 +103,7 @@ jobs:
           grep -F "package: name='io.qzxy.lite.statstest' " "$RUNNER_TEMP/playtest-badging"
           (cd playtest-dist && sha256sum CampusKit-Diorama.apk > SHA256SUMS.txt)
       - name: Capture Android screenshots
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: bash
         run: |
           sdk=/usr/local/lib/android/sdk

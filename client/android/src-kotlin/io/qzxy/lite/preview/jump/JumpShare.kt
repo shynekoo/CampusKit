@@ -1,68 +1,135 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
+import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.*
+import android.provider.MediaStore
 import android.widget.Toast
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import io.qzxy.lite.preview.R
 import java.io.File
 import kotlinx.coroutines.*
 
-internal suspend fun shareRound(context: Context, scene: CampusSky, score: Int, best: Int, round: JumpRound) {
-    try {
-        val uri = withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "jump-cards").apply { mkdirs() }
-            dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000 }?.forEach { it.delete() }
-            val file = File.createTempFile("campus-", ".png", dir)
-            val image = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+private class Postcard : SkyPainter() {
+    fun make(context: Context, scene: CampusSky, skin: JumpSkin, score:Int, best:Int, round:JumpRound): Bitmap {
+        val res=context.resources
+        val img=Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888)
+        val plate=CampusPlate(res,scene,1)
+        val c=Canvas(img)
+        landscape(c,plate,1f,0f,0f,true,3)
+        weather(c,scene,1f,3)
+        with(c) {
+            sprite(res.decode(R.drawable.jump_pad_00),115f,856f,850f,850f,1f,null,plate.tint)
+            val hero=res.decode(skin.atlas())
+            val cell=hero.width/5
+            src.set(2*cell,3*cell,3*cell,4*cell)
+            sprite(hero,260f,674f,560f,560f,1f,src,plate.tint)
+            paint.color=0xeb162f4c.toInt()
+            drawRoundRect(66f,1436f,1014f,1836f,68f,68f,paint)
+            val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign=Paint.Align.CENTER; typeface=Typeface.DEFAULT_BOLD }
+            fun line(text:String,x:Float,y:Float,size:Float,color:Int=Color.WHITE){
+                p.color=color
+                p.textSize=size
+                drawText(text,x,y,p)
+            }
+            val mint=0xff9fffe1.toInt()
+            p.setShadowLayer(18f,0f,5f,0x88204a66.toInt())
+            line("科信小助手   /   跳一跳",540f,128f,48f)
+            line(scene.title,540f,205f,37f)
+            p.clearShadowLayer()
+            line("本局得分",316f,1535f,40f,mint)
+            line("$score",316f,1702f,minOf(157f,615f/score.toString().length))
+            line("历史最高   $best",316f,1778f,38f,mint)
+            line("精准落地    ${round.precise}",752f,1568f,43f)
+            line("最高连击    ${round.combo}",752f,1655f,43f)
+            line("用时   ${durationLabel(round.duration)}",752f,1742f,43f)
+        }
+        return img
+    }
+}
+
+@Composable
+internal fun PosterPanel(scene:CampusSky,skin:JumpSkin,score:Int,best:Int,round:JumpRound,dismiss:()->Unit) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val image by produceState<Bitmap?>(null,round) {
+        value=withContext(Dispatchers.Default) { Postcard().make(context,scene,skin,score,best,round) }
+    }
+    var busy by remember { mutableStateOf(false) }
+    fun export(save:Boolean) {
+        val bitmap=image ?: return
+        if(busy) return
+        busy=true
+        scope.launch {
             try {
-                val canvas = Canvas(image)
-                val p = Paint(Paint.ANTI_ALIAS_FLAG)
-                p.shader = LinearGradient(0f, 0f, 0f, 1920f, scene.sky.toArgb(), scene.sun.toArgb(), Shader.TileMode.CLAMP)
-                canvas.drawPaint(p)
-                p.shader = null
-                p.color = 0x55ffffff
-                canvas.drawCircle(872f, 230f, 294f, p)
-                canvas.drawCircle(56f, 1680f, 362f, p)
-                p.color = 0xe6192d48.toInt()
-                canvas.drawRoundRect(74f, 106f, 1006f, 1808f, 86f, 86f, p)
-                p.textAlign = Paint.Align.CENTER
-                fun line(value: String, y: Float, size: Float, color: Int = Color.WHITE) {
-                    p.textSize = size
-                    p.color = color
-                    p.isFakeBoldText = size > 60
-                    canvas.drawText(value, 540f, y, p)
+                val uri=withContext(Dispatchers.IO) {
+                    val dir=if(save) context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
+                        else File(context.cacheDir,"jump-cards")
+                    requireNotNull(dir).mkdirs()
+                    if(!save) dir.listFiles()?.filter { it.lastModified()<System.currentTimeMillis()-86400000 }?.forEach { it.delete() }
+                    val file=File.createTempFile("Kexin-", ".png",dir)
+                    file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                    if(save) {
+                        if(android.os.Build.VERSION.SDK_INT>=29) {
+                            val resolver=context.contentResolver
+                            val data=ContentValues().apply {
+                                put(MediaStore.Images.Media.DISPLAY_NAME,file.name)
+                                put(MediaStore.Images.Media.MIME_TYPE,"image/png")
+                                put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/CampusKit")
+                                put(MediaStore.Images.Media.IS_PENDING,1)
+                            }
+                            val dest=checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,data))
+                            try {
+                                checkNotNull(resolver.openOutputStream(dest)).use { output -> file.inputStream().use { it.copyTo(output) } }
+                                data.clear()
+                                data.put(MediaStore.Images.Media.IS_PENDING,0)
+                                check(resolver.update(dest,data,null,null)>0)
+                                file.delete()
+                            } catch(e:Exception) {
+                                resolver.delete(dest,null,null)
+                                throw e
+                            }
+                        }
+                        null
+                    } else {
+                        val authority=context.packageManager.getPackageInfo(context.packageName,PackageManager.GET_PROVIDERS)
+                            .providers.orEmpty().single { it.authority.endsWith(".apk.jump") }.authority
+                        FileProvider.getUriForFile(context,authority,file)
+                    }
                 }
-                val mint = 0xffa0eedc.toInt()
-                line("科信小助手    /    跳一跳", 260f, 46f, mint)
-                line(scene.title + "  ·  本局得分", 506f, 50f)
-                line(score.toString(), 824f, minOf(280f, 1260f / score.toString().length))
-                line("历史最高   $best", 965f, 56f, mint)
-                p.strokeWidth = 3f
-                canvas.drawLine(184f, 1070f, 896f, 1070f, p)
-                line("成功跳跃   ${round.jumps}     精准落地   ${round.precise}", 1230f, 50f)
-                line("最高连击   ${round.combo}     用时   ${durationLabel(round.duration)}", 1360f, 50f)
-                line("下一跳，校园见", 1650f, 64f, mint)
-                file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            } finally { image.recycle() }
-            val authority = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PROVIDERS)
-                .providers.orEmpty().single { it.authority.endsWith(".apk.jump") }.authority
-            FileProvider.getUriForFile(context, authority, file)
+                if(uri!=null) {
+                    val intent=Intent(Intent.ACTION_SEND).apply {
+                        type="image/png"
+                        putExtra(Intent.EXTRA_STREAM,uri)
+                        clipData=ClipData.newRawUri("跳一跳",uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent,"分享成绩"))
+                } else Toast.makeText(context,if(android.os.Build.VERSION.SDK_INT>=29) "已保存到相册" else "已保存至应用图片目录",Toast.LENGTH_SHORT).show()
+            } catch(e:CancellationException) { throw e }
+            catch(_:Exception) { Toast.makeText(context,"导出失败，请稍后重试",Toast.LENGTH_SHORT).show() }
+            finally { busy=false }
         }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newRawUri("跳一跳", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    GameSheet("成绩明信片",dismiss) {
+        val bitmap=image
+        if(bitmap!=null) Image(bitmap.asImageBitmap(),"成绩海报",Modifier.heightIn(max=420.dp).aspectRatio(9f/16f).clip(RoundedCornerShape(20.dp)))
+        else Text("正在生成…")
+        Action("分享图片",{export(false)})
+        Row {
+            Link("保存高清图") { export(true) }
+            Link("返回",dismiss)
         }
-        context.startActivity(Intent.createChooser(intent, "分享成绩"))
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (e: Exception) {
-        Toast.makeText(context, "无法分享成绩，请稍后重试", Toast.LENGTH_SHORT).show()
     }
 }

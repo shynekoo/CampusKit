@@ -26,6 +26,8 @@ internal class JumpRound(private val prefs: SharedPreferences, private val previ
     private val oldSum = prefs.getLong("run_sum", 0L)
     private val oldTime = prefs.getLong("run_ms", 0L)
     private val oldJumps = prefs.getInt("landings", 0)
+    private val oldPrecise = prefs.getInt("precise_count", 0)
+    private val tracked = prefs.getInt("precise_sample", 0)
     private val history = prefs.getString("recent", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.takeLast(29)
     private var since = -1L
     private var elapsed = 0L
@@ -71,6 +73,7 @@ internal class JumpRound(private val prefs: SharedPreferences, private val previ
         saved = duration
         prefs.edit().putInt("runs", count + 1).putLong("run_sum", oldSum + points)
             .putLong("run_ms", oldTime + saved).putInt("landings", oldJumps + jumps)
+            .putInt("precise_count", oldPrecise + precise).putInt("precise_sample", tracked + jumps)
             .putInt("combo", maxOf(combo, prefs.getInt("combo", 0)))
             .putString("recent", (history + points).joinToString(",")).apply()
     }

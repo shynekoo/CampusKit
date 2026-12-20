@@ -7,9 +7,13 @@
 - client/android/res/anim/sheet_enter.xml
 - client/android/res/anim/sheet_exit.xml
 - client/android/res/color/button_text.xml
-- client/android/res/drawable-nodpi/jump_cat_left.webp
-- client/android/res/drawable-nodpi/jump_cat_portrait.webp
-- client/android/res/drawable-nodpi/jump_cat_right.webp
+- client/android/res/drawable-nodpi/jump_cat.webp
+- client/android/res/drawable-nodpi/jump_isle0.webp
+- client/android/res/drawable-nodpi/jump_isle1.webp
+- client/android/res/drawable-nodpi/jump_isle2.webp
+- client/android/res/drawable-nodpi/jump_isle3.webp
+- client/android/res/drawable-nodpi/jump_isle4.webp
+- client/android/res/drawable-nodpi/jump_isle5.webp
 - client/android/res/drawable-nodpi/jump_pad_00.webp
 - client/android/res/drawable-nodpi/jump_pad_01.webp
 - client/android/res/drawable-nodpi/jump_pad_02.webp
@@ -32,8 +36,32 @@
 - client/android/res/drawable-nodpi/jump_pad_19.webp
 - client/android/res/drawable-nodpi/jump_pad_20.webp
 - client/android/res/drawable-nodpi/jump_pad_21.webp
+- client/android/res/drawable-nodpi/jump_pad_22.webp
+- client/android/res/drawable-nodpi/jump_pad_23.webp
+- client/android/res/drawable-nodpi/jump_pad_24.webp
+- client/android/res/drawable-nodpi/jump_pad_25.webp
+- client/android/res/drawable-nodpi/jump_pad_26.webp
+- client/android/res/drawable-nodpi/jump_pad_27.webp
+- client/android/res/drawable-nodpi/jump_pad_28.webp
+- client/android/res/drawable-nodpi/jump_pad_29.webp
+- client/android/res/drawable-nodpi/jump_pad_30.webp
+- client/android/res/drawable-nodpi/jump_pad_31.webp
+- client/android/res/drawable-nodpi/jump_pad_32.webp
+- client/android/res/drawable-nodpi/jump_pad_33.webp
+- client/android/res/drawable-nodpi/jump_pad_34.webp
+- client/android/res/drawable-nodpi/jump_pad_35.webp
+- client/android/res/drawable-nodpi/jump_pad_36.webp
+- client/android/res/drawable-nodpi/jump_pad_37.webp
+- client/android/res/drawable-nodpi/jump_pad_38.webp
+- client/android/res/drawable-nodpi/jump_pad_39.webp
 - client/android/res/drawable-nodpi/jump_pawn.webp
 - client/android/res/drawable-nodpi/jump_robot.webp
+- client/android/res/drawable-nodpi/jump_sky0.webp
+- client/android/res/drawable-nodpi/jump_sky1.webp
+- client/android/res/drawable-nodpi/jump_sky2.webp
+- client/android/res/drawable-nodpi/jump_sky3.webp
+- client/android/res/drawable-nodpi/jump_sky4.webp
+- client/android/res/drawable-nodpi/jump_sky5.webp
 - client/android/res/drawable/button_surface.xml
 - client/android/res/drawable/dialog_background.xml
 - client/android/res/drawable/dialog_background_dark.xml
@@ -162,7 +190,15 @@
 
 ### JumpScreen.kt
 
-67 loadPlatformModels · 92 JumpScreen · 358 AlertDialog · 367 SkinPicker · 388 JumpPauseMenu · 393 Dialog · 443 SkinPicker · 454 AlertDialog
+46 JumpScreen
+
+### JumpPanels.kt
+
+103 GameSheet · 197 SkinPicker · 243 ScenePicker
+
+### JumpShare.kt
+
+63 PosterPanel
 
 
 ### AcademicActivity.java
