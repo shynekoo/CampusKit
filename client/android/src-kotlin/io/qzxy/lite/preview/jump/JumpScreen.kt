@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview.jump
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import android.app.Activity
 import android.content.Context
@@ -18,8 +13,6 @@ import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -28,7 +21,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
@@ -41,13 +33,10 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -195,8 +184,8 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(active, sky) {
-        while (active && sky == "AUTO") {
+    LaunchedEffect(active) {
+        while (active) {
             hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
             kotlinx.coroutines.delay(30000)
         }
@@ -261,6 +250,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
         round.running(false)
         audio.stopAll()
         panel = ""
+        unlockNotice = null
         paused = false
         game = JumpGame(platformPreview = platformPreview)
     }
@@ -363,6 +353,9 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
                     }
                 }
                 ScoreHud(session.score, best, Modifier.align(Alignment.TopCenter).padding(top = 54.dp))
+                if (unlockNotice != null) {
+                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 68.dp)) { RobotReveal(86) }
+                }
                 Glass(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)) {
                     if (session.canRelease) {
                         LinearProgressIndicator(progress = { frame.let { session.charge } },
@@ -381,7 +374,7 @@ internal fun JumpScreen(page: MoreActivity, platformPreview: Boolean = false) {
 
     when {
         showRobotGift -> GameSheet("小机器人已解锁", ::dismissRobotGift) {
-            Portrait(JumpSkin.ROBOT, 0, 148)
+            RobotReveal(148)
             Text("感谢同学的支持，送你一位新伙伴。")
             Button(onClick = ::dismissRobotGift) { Text("收下") }
         }

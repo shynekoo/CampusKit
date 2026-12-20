@@ -133,9 +133,11 @@ internal fun DrawScope.drawJumpScene(
     val scale = minOf(size.width / 6.25f, size.height / 6.8f)
     if (scale <= 0f) return
     val focus = game.camera
+    val drop = if (game.phase == JumpPhase.FALLING || game.phase == JumpPhase.FINISHED)
+        (-game.height * .22f).coerceIn(0f, .46f) else 0f
     val view = IsoView(
         Offset(size.width * .5f - (focus.x - focus.z) * .8660254f * scale,
-            size.height * .65f + (focus.x + focus.z) * .5f * scale),
+            size.height * .65f - drop * scale + (focus.x + focus.z) * .5f * scale),
         scale,
     )
     drawCampusBackdrop(game, scale, scene)

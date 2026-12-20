@@ -2,7 +2,7 @@
 package io.qzxy.lite.preview.jump
 
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,9 +34,11 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun Glass(modifier: Modifier, content: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(28.dp), color = Color(0xb323374b),
-        contentColor = Color.White, border = BorderStroke(1.dp, Color.White.copy(.4f))) {
-        Box(Modifier.background(Brush.verticalGradient(listOf(Color.White.copy(.09f), Color.Transparent)))) { content() }
+    // Decorative score and hint layers must pass touches through to the board.
+    val shape = RoundedCornerShape(28.dp)
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Box(modifier.clip(shape).background(Brush.verticalGradient(
+            listOf(Color(0xb6375066), Color(0xcb1c3248)))).border(1.dp, Color.White.copy(.4f), shape)) { content() }
     }
 }
 
@@ -105,6 +107,11 @@ internal fun SkinPicker(equipped: JumpSkin, best: Int, total: Int, gifted: Boole
     val pager = rememberPagerState(initialPage = skins.indexOf(equipped).coerceAtLeast(0)) { skins.size }
     val scope = rememberCoroutineScope()
     val selected = skins[pager.currentPage]
+    val equipPulse = remember { Animatable(1f) }
+    LaunchedEffect(equipped) {
+        equipPulse.snapTo(.72f)
+        equipPulse.animateTo(1f, spring(.42f, 360f))
+    }
     val accent = MaterialTheme.colorScheme.primary
     var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(selected, equipped) {
@@ -124,7 +131,12 @@ internal fun SkinPicker(equipped: JumpSkin, best: Int, total: Int, gifted: Boole
                     drawOval(accent.copy(.35f), Offset(.24f*r, 1.57f*r), androidx.compose.ui.geometry.Size(1.52f*r, .35f*r))
                     drawOval(accent.copy(.55f), Offset(.24f*r, 1.5f*r), androidx.compose.ui.geometry.Size(1.52f*r, .35f*r))
                 }
-                Portrait(skins[page], frame, 174)
+                Box(Modifier.graphicsLayer {
+                    if (skins[page] == equipped) {
+                        scaleX = equipPulse.value
+                        scaleY = equipPulse.value
+                    }
+                }) { Portrait(skins[page], frame, 174) }
             }
         }
         Text(selected.title, style = MaterialTheme.typography.titleLarge)
@@ -160,8 +172,8 @@ internal fun Result(round: JumpRound, score: Int, best: Int, particles: Boolean)
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(980)) }
     val record = score > round.previousBest
-    Box(Modifier.fillMaxWidth().height(106.dp), contentAlignment = Alignment.Center) {
-        if (record && particles) Canvas(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 106.dp), contentAlignment = Alignment.Center) {
+        if (record && particles) Canvas(Modifier.matchParentSize()) {
             val t = progress.value
             repeat(40) { i ->
                 val tint = if (i % 2 == 0) Color(0xffedaf43) else Color(0xff36c9a4)
@@ -209,10 +221,29 @@ internal fun Records(prefs: SharedPreferences, best: Int, total: Int) {
             points.forEach { drawCircle(primary, 6f, it) }
         }
     }
-    Text("局数、均分和时长从新版首次起跳操作开始记录，包含中途重开的对局。", style = MaterialTheme.typography.bodySmall)
+    Text("局数、均分和时长从新版首次按下开始记录，包含中途重开的对局。", style = MaterialTheme.typography.bodySmall)
     HorizontalDivider()
     Text("校园成就", style = MaterialTheme.typography.titleMedium)
     Stat("首次破百", if (best >= 100) "已达成" else "$best / 100")
     Stat("连续精准落地", if (combo >= 5) "已达成" else "$combo / 5")
     Stat("千次跳跃", if (jumps >= 1000) "已达成" else "$jumps / 1000")
+}
+
+@Composable
+internal fun RobotReveal(side: Int) {
+    val light = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { light.animateTo(1f, tween(1250)) }
+    Box(Modifier.size(side.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val p = light.value
+            drawCircle(Brush.radialGradient(listOf(Color(0xafffd979), Color.Transparent)))
+            repeat(12) { i ->
+                val a = i * .523599f + p
+                val ray = Offset(kotlin.math.cos(a), kotlin.math.sin(a))
+                drawLine(Color(0xffffc04c), center + ray * (size.width * .28f * p),
+                    center + ray * (size.width * .5f * p), 4f, alpha = 1f - p)
+            }
+        }
+        Portrait(JumpSkin.ROBOT, (light.value * 29).roundToInt(), side)
+    }
 }
