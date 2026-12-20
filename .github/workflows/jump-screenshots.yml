@@ -1,6 +1,8 @@
 name: CampusKit Jump Screenshots
 
 on:
+  pull_request:
+    branches: [feat/jump-campus-sky]
   push:
     branches: [preview/jump-campus-sky]
 
