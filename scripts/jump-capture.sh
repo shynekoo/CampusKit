@@ -25,9 +25,6 @@ back() {
   sleep .7
 }
 shot fresh
-adb_run shell am force-stop "$package"
-launch_jump --ez campuskit.jump.cat_gallery true
-shot cat
 adb_run shell wm size 720x1440
 adb_run shell wm density 320
 for sky in DAWN DAY SUNSET NIGHT BLOOM SNOW; do

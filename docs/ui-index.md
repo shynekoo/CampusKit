@@ -7,13 +7,13 @@
 - client/android/res/anim/sheet_enter.xml
 - client/android/res/anim/sheet_exit.xml
 - client/android/res/color/button_text.xml
-- client/android/res/drawable-nodpi/jump_cat.webp
 - client/android/res/drawable-nodpi/jump_district0.webp
 - client/android/res/drawable-nodpi/jump_district1.webp
 - client/android/res/drawable-nodpi/jump_district2.webp
 - client/android/res/drawable-nodpi/jump_district3.webp
 - client/android/res/drawable-nodpi/jump_district4.webp
 - client/android/res/drawable-nodpi/jump_district5.webp
+- client/android/res/drawable-nodpi/jump_flip_ivory.webp
 - client/android/res/drawable-nodpi/jump_flip_pawn.webp
 - client/android/res/drawable-nodpi/jump_flip_robot.webp
 - client/android/res/drawable-nodpi/jump_isle0.webp
@@ -62,6 +62,7 @@
 - client/android/res/drawable-nodpi/jump_pad_37.webp
 - client/android/res/drawable-nodpi/jump_pad_38.webp
 - client/android/res/drawable-nodpi/jump_pad_39.webp
+- client/android/res/drawable-nodpi/jump_ivory.webp
 - client/android/res/drawable-nodpi/jump_pawn.webp
 - client/android/res/drawable-nodpi/jump_robot.webp
 - client/android/res/drawable-nodpi/jump_sky0.webp
