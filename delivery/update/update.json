@@ -1,13 +1,13 @@
 {
-  "version": "2.7.0",
-  "versionCode": 1956,
+  "version": "2.8.0",
+  "versionCode": 1999,
   "notes": [
-    "Per aspera ad astra.",
-    "历经风雨，终见繁星。",
-    "界面整体换成 Material 3：今日、课表、账号、更多、更新日志、外观、教务、成绩、评价、诊断、扫码全部重绘。",
-    "新增课表海盐蓝绿、落日橘粉配色与悬浮玻璃底栏"
+    "重做首页、课表与校园服务界面：今日页卡片支持四列自由布局，可拖动并调整尺寸。",
+    "加入液态玻璃底栏、深色模式，以及可调节的动效与触觉反馈。",
+    "优化成绩与学业进度图表、设置页和桌面课表组件。",
+    "优化今日页小卡片排版：图标与文字居中，网址不再折行。"
   ],
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.7.0.apk?sharecode=BZD63HRP4B",
-  "bytes": 13823732,
-  "sha256": "f9fa1ca349e98a11ccd7b19157921cad769a4918981cc8e0579a7483741db30b"
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.8.0.apk?sharecode=BZD63HRP4B",
+  "bytes": 16288227,
+  "sha256": "a1d02c4587bf48e467a540038b5e9b070e6b4fca8c02076de47e2ad83eb08175"
 }
