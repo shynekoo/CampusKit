@@ -1,10 +1,11 @@
 # 橘猫快跑
 
-像素风闯关跑酷小游戏，HTML5 Canvas 单页实现，纯前端、离线可玩，不需要构建。与 Android 客户端（科信小助手）相互独立，不随 APK 分发。
+像素风闯关跑酷小游戏，HTML5 Canvas 单页实现，纯前端、离线可玩，不需要构建。已接入 Android 客户端（科信小助手）的「今日」页：构建时把本目录的页面与背景乐合成单文件内置进安装包，在 App 内全屏打开。仓库保留外置 mp3 形式，便于审阅与替换素材。
 
 ## 开始游玩
 
-- 直接用浏览器打开 [`index.html`](index.html)，或在本目录运行 `python -m http.server 8000` 后访问 `http://localhost:8000/`。
+- 在 Android 客户端「今日」页点按「橘猫快跑」卡片即可进入内置版本。
+- 也可以直接用浏览器打开 [`index.html`](index.html)，或在本目录运行 `python -m http.server 8000` 后访问 `http://localhost:8000/`。
 - 通过 `http://` 访问时，三首背景乐会预解码为 AudioBuffer 并采样级无缝循环；直接以 `file://` 打开时浏览器禁止页面读取本地文件，游戏会自动回退到 `<audio>` 播放，切歌与循环仍然连续。
 
 ## 操作
@@ -44,4 +45,4 @@
 - `index.html`：游戏本体（样式、逻辑、Canvas 绘制与 WebAudio 引擎均在这一份文件内；自有代码以 MPL-2.0 授权，见仓库根目录 [`LICENSE`](../../LICENSE)）。
 - `bgm/*.mp3`：三首可切换的循环背景乐片段（第三方作品，见上方版权说明）。
 
-本项目同时提供一个把上述 mp3 片段以 Base64 内嵌的单文件 HTML 版本，用于打包 Android WebView 全屏 APK；该单文件版本不放入本仓库，仓库内保留外置 mp3 的形式，便于审阅与替换素材。
+Android 客户端构建时会自动生成把上述 mp3 片段以 Base64 内嵌的单文件 HTML 版本（`scripts/gradle_support.py`），放进 APK 的 `assets/orange-cat-run/index.html` 供全屏 WebView 打开；该单文件版本不放入本仓库，仓库内保留外置 mp3 的形式，便于审阅与替换素材。

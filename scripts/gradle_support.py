@@ -2,6 +2,7 @@
 """Stage the legacy APK inputs and validate Gradle APK candidates."""
 
 import argparse
+import base64
 import hashlib
 import os
 import re
@@ -35,6 +36,22 @@ COMPOSE_SERVICES = {
 }
 COMPOSE_PROFILES = {"assets/dexopt/baseline.prof": b"pro\0",
                     "assets/dexopt/baseline.profm": b"prm\0"}
+# 橘猫快跑：今日页入口直接打开的内置网页小游戏。仓库保留外置 mp3 便于审阅，构建时把页面与
+# 三首背景乐合成单文件放进 assets，运行时不依赖网络，也不需要 WebView 读取本地文件。
+GAME_DIR = ROOT / "games/orange-cat-run"
+GAME_ASSET = "assets/orange-cat-run/index.html"
+GAME_TRACKS = ("bgm/memories.mp3", "bgm/qifeng.mp3", "bgm/jybd.mp3")
+
+
+def game_html():
+    html = (GAME_DIR / "index.html").read_text(encoding="utf-8")
+    for track in GAME_TRACKS:
+        marker = "u:'" + track + "'"
+        if html.count(marker) != 1:
+            raise RuntimeError("橘猫快跑音轨配置与预期不符：" + track)
+        encoded = base64.b64encode((GAME_DIR / track).read_bytes()).decode("ascii")
+        html = html.replace(marker, marker + ",b:'" + encoded + "'")
+    return html.encode("utf-8")
 
 
 def digest(path):
@@ -148,6 +165,9 @@ def prepare(output):
         for member in archive.infolist():
             if member.filename.startswith("assets/") and not member.is_dir():
                 archive.extract(member, output)
+    game = output / GAME_ASSET
+    game.parent.mkdir(parents=True, exist_ok=True)
+    game.write_bytes(game_html())
 
 
 def run_tests():
@@ -220,6 +240,9 @@ def check_candidate(folder, sdk, variant, version, code, *, stats_test=False):
             if any(asset not in actual_assets or archive.read(asset) != dependency.read(asset)
                    for asset in expected_assets):
                 raise RuntimeError(f"{variant}: PDFBox assets differ from the pinned dependency")
+        if GAME_ASSET not in actual_assets or archive.read(GAME_ASSET) != game_html():
+            raise RuntimeError(f"{variant}: 橘猫快跑内置页面缺失或与仓库不一致")
+        actual_assets = actual_assets - {GAME_ASSET}
         dex_dir = Path(temp)
         for name in names:
             if re.fullmatch(r"classes\d*\.dex", name):

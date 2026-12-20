@@ -46,7 +46,8 @@ def variants = [
 def prepareInputs = tasks.register('prepareLegacyInputs', Exec) {
     workingDir rootProject.projectDir
     inputs.files pinnedFiles, pinFile, 'AndroidManifest.xml',
-            rootProject.file('scripts/gradle_support.py')
+            rootProject.file('scripts/gradle_support.py'),
+            rootProject.file('games/orange-cat-run')
     outputs.dir prepared
     environment 'PYTHONDONTWRITEBYTECODE', '1'
     commandLine rootProject.python.get(), 'scripts/gradle_support.py', 'prepare',

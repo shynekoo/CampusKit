@@ -37,6 +37,7 @@ MPL 允许商用、改名分发、二次开发，不额外附加「禁止商用�
 | :-- | :-- | :-- |
 | 第三方库（二进制） | ZXing、PDFBox-Android、Bouncy Castle、支付宝 SDK | 各自许可证，见 `client/THIRD_PARTY.md` |
 | 随包存放的第三方许可证文本 | `client/android/res/raw/{zxing,pdfbox,bouncycastle}_license.txt` | 原文照转，不改写 |
+| 橘猫快跑背景音乐 | `games/orange-cat-run/bgm/*.mp3`（构建时内嵌进 APK） | 三首第三方音乐作品，著作权归原权利人所有，仅作非商业演示素材；详见 `client/THIRD_PARTY.md` |
 | 平台接口与数据 | 趣智校园、慧生活798、教务系统、菜鸟 | 不属于本项目，也不随本项目授权 |
 | 学校 / 平台的名称与标识 | 校名、平台 logo、二维码样式 | 项目开源不等于获得商标或平台接口的授权 |
 | 协议知识来源 | `nocookies111/life-798`、`yimeifun/PickTool` 等实测与地址 | 代码里的地址与业务码表来自这些项目与实测；相关文件的注释保留来源说明，不改变其原有许可归属 |

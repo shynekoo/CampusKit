@@ -14,6 +14,7 @@
 | 支付宝 SDK | 15.8.42 | 官方 SDK 条款（AAR 内不含 LICENSE 文件） | 慧生活登录、充值、免密扣费 |
 | Kotlin 运行库与编译工具 | 2.3.10 | Apache-2.0 | 更新日志的 Kotlin 运行库随 Gradle APK 分发；Kotlin Gradle 插件与 Compose 编译器仅用于构建 |
 | AndroidX Compose、Material 3 及 AndroidX 传递依赖 | Compose BOM 2025.10.01；精确版本见 `android/gradle.lockfile` | Apache-2.0 | 更新日志的 UI、动画、生命周期和保存状态；通过 Google Maven 获取，随 Gradle APK 分发 |
+| 橘猫快跑背景音乐（3 首 mp3 片段） | 曲目与来源见 `games/orange-cat-run/README.md` | 著作权归原权利人所有，不在本项目 MPL-2.0 授权范围内 | 非商业个人学习与演示素材；构建时 Base64 内嵌进 APK 的 `assets/orange-cat-run/index.html` |
 
 K1 的 Gradle 依赖使用锁文件和 `../gradle/verification-metadata.xml` 记录版本与摘要。原上游许可条件继续适用。 [Kotlin 许可](https://github.com/JetBrains/kotlin/blob/v2.3.10/license/LICENSE.txt) · [AndroidX 许可](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt)
 

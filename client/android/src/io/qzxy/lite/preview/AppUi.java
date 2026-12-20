@@ -74,6 +74,13 @@ final class AppUi {
     case "score":rect(c,4,3,20,21);line(c,8,9,16,9);line(c,8,13,13,13);line(c,8,17,13,17);line(c,15,16,16.6f,18);line(c,16.6f,18,19,15);break;
     case "room":rect(c,3,4,21,20);line(c,13,4,13,20);c.drawCircle(16.5f,12,.9f,p);line(c,3,20,21,20);break;
     case "torch":Path bolt=new Path();bolt.moveTo(13.4f,2.5f);bolt.lineTo(6.6f,13.2f);bolt.lineTo(11,13.2f);bolt.lineTo(10.2f,21.5f);bolt.lineTo(17.4f,10.6f);bolt.lineTo(12.8f,10.6f);bolt.close();c.drawPath(bolt,p);break;
+    // 橘猫快跑：两只尖耳 + 圆脸与胡须。和跳一跳的闪电区分开，也不借用已删除的橘猫棋子资源。
+    case "cat":Path face=new Path();face.moveTo(5.4f,9.6f);face.lineTo(4.6f,3.8f);face.lineTo(9.6f,6.8f);
+     face.quadTo(12,6f,14.4f,6.8f);face.lineTo(19.4f,3.8f);face.lineTo(18.6f,9.6f);
+     face.quadTo(20.4f,11.6f,19.8f,14.4f);face.quadTo(18.8f,19.4f,12,19.6f);
+     face.quadTo(5.2f,19.4f,4.2f,14.4f);face.quadTo(3.6f,11.6f,5.4f,9.6f);face.close();c.drawPath(face,p);
+     p.setStyle(Paint.Style.FILL);c.drawCircle(9.2f,12.6f,1f,p);c.drawCircle(14.8f,12.6f,1f,p);c.drawCircle(12,15.2f,.8f,p);p.setStyle(Paint.Style.STROKE);
+     line(c,2.6f,13.4f,5.6f,14f);line(c,2.8f,16.2f,5.8f,15.6f);line(c,21.4f,13.4f,18.4f,14f);line(c,21.2f,16.2f,18.2f,15.6f);break;
     case "down":line(c,7,10,12,15);line(c,12,15,17,10);break;
     // 主题色卡片右下角那两个记号：选中是勾，没选中是加号（点进去自己调）。
     case "check":line(c,5,12.6f,10,17.4f);line(c,10,17.4f,19,7.4f);break;

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import android.content.Intent
 import io.qzxy.lite.preview.jump.openJumpGame
 
 @Composable
@@ -44,7 +45,10 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
     val now = remember(revision) { ScheduleInfo.minutes() }
     val registry = remember(page) {
         (page.lifeEntries() + page.academicEntries() +
-            TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) })
+            TimetableActivity.MainEntry("torch", "跳一跳", "按住画面蓄力") { openJumpGame(page) } +
+            TimetableActivity.MainEntry("cat", "橘猫快跑", "像素风跑酷") {
+                page.startActivity(Intent(page, OrangeCatActivity::class.java))
+            })
             .associateBy { it.icon }
     }
     val defaults = remember(registry) {
@@ -189,7 +193,7 @@ private fun ShortcutSnapshot(slot: HomeSlot, entry: TimetableActivity.MainEntry,
     val tone = when (entry.icon) {
         "water", "room" -> Color(0xff007e94)
         "scan", "check" -> Color(0xff087958)
-        "parcel", "torch" -> Color(0xffb45113)
+        "parcel", "torch", "cat" -> Color(0xffb45113)
         "cap", "eval" -> Color(0xff784bc1)
         else -> c.primary
     }
