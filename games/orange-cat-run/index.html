@@ -132,7 +132,7 @@ body:not(.playing) #duck{display:none}
 body:not(.playing) #actions{position:fixed;inset:0;display:grid;width:100%;place-items:center;place-content:center;pointer-events:none;z-index:5}
 body:not(.playing) #actions #go{pointer-events:auto;width:clamp(154px,25vw,240px);height:clamp(52px,15vh,76px);font-size:clamp(19px,3vw,30px);min-width:0}
 body.results #over{padding-bottom:32vh}
-body.playing #actions button{pointer-events:none!important;opacity:.86}
+body.playing #actions button{pointer-events:auto;opacity:.86}
 body.playing #actions button.down{opacity:1}
 #scene{touch-action:none;-webkit-touch-callout:none}
 #shelf button:nth-child(n+10):not([aria-pressed=true]){background:linear-gradient(#e8deff,#fff4cb)}
@@ -2395,21 +2395,26 @@ function act(){
  state('run')
 }
 go.onclick=()=>{if(mode!=='run')act()};
-canvas.onpointerdown=e=>{
- if(mode!=='run'||closet.open||$('#palsDlg').open)return;
- e.preventDefault();
- canvas.setPointerCapture(e.pointerId);
- const r=canvas.getBoundingClientRect();
- if(e.clientX<r.left+r.width/2)hold(e.pointerId);
- else{jumpPts.add(e.pointerId);act();go.classList.add('down')}
-};
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{jumpPts.delete(e.pointerId);release(e.pointerId);if(!jumpPts.size)go.classList.remove('down')};
-canvas.oncontextmenu=e=>e.preventDefault();
+function bindPlayControl(target,direction){
+ target.onpointerdown=e=>{
+  if(mode!=='run'||closet.open||$('#palsDlg').open)return;
+  e.preventDefault();
+  target.setPointerCapture(e.pointerId);
+  const r=target.getBoundingClientRect();
+  if(direction==='duck'||(direction==='split'&&e.clientX<r.left+r.width/2))hold(e.pointerId);
+  else{jumpPts.add(e.pointerId);act();go.classList.add('down')}
+ };
+ target.onpointerup=target.onpointercancel=target.onlostpointercapture=e=>{
+  jumpPts.delete(e.pointerId);release(e.pointerId);
+  if(!jumpPts.size&&!jumpKeys)go.classList.remove('down')
+ };
+ target.oncontextmenu=e=>e.preventDefault();
+}
+bindPlayControl(canvas,'split');
+bindPlayControl(go,'jump');
+bindPlayControl(duck,'duck');
 pause.onclick=()=>{if(!pause.disabled)state(mode==='run'?'pause':'run')};
 $('#dash').onclick=e=>{e.preventDefault();e.stopPropagation();if(mode==='run')startRush()};
-duck.onpointerdown=e=>{e.preventDefault();if(mode!=='run'||closet.open||$('#palsDlg').open)return;duck.setPointerCapture(e.pointerId);hold('duck')};
-duck.onpointerup=duck.onpointercancel=duck.onlostpointercapture=()=>release('duck');
-duck.oncontextmenu=e=>e.preventDefault();
 window.onkeydown=e=>{
  if(closet.open||$('#palsDlg').open)return;
  if(e.code==='ArrowDown'||e.code==='KeyS'){e.preventDefault();if(!e.repeat)hold(e.code);return}

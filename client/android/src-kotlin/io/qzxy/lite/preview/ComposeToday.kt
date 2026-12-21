@@ -57,10 +57,21 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
         }
     }
     val storage = remember(page) { page.getSharedPreferences("campus_dashboard", 0) }
-    var items by remember(page) { mutableStateOf(decodeHome(storage.getString("layout_v1", null), defaults)) }
+    var items by remember(page) {
+        val saved = decodeHome(storage.getString("layout_v1", null), defaults)
+        val addCat = !storage.getBoolean("cat_entry_v1", false) && saved.none { it.id == "cat" }
+        mutableStateOf(if (addCat) saved.appendHomeTile(defaults.first { it.id == "cat" }) else saved)
+    }
+    // Migrate once, so removing the shortcut later remains a user choice.
+    LaunchedEffect(storage) {
+        if (!storage.getBoolean("cat_entry_v1", false)) {
+            storage.edit().putString("layout_v1", encodeHome(items))
+                .putBoolean("cat_entry_v1", true).apply()
+        }
+    }
     fun save(next: List<HomeSlot>) {
         items = next
-        storage.edit().putString("layout_v1", encodeHome(next)).apply()
+        storage.edit().putString("layout_v1", encodeHome(next)).putBoolean("cat_entry_v1", true).apply()
     }
     var editing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<String?>(null) }

@@ -51,7 +51,7 @@
         <activity android:name=".EduPortalActivity" android:exported="false" android:configChanges="orientation|screenSize" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".EduTimetableImportActivity" android:exported="false" android:configChanges="orientation|screenSize" />
         <activity android:name=".SchoolSiteActivity" android:exported="false" android:configChanges="orientation|screenSize" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".OrangeCatActivity" android:exported="false" android:configChanges="orientation|screenSize" />
+        <activity android:name=".OrangeCatActivity" android:screenOrientation="sensorLandscape" android:exported="false" android:configChanges="orientation|screenSize" />
         <activity android:name=".AccountActivity" android:exported="false" />
         <activity android:name=".LifeDeviceActivity" android:exported="false" />
         <activity android:name=".LifeLoginActivity" android:exported="false" />
