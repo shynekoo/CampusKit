@@ -14,13 +14,13 @@
 | 发布分支 | `main` |
 | 线上最新包 | 2.8.0 正式 APK，16,288,227 B，`sha256 a1d02c45…b08175` |
 | 2.7.1 真机验收 | 维护者确认通过 |
-| 线上预览 | 国内下载站为 2.9.0-beta.3（2010）；GitHub 无 `preview` 清单，Gitee 为 2.7.1-beta.4 |
+| 线上预览 | 国内下载站为 2.9.0-beta.4（2014）；GitHub 无 `preview` 清单，Gitee 为 2.7.1-beta.4 |
 | 核心断言 | 实测见本文第三节；UI 契约 499 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2026-12-20 已重新发布，提供 2.8.0 正式版与 2.9.0-beta.3 预览清单。
+1. **WorkBuddy 下载站**：2027-01-01 已重新发布，提供 2.8.0 正式版与 2.9.0-beta.4 预览清单。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -71,6 +71,8 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 **`2.9.0-beta.2` 发布核对（2026-12-20）**：今日页新增「橘猫快跑」卡片（内置单文件网页版，`OrangeCatActivity` 全屏 WebView），仅发布国内渠道。APK 20,027,038 B、`sha256 30baad24…96cd53`，源码提交 `81237d6`；WorkBuddy 站点 `beta.json` 与 APK 直链实测 200，长度与 SHA-256 一致，`update.json` 仍为 2.8.0。GitHub / Gitee 未同步。构建时 `games/orange-cat-run/` 的页面与三首背景乐合成 `assets/orange-cat-run/index.html`（约 4.6 MB）。
 
 **`2.9.0-beta.3` 发布核对（2027-01-01）**：橘猫快跑改为横屏触屏体验——`OrangeCatActivity` 在 Manifest 固定 `sensorLandscape`，游戏页竖握时提示旋转、触屏设备横屏全屏，关卡提示与底部「跳跃 / 躺下 / ⚡ 冲刺」均改为可点触屏按钮。APK 20,027,038 B、`sha256 8fcaa9c7…4a1f51`，版本代码 2010，源码提交 `62ee80b`；`gate=passed`、v2/v3 验签通过。仅发布国内渠道：WorkBuddy 站点 `beta.json` 与 APK 直链实测 200，长度与 SHA-256 一致，`update.json` 仍为 2.8.0；GitHub / Gitee 未同步。
+
+**`2.9.0-beta.4` 发布核对（2027-01-01）**：橘猫快跑改为沉浸式全屏（隐藏状态栏与导航栏、去掉根视图 inset 留边、铺满含挖孔区域，`onResume` / 获焦时重新收起系统栏），并默认显示在今日首页课程卡片正下方（旧布局缺该卡片时自动补进一次）。APK 20,027,038 B、`sha256 846d1d1a…ce1dbc`，版本代码 2014，源码提交 `043358d`；`gate=passed`、v2/v3 验签通过。仅发布国内渠道：WorkBuddy 站点 `beta.json` 与 APK 直链实测 200，长度与 SHA-256 一致，`update.json` 仍为 2.8.0；GitHub / Gitee 未同步。
 
 **隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
 版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需

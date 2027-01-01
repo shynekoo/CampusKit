@@ -1,10 +1,10 @@
 {
-  "version": "2.9.0-beta.3",
-  "versionCode": 2010,
+  "version": "2.9.0-beta.4",
+  "versionCode": 2014,
   "notes": [
-    "橘猫快跑改为横屏触屏体验：进入后自动横屏，竖握提示旋转；界面与关卡提示改为触屏文案，底部「跳跃 / 躺下 / ⚡ 冲刺」均可触屏点按。"
+    "橘猫快跑改为沉浸式全屏：隐藏状态栏与导航栏、去掉四周留边并铺满整块屏幕；默认显示在今日首页（今日课程卡片下方），旧布局升级后自动补进。"
   ],
   "bytes": 20027038,
-  "sha256": "8fcaa9c7bbaa540e029b2ed32321db1f878cf59a6e163dbe2124031ed74a1f51",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.0-beta.3.apk?sharecode=BZD63HRP4B"
+  "sha256": "846d1d1a39331bfd847fbad9dcf01564f2dc59059140d29d89c4a0bc75ce1dbc",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.0-beta.4.apk?sharecode=BZD63HRP4B"
 }
