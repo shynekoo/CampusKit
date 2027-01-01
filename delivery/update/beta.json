@@ -1,13 +1,10 @@
 {
-  "version": "2.9.0-beta.2",
-  "versionCode": 2006,
+  "version": "2.9.0-beta.3",
+  "versionCode": 2010,
   "notes": [
-    "今日页新增「橘猫快跑」卡片：内置单文件网页版小游戏，点按全屏打开，离线可玩，进度保存在本机。",
-    "跳一跳焕新：六套云上微缩校园场景、全新棋子与机器人、校园物件平台与专属动作，支持按时间、季节、随机或手动选景，并新增画质与帧率选项。",
-    "跳一跳改用黑白棋子（单局最高 100 分解锁白棋），移除橘猫并缩小局内角色，重做擦边翻落与坠落动画。",
-    "暂停菜单可查看成绩与精准落地率，结算页可预览、保存或分享本局明信片。"
+    "橘猫快跑改为横屏触屏体验：进入后自动横屏，竖握提示旋转；界面与关卡提示改为触屏文案，底部「跳跃 / 躺下 / ⚡ 冲刺」均可触屏点按。"
   ],
   "bytes": 20027038,
-  "sha256": "30baad24bbf947a6cca1d40eedc12f7a57f61cac5f608ecc4a48f1584496cd53",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.0-beta.2.apk?sharecode=BZD63HRP4B"
+  "sha256": "8fcaa9c7bbaa540e029b2ed32321db1f878cf59a6e163dbe2124031ed74a1f51",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.0-beta.3.apk?sharecode=BZD63HRP4B"
 }
