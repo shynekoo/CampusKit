@@ -175,4 +175,4 @@ Gradle 使用 `-PlegacyMain=true` 可选用以下实现，Python 回退也使用
 
 ## 橘猫快跑
 
-从「今日」页的「橘猫快跑」卡片进入（`OrangeCatActivity`，全屏 WebView，`sensorLandscape` 锁定横屏）。游戏按横屏触屏设计：左右横握都保持横屏，操作由屏幕左右半区与底部「躺下 / ⚡ 冲刺 / 跳跃」触屏按钮完成；浏览器中竖握会提示旋转手机。构建时把 `games/orange-cat-run/` 的页面与三首背景乐合成单文件内置到 `assets/orange-cat-run/index.html`，运行时不依赖网络，也不注入 JS 桥；页面里的更新检查在离线时静默失败，站外链接交给系统浏览器。金币、装扮与设置保存在 WebView 本地存储，随应用卸载清除。背景乐为第三方作品，归属见 `client/THIRD_PARTY.md`。
+从「今日」页的「橘猫快跑」卡片进入（`OrangeCatActivity`，沉浸式全屏 WebView，`sensorLandscape` 锁定横屏）。默认布局把它放在今日课程卡片正下方，旧版本保存过首页布局的用户升级后自动补进一次，此后仍可自行移除。游戏按横屏触屏设计：左右横握都保持横屏，状态栏与导航栏隐藏、内容铺满整屏（含挖孔区域），操作由屏幕左右半区与底部「躺下 / ⚡ 冲刺 / 跳跃」触屏按钮完成；浏览器中竖握会提示旋转手机。构建时把 `games/orange-cat-run/` 的页面与三首背景乐合成单文件内置到 `assets/orange-cat-run/index.html`，运行时不依赖网络，也不注入 JS 桥；页面里的更新检查在离线时静默失败，站外链接交给系统浏览器。金币、装扮与设置保存在 WebView 本地存储，随应用卸载清除。背景乐为第三方作品，归属见 `client/THIRD_PARTY.md`。

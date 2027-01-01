@@ -52,12 +52,27 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
             .associateBy { it.icon }
     }
     val defaults = remember(registry) {
-        registry.keys.fold(listOf(HomeSlot("today", 4, 2))) { layout, id ->
+        // 「橘猫快跑」紧跟今日课程卡片，默认第一屏就能看到；其余入口排在其后。
+        val order = listOf("cat") + registry.keys.filter { it != "cat" }
+        order.fold(listOf(HomeSlot("today", 4, 2))) { layout, id ->
             layout.appendHomeTile(HomeSlot(id, if (id in listOf("score", "room", "eval", "check")) 2 else 1))
         }
     }
     val storage = remember(page) { page.getSharedPreferences("campus_dashboard", 0) }
-    var items by remember(page) { mutableStateOf(decodeHome(storage.getString("layout_v1", null), defaults)) }
+    var items by remember(page) {
+        mutableStateOf(run {
+            val saved = storage.getString("layout_v1", null)
+            val decoded = decodeHome(saved, defaults)
+            // 旧版本保存过布局的首页没有「橘猫快跑」，升级后自动补进首页一次。
+            if (saved != null && decoded.isNotEmpty() && decoded.none { it.id == "cat" } &&
+                !storage.getBoolean("cat_added_v1", false)) {
+                val next = decoded.appendHomeTile(HomeSlot("cat"))
+                storage.edit().putString("layout_v1", encodeHome(next))
+                    .putBoolean("cat_added_v1", true).apply()
+                next
+            } else decoded
+        })
+    }
     fun save(next: List<HomeSlot>) {
         items = next
         storage.edit().putString("layout_v1", encodeHome(next)).apply()
