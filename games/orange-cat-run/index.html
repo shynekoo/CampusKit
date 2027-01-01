@@ -98,6 +98,12 @@ button,main{user-select:none;-webkit-tap-highlight-color:transparent}
  #shop{grid-column:span 3}
  #theme{grid-column:span 2}
 }
+/* 横屏手机游戏：竖握时提示旋转，触屏设备始终以横屏全屏呈现 */
+#rotate{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;background:#e7dbfa;color:#352749;text-align:center;font-weight:900;font-size:clamp(18px,5vw,26px)}
+#rotate svg{width:72px;height:72px;color:#ef753d;animation:rotHint 1.8s ease-in-out infinite}
+#rotate small{font-size:clamp(12px,3.5vw,15px);font-weight:700;color:#6e4c63}
+@keyframes rotHint{0%,15%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
 @media (orientation:landscape) and (max-height:570px), (orientation:landscape) and (pointer:coarse) {
  body{overflow:hidden;margin:0;--edgeL:max(12px,env(safe-area-inset-left,0px),var(--cutL,0px));--edgeR:max(12px,env(safe-area-inset-right,0px),var(--cutR,0px));--btn:clamp(30px,8.5vh,46px)}
  main,#scene{position:fixed;inset:0;width:100%;height:100%;padding:0;margin:0;border:0;border-radius:0;box-shadow:none}
@@ -132,7 +138,7 @@ body:not(.playing) #duck{display:none}
 body:not(.playing) #actions{position:fixed;inset:0;display:grid;width:100%;place-items:center;place-content:center;pointer-events:none;z-index:5}
 body:not(.playing) #actions #go{pointer-events:auto;width:clamp(154px,25vw,240px);height:clamp(52px,15vh,76px);font-size:clamp(19px,3vw,30px);min-width:0}
 body.results #over{padding-bottom:32vh}
-body.playing #actions button{pointer-events:none!important;opacity:.86}
+body.playing #actions button{opacity:.86}
 body.playing #actions button.down{opacity:1}
 #scene{touch-action:none;-webkit-touch-callout:none}
 #shelf button:nth-child(n+10):not([aria-pressed=true]){background:linear-gradient(#e8deff,#fff4cb)}
@@ -260,6 +266,7 @@ body.playing #ver{display:none}
  #updBtns button{height:30px}
 }
 </style>
+<div id="rotate" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="18.4" r="1" fill="currentColor"/></svg><span>请将手机横过来</span><small>橘猫快跑是横屏触屏游戏</small></div>
 <main>
 <header><h1><svg viewBox="0 0 32 32"><ellipse cx="5" cy="13" rx="3.5" ry="5"/><ellipse cx="12" cy="7" rx="3.5" ry="5"/><ellipse cx="21" cy="7" rx="3.5" ry="5"/><ellipse cx="28" cy="13" rx="3.5" ry="5"/><path d="M6 23Q16 5 26 23Q29 32 16 28Q3 32 6 23"/></svg>橘猫快跑</h1>
 <strong>最高分 <b id="best">0</b></strong>
@@ -274,7 +281,7 @@ body.playing #ver{display:none}
 <button id="pals" title="选择陆地宠物与飞行精灵">伙伴</button><button id="ach" title="查看成就与收藏进度">成就<small id="achBadge">0/14</small></button><button id="shop">换装</button><button id="theme" title="切换屋顶风景">夜景</button>
 </nav>
 <div id="scene"><canvas width="400" height="196" aria-label="点击跳跃"></canvas><div id="score">00000</div><div id="place"></div><div id="streak"></div><div id="hud"><span id="hearts"></span><span id="guard"></span><span id="timer"></span><span id="star"></span><div id="bonusG" aria-hidden="true"><i id="bonusFill"></i></div><span id="buffs"></span></div><div id="cue"></div><div id="track"></div><div id="over"></div></div>
-<footer><div>左半屏按住滑行 · 右半屏点击跳跃<span id="hint"></span></div><div id="actions"><button id="duck">↓ 躺下</button><button id="dash" title="极速冲刺（F / Shift / →）" aria-label="极速冲刺" disabled>⚡ 0%</button><button id="go">▶ 开始游戏</button></div></footer>
+<footer><div>左半屏按住躺下 · 右半屏轻点跳跃<span id="hint"></span></div><div id="actions"><button id="duck">躺下</button><button id="dash" title="极速冲刺（集满能量后点击）" aria-label="极速冲刺" disabled>⚡ 0%</button><button id="go">▶ 开始游戏</button></div></footer>
 </main>
 <button id="ver" title="检查更新" aria-label="检查更新">v2.4 ⟳</button>
 <dialog id="updDlg" aria-label="检查更新">
@@ -705,13 +712,13 @@ const flatCat=[
 const drone=['#####.....#####','..#.........#..','..###########..','.#ddbbbbbbbdd#.','#dbb##ppp##bbd#','.##ddbbbbbdd##.','...#########...'];
 let extreme=false,combo=0,peak=0,sparks=[],flash=0;
 const widths={gate:68,cactus:24,tower:28,drone:30,pad:72,bonus:100,finish:16,laser:60,block:38};
-const prompts={gate:'↓ 按住躺下',cactus:'↑ 跳过仙人掌',tower:'↑ ↑ 二段跳过高箱',drone:'↓ 躺下或跳过无人机',pad:'直跑踩弹簧',bonus:'奖励路段 · 高低两条路线',finish:'冲向终点！',block:'↑ 跳过鼠王障碍'};
+const prompts={gate:'按住左侧躺下',cactus:'轻点跳过仙人掌',tower:'连点两次 · 二段跳过高箱',drone:'按住躺下 或 跳过无人机',pad:'直跑踩弹簧',bonus:'奖励路段 · 高低两条路线',finish:'冲向终点！',block:'跳过鼠王障碍'};
 Object.assign(widths,{ice:64,train:70,gap:55,scanner:58,ring:22,fire:32,orb:24,saw:24});
 Object.assign(widths,{wave:26,rock:40,wheel:46,feather:24,swoop:56});
-Object.assign(prompts,{laser:'↑ 跳过电网',orb:'↑ 跳过火球',saw:'↓ 躺下躲飞锯',ice:'↓ 滑过冰锥',train:'↑ ↑ 二段跳越过列车',gap:'↑ 跳过断桥',scanner:'松开按键 · 站立直跑',ring:'↑ 单跳穿环',fire:'↑ ↑ 二段跳越火柱'});
-Object.assign(prompts,{wave:'↑ 跳过震地波',rock:'↑ 跳过石球',wheel:'↑ 跳过铁刺滚轮',feather:'↑ 跳过羽刃',swoop:'↓ 躺下或 ↑ 跳起躲黑羽镖'});
+Object.assign(prompts,{laser:'轻点跳过电网',orb:'轻点跳过火球',saw:'按住躺下躲飞锯',ice:'按住滑过冰锥',train:'连点两次 · 二段跳越过列车',gap:'轻点跳过断桥',scanner:'松开手指 · 站立直跑',ring:'单次跳跃穿环',fire:'二段跳越过火柱'});
+Object.assign(prompts,{wave:'跳过震地波',rock:'跳过石球',wheel:'跳过铁刺滚轮',feather:'跳过羽刃',swoop:'按住躺下 或 跳起躲黑羽镖'});
 Object.assign(widths,{spike:46,missile:44});
-Object.assign(prompts,{spike:'↑ 跳过钢刺带',missile:'↓ 躺下或 ↑ 跳过导弹'});
+Object.assign(prompts,{spike:'跳过钢刺带',missile:'按住躺下 或 跳过导弹'});
 const duck=$('#duck'),held=new Set();
 let course=true,hearts=3,cleared=0,won=false,currentCue='';
 function setCue(label){
@@ -790,7 +797,7 @@ ensureData();
 ensureData();
 let records=[normalBest,data.sprint,data.course||0,data.extreme||0,data.boss],timed=false,remaining=30,guard=0,jumps=0,earned=0,group=0;
 Object.assign(widths,{log:36,swing:34,press:72});
-Object.assign(prompts,{log:'↑ 跳过滚木',swing:'↓ 躺下躲摆锤',press:'↓ 躺下穿过压闸'});
+Object.assign(prompts,{log:'跳过滚木',swing:'按住躺下躲摆锤',press:'按住躺下穿过压闸'});
 let boss=false,hp=10,maxHp=10,petY=0,hitGlow=0,shot=0,shotY=0,mice=0;
 let dropCd=0,bossCast=0,bossDrops=0,comboLeft=0,shake=0,invuln=0,skillT=0,petT=0,spT=0,petUsed=false,bossId='rat';
 let magnetT=0,doubleT=0,slowT=0,lastBuffText='',toastQ=[],toastTimer=0;
@@ -1171,7 +1178,7 @@ function refreshMeters(){
   if(st.textContent!==txt)st.textContent=txt;
  }
  const dk=$('#duck');
- if(dk){const dt=bonusT>0?(!bonusOnFloor?'↓ 快落':bonusFloor>0?'↓ 下云':'↓ 蹲下'):'↓ 躺下';if(dk.textContent!==dt)dk.textContent=dt}
+ if(dk){const dt=bonusT>0?(!bonusOnFloor?'快落':bonusFloor>0?'下云':'蹲下'):'躺下';if(dk.textContent!==dt)dk.textContent=dt}
  const bf=$('#bonusFill');
  if(bf){const w=Math.round(Math.max(0,Math.min(100,bonusT>0?100:bonusGauge)));if(bf.dataset.w!==String(w)){bf.dataset.w=String(w);bf.style.width=w+'%'}}
 }
@@ -2292,7 +2299,7 @@ function spawn(){
  if(gap>118&&Math.random()<.46)add(w+Math.round(gap*rand(.74,.88)),128,pickGadget(false))
 }
 function updateCue(){
- if(bonusT>0){setCue('★ 金币乐园 · ↑ 跳云 / ↓ 下云 · 上下收金币！');return}
+ if(bonusT>0){setCue('★ 金币乐园 · 轻点跳云 / 按住左侧下云 · 上下收金币！');return}
  if(t<noticeUntil){
   const B=BOSSES[bossId]||BOSSES.rat;
   setCue(boss?(B.name+'突袭！吃鼠反击'):('击退'+B.name+'！+'+B.reward+' 金币 · 继续跑'));return
@@ -2302,20 +2309,20 @@ function updateCue(){
   const B=BOSSES[bossId]||BOSSES.rat;
   setCue(mode==='ready'?('吃 '+maxHp+' 只小鼠 · 击败'+B.name+'得 '+B.reward+' 金币'):
    !a?'准备迎战':a.kind?prompts[a.kind]:a.x<164?'注意小鼠！':
-   a.h<65?'↑ ↑ 二段跳抓鼠':a.h<120?'↑ 跳起抓鼠':'贴地抓鼠 +50');
+   a.h<65?'二段跳抓鼠':a.h<120?'跳起抓鼠':'贴地抓鼠 +50');
   return
  }
  const ob=items.find(o=>o.kind&&!o.passed&&!o.hit);
  let message=ob?prompts[ob.kind]:'';
  if(extreme&&ob){
   const following=items.find(a=>a.kind&&a.x>ob.x);
-  if(y&&moveType(ob.kind)==='duck')message='↓ 快落并按住';
-  if(following?.kind==='gate'&&ob.kind!=='tower')message+=' → ↓ 快落'
+  if(y&&moveType(ob.kind)==='duck')message='轻点快落并按住';
+  if(following?.kind==='gate'&&ob.kind!=='tower')message+=' · 再按住躺下'
  }
  if(ob&&moveType(ob.kind)==='double'){
   const eta=(ob.x+ob.w/2-65)/speed();
-  if(!jumps&&eta<=.82&&eta>.35)message='↑ 现在起跳';
-  if(jumps===1&&vy<90)message='↑ 再跳一次！'
+  if(!jumps&&eta<=.82&&eta>.35)message='现在起跳';
+  if(jumps===1&&vy<90)message='再跳一次！'
  }
  setCue(message)
 }
@@ -2353,9 +2360,9 @@ function selectMode(index,keepBoss){
 }
 function applyModeHint(){
  const h=$('#hint');
- if(bonusT>0){h.textContent='★ 金币乐园 · 没有障碍物 · ↑/点右侧 跳上云层 · ↓/左半屏 下云 · 上下收金币 · 右上♪切换背景乐';return}
- h.textContent=(extreme?'24 段 · 两颗心 · 无护盾':timed?'撞击扣 3 秒':course?'18 段闯关 · 撞击扣一颗心':'随机路线 · 遭遇五大 Boss：鼠王 / 鸦将军 / 铁甲野猪 / 机械蝎王 / 雷霆狮鹫')+' · 长按跳跃滑翔 · 金币蓄能★奖励关 · ⚡冲刺(F/Shift/→) · 空中按下可快速落地 · 道具：磁铁/双倍星/沙漏/爱心 · 右上♪切换背景乐';
- if(boss)h.textContent=(BOSSES[bossId].hint||'Boss 关 · 击败'+BOSSES[bossId].name+'即可通关')+' · 再点「Boss 关」切换对手 · 长按跳跃滑翔 · ⚡冲刺(F/Shift/→) · 道具：磁铁/双倍星/沙漏/爱心 · 右上♪切换背景乐'
+ if(bonusT>0){h.textContent='★ 金币乐园 · 没有障碍物 · 右侧轻点跳上云层 · 左侧按住下云 · 上下收金币 · 右上♪切换背景乐';return}
+ h.textContent=(extreme?'24 段 · 两颗心 · 无护盾':timed?'撞击扣 3 秒':course?'18 段闯关 · 撞击扣一颗心':'随机路线 · 遭遇五大 Boss：鼠王 / 鸦将军 / 铁甲野猪 / 机械蝎王 / 雷霆狮鹫')+' · 长按跳跃滑翔 · 金币蓄能★奖励关 · ⚡冲刺按钮 · 空中点躺下可快速落地 · 道具：磁铁/双倍星/沙漏/爱心 · 右上♪切换背景乐';
+ if(boss)h.textContent=(BOSSES[bossId].hint||'Boss 关 · 击败'+BOSSES[bossId].name+'即可通关')+' · 再点「Boss 关」切换对手 · 长按跳跃滑翔 · ⚡冲刺按钮 · 道具：磁铁/双倍星/沙漏/爱心 · 右上♪切换背景乐'
 }
 tabs.forEach((b,i)=>b.onclick=()=>{
  if(i===4&&boss&&mode!=='run'&&!closet.open&&!$('#palsDlg').open){
@@ -2369,7 +2376,7 @@ tabs.forEach((b,i)=>b.onclick=()=>{
  tabs.forEach(b=>b.disabled=s==='run');
  duck.disabled=s==='end';
  if(s!=='run'){held.clear();release('');buffer=0;jumpKeys=false;jumpPts.clear();go.classList.remove('down')}
- go.textContent=matchMedia('(orientation:landscape) and (max-height:570px)').matches?({run:'↑ 跳跃',end:'↻ 重玩',pause:'▶ 继续',ready:'▶ 开始游戏'})[s]:({run:'↑ 跳跃',end:'↻ 再玩一次',pause:'▶ 继续游戏',ready:'▶ 开始游戏'})[s];
+ go.textContent=matchMedia('(orientation:landscape) and (max-height:570px)').matches?({run:'跳跃',end:'↻ 重玩',pause:'▶ 继续',ready:'▶ 开始游戏'})[s]:({run:'跳跃',end:'↻ 再玩一次',pause:'▶ 继续游戏',ready:'▶ 开始游戏'})[s];
  over.innerHTML=s==='end'?(won?(extreme?'极限赛通关！':'闯关成功！'):course?'已通过 '+cleared+' 段':'本次得分 '+points)+'<small>'+(course?points+' 分 · ':'')+earned+' 枚金币 · 最高 '+peak+' 连击</small>':s==='pause'?'已暂停<small></small>':'';
  if(boss&&s==='end'){const B=BOSSES[bossId]||BOSSES.rat;over.innerHTML=(won?B.name+'落败！ +'+B.reward+' 金币':'再战'+B.name)+'<small>抓到 '+mice+' 只小鼠 · '+points+' 分</small>'}
  if(s==='run')musicStart(1);else if(s==='pause')musicPause();else if(s==='end')musicStop();else if(s==='ready'&&ac)musicStart(.6)
@@ -2394,16 +2401,29 @@ function act(){
  if(mode!=='pause'){if(mode==='end')reset();sfxStart()}
  state('run')
 }
+function pressJump(pid){
+ if(mode!=='run'||closet.open||$('#palsDlg').open)return;
+ jumpPts.add(pid);act();go.classList.add('down');
+}
+function releaseJump(pid){jumpPts.delete(pid);if(!jumpPts.size)go.classList.remove('down')}
 go.onclick=()=>{if(mode!=='run')act()};
+go.onpointerdown=e=>{
+ if(mode!=='run')return;
+ e.preventDefault();
+ go.setPointerCapture(e.pointerId);
+ pressJump(e.pointerId)
+};
+go.onpointerup=go.onpointercancel=go.onlostpointercapture=e=>releaseJump(e.pointerId);
+go.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
  if(mode!=='run'||closet.open||$('#palsDlg').open)return;
  e.preventDefault();
  canvas.setPointerCapture(e.pointerId);
  const r=canvas.getBoundingClientRect();
  if(e.clientX<r.left+r.width/2)hold(e.pointerId);
- else{jumpPts.add(e.pointerId);act();go.classList.add('down')}
+ else pressJump(e.pointerId)
 };
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{jumpPts.delete(e.pointerId);release(e.pointerId);if(!jumpPts.size)go.classList.remove('down')};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{releaseJump(e.pointerId);release(e.pointerId)};
 canvas.oncontextmenu=e=>e.preventDefault();
 pause.onclick=()=>{if(!pause.disabled)state(mode==='run'?'pause':'run')};
 $('#dash').onclick=e=>{e.preventDefault();e.stopPropagation();if(mode==='run')startRush()};

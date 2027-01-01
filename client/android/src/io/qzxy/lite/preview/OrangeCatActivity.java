@@ -22,6 +22,9 @@ import android.widget.FrameLayout;
  * <p>构建时把仓库 {@code games/orange-cat-run/} 的页面与三首背景乐合成单文件，全屏 WebView
  * 直接读 assets，不依赖网络，也不注入任何 JS 桥。页面里只有更新检查会发请求，离线时静默失败；
  * 站外链接一律交给系统浏览器，WebView 只渲染这一个本地页面。</p>
+ *
+ * <p>页面是横屏触屏游戏，本 Activity 在 Manifest 中固定为 {@code sensorLandscape}，
+ * 进入后左右横握都保持横屏，操作全部由页面内的触屏按钮与屏幕左右半区完成。</p>
  */
 public final class OrangeCatActivity extends Page {
     private static final String GAME = "file:///android_asset/orange-cat-run/index.html";

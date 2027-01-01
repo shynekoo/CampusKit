@@ -64,7 +64,7 @@
 
 ## 仓库内小游戏
 
-- **橘猫快跑**：像素风闯关跑酷网页小游戏（HTML5 Canvas），纯前端、支持键盘与触屏。App 的「今日」页有同名卡片，构建时把 [`games/orange-cat-run/`](games/orange-cat-run/) 的页面与背景乐合成单文件内置进安装包，离线可玩；也可以在浏览器中直接打开 [`games/orange-cat-run/index.html`](games/orange-cat-run/index.html)，说明见 [`games/orange-cat-run/README.md`](games/orange-cat-run/README.md)。背景音乐为第三方作品，版权归原权利人所有。
+- **橘猫快跑**：像素风闯关跑酷网页小游戏（HTML5 Canvas），纯前端、横屏触屏游玩（桌面浏览器也可用键盘）。App 的「今日」页有同名卡片，进入后自动横屏，构建时把 [`games/orange-cat-run/`](games/orange-cat-run/) 的页面与背景乐合成单文件内置进安装包，离线可玩；也可以在浏览器中直接打开 [`games/orange-cat-run/index.html`](games/orange-cat-run/index.html)，说明见 [`games/orange-cat-run/README.md`](games/orange-cat-run/README.md)。背景音乐为第三方作品，版权归原权利人所有。
 
 ## 项目特色
 
