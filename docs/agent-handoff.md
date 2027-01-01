@@ -10,9 +10,9 @@
 | :-- | :-- |
 | 技术栈 | Java、Kotlin、Jetpack Compose、Material 3 与 Gradle，保留旧 View 回退与 Python 校验脚本 |
 | 使用统计 | 支付宝云独立测试集合已部署。生产端点、完整平台验收和 Beta 条件见 [使用统计](usage-statistics.md) |
-| 线上正式版 | **2.8.0 / versionCode 1999**（tag `v2.8.0`，源码 `04b23eb`）；GitHub、国内下载站已发布，Gitee 仍为 2.7.1 |
+| 线上正式版 | **2.9.0 / versionCode 2015**（tag `v2.9.0`，源码 `f6a8fe8`）；GitHub、国内下载站已发布，Gitee 仍为 2.7.1 |
 | 发布分支 | `main` |
-| 线上最新包 | 2.8.0 正式 APK，16,288,227 B，`sha256 a1d02c45…b08175` |
+| 线上最新包 | 2.9.0 正式 APK，20,027,038 B，`sha256 1ab61da6…f02759` |
 | 2.7.1 真机验收 | 维护者确认通过 |
 | 线上预览 | 国内下载站为 2.9.0-beta.4（2014）；GitHub 无 `preview` 清单，Gitee 为 2.7.1-beta.4 |
 | 核心断言 | 实测见本文第三节；UI 契约 499 锚点、诊断隐私 692 项、WebView 5 处 |
@@ -20,7 +20,7 @@
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2027-01-01 已重新发布，提供 2.8.0 正式版与 2.9.0-beta.4 预览清单。
+1. **WorkBuddy 下载站**：2027-01-01 已重新发布，提供 2.9.0 正式版与 2.9.0-beta.4 预览清单。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -73,6 +73,8 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 **`2.9.0-beta.3` 发布核对（2027-01-01）**：橘猫快跑改为横屏触屏体验——`OrangeCatActivity` 在 Manifest 固定 `sensorLandscape`，游戏页竖握时提示旋转、触屏设备横屏全屏，关卡提示与底部「跳跃 / 躺下 / ⚡ 冲刺」均改为可点触屏按钮。APK 20,027,038 B、`sha256 8fcaa9c7…4a1f51`，版本代码 2010，源码提交 `62ee80b`；`gate=passed`、v2/v3 验签通过。仅发布国内渠道：WorkBuddy 站点 `beta.json` 与 APK 直链实测 200，长度与 SHA-256 一致，`update.json` 仍为 2.8.0；GitHub / Gitee 未同步。
 
 **`2.9.0-beta.4` 发布核对（2027-01-01）**：橘猫快跑改为沉浸式全屏（隐藏状态栏与导航栏、去掉根视图 inset 留边、铺满含挖孔区域，`onResume` / 获焦时重新收起系统栏），并默认显示在今日首页课程卡片正下方（旧布局缺该卡片时自动补进一次）。APK 20,027,038 B、`sha256 846d1d1a…ce1dbc`，版本代码 2014，源码提交 `043358d`；`gate=passed`、v2/v3 验签通过。仅发布国内渠道：WorkBuddy 站点 `beta.json` 与 APK 直链实测 200，长度与 SHA-256 一致，`update.json` 仍为 2.8.0；GitHub / Gitee 未同步。
+
+**`2.9.0` 正式版发布核对（2027-01-01）**：2.8.0 之后的首个正式版，包含内置「橘猫快跑」、跳一跳焕新与今日页四列布局等改动。APK 20,027,038 B、`sha256 1ab61da6…f02759`，版本代码 2015，源码提交 `f6a8fe8`，tag `v2.9.0`；`gate=passed`、v2/v3 验签通过。GitHub Release 上传 `campuskit-2.9.0.apk`、`build.json`、`update.json`，服务端资产摘要与本地一致（本机 `releases/latest/download/update.json` 直链网络不通，公网直链未实测）；另补传 v2.8.0 Release 缺失的 `update.json`，修复 GitHub 正式渠道此前 404。国内下载站 `update.json` 与 APK 直链实测 200，长度与 SHA-256 一致；`beta.json` 仍为 2.9.0-beta.4。Gitee 本轮延后，仍为 2.7.1。
 
 **隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
 版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需
