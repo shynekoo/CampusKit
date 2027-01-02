@@ -1,10 +1,10 @@
 {
-  "version": "2.7.1-beta.3",
-  "versionCode": 1967,
+  "version": "2.9.1-beta.1",
+  "versionCode": 2018,
   "notes": [
-    "修复账号页版本号的交互反馈。"
+    "全新液态玻璃界面：页面底层加入柔和彩色光晕，今日、课表、设置、成绩、教务与更新日志等页面的卡片改为半透明玻璃质感并带高光描边；关闭毛玻璃时自动退回不透明。"
   ],
-  "bytes": 13856500,
-  "sha256": "eefdbaefa82b9de93d54b4f0c5a6dba93d9e654a2afe47a6ae0f1033c62b58cc",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.7.1-beta.3/campuskit-2.7.1-beta.3.apk"
+  "bytes": 20027038,
+  "sha256": "a34a594b7b62afa512398e73c7f255d35ee894586b96039d8e9294b3ad405a2c",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.9.1-beta.1/campuskit-2.9.1-beta.1.apk"
 }
