@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -119,12 +120,14 @@ internal fun DashboardGrid(
                         .graphicsLayer { scaleX = scale; scaleY = scale }
                         .glassPress(!editing)
                         .liquidGlass(shape, if (item.id == "today") palette.primaryContainer else palette.surface)
+                        // 拖动中的卡片接近不透明，避免下面的内容透上来
+                        .then(if (active) Modifier.background(palette.surface.copy(alpha = .9f)) else Modifier)
                         .then(anchor.modifier)
                         .then(drag)
                         .combinedClickable(onLongClick = if (editing) null else edit, onClick = { if (editing) select(item.id) else anchor.open(item.id) { select(item.id) } }),
                     shape = shape,
                     color = Color.Transparent, contentColor = palette.onSurface,
-                    shadowElevation = if (active) 12.dp else 0.dp,
+                    shadowElevation = 0.dp, // 半透明表面带投影会透出内部白块
                     border = BorderStroke(1.dp, if (editing) palette.primary.copy(alpha = .48f) else palette.outlineVariant.copy(alpha = .4f)),
                 ) { content(item) }
             }

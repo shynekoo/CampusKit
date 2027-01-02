@@ -52,11 +52,14 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
             .associateBy { it.icon }
     }
     val defaults = remember(registry) {
-        // 「橘猫快跑」紧跟今日课程卡片，默认第一屏就能看到；其余入口排在其后。
-        val order = listOf("cat") + registry.keys.filter { it != "cat" }
-        order.fold(listOf(HomeSlot("today", 4, 2))) { layout, id ->
-            layout.appendHomeTile(HomeSlot(id, if (id in listOf("score", "room", "eval", "check")) 2 else 1))
-        }
+        listOf(
+            HomeSlot("today", 4, 2, 0, 0),
+            HomeSlot("pay", 2, 2, 0, 2), HomeSlot("water", 1, 1, 2, 2), HomeSlot("scan", 1, 2, 3, 2),
+            HomeSlot("cap", 1, 1, 2, 3),
+            HomeSlot("room", 2, 1, 0, 4), HomeSlot("parcel", 1, 1, 2, 4), HomeSlot("eval", 1, 1, 3, 4),
+            HomeSlot("globe", 1, 1, 0, 5), HomeSlot("school", 1, 1, 1, 5), HomeSlot("check", 2, 1, 2, 5),
+            HomeSlot("score", 2, 1, 0, 6), HomeSlot("cat", 1, 1, 2, 6), HomeSlot("torch", 1, 1, 3, 6),
+        ).filter { it.id == "today" || it.id in registry }
     }
     val storage = remember(page) { page.getSharedPreferences("campus_dashboard", 0) }
     var items by remember(page) {
