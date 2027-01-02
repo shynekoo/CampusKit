@@ -47,13 +47,13 @@ internal fun Modifier.glassPress(enabled: Boolean = true): Modifier {
             } finally { pressed = false }
         }
     }.graphicsLayer {
-        val s = 1f - .045f * amount * motion.intensity
+        val s = 1f - .03f * amount.coerceIn(0f, 1f) * motion.intensity
         scaleX = s
         scaleY = s
     }.drawWithContent {
         drawContent()
         if (amount > 0f) drawRect(Brush.radialGradient(
-            listOf(Color.White.copy(alpha = (.32f * amount).coerceIn(0f, 1f)), Color.Transparent),
+            listOf(Color.White.copy(alpha = (.18f * amount).coerceIn(0f, 1f)), Color.Transparent),
             finger, size.maxDimension * .75f))
     }
 }

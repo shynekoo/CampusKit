@@ -6,6 +6,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.background
@@ -315,16 +319,18 @@ private fun CourseSnapshot(slot: HomeSlot, courses: List<JSONObject>, now: Int, 
         if (narrow) MainIcon("calendar", ink.toArgb())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (narrow) "${courses.size} 节" else "今日课程  ·  ${courses.size} 节",
-                style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                modifier = if (slot.w >= 3) Modifier.weight(1f) else Modifier,
+                color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
             if (slot.w >= 3 && minutes > 0 && message == null) {
-                Spacer(Modifier.weight(1f))
                 val status = if (active) {
                     if (Theme.dark()) Color(0xff70e7c3) else Color(0xff00684b)
                 } else ink
-                CampusAnimatedNumber("${minutes} 分钟后${if (active) "下课" else "上课"}",
+                Text("${minutes} 分钟后${if (active) "下课" else "上课"}",
                     modifier = Modifier.background(status.copy(alpha = .1f), CircleShape)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelMedium, color = status)
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, color = status)
             }
         }
         if (!narrow || slot.h > 1) {
@@ -334,19 +340,32 @@ private fun CourseSnapshot(slot: HomeSlot, courses: List<JSONObject>, now: Int, 
             if (first != null && slot.h > 1 && message == null) {
                 Text(listOf(ClassTimes.range(first.optInt("first"), first.optInt("last")), first.optString("room"),
                     first.optString("teacher")).filter(String::isNotBlank).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = ink.copy(alpha = .82f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (slot.h >= 2 && courses.isNotEmpty() && message == null) {
-                Box(Modifier.fillMaxWidth().height(4.dp).background(ink.copy(alpha = .12f), CircleShape)) {
-                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary, CircleShape))
-                }
+                val fill = MaterialTheme.colorScheme.primary
+                Spacer(Modifier.fillMaxWidth().height(4.dp).drawBehind {
+                    val radius = CornerRadius(size.height / 2)
+                    drawRoundRect(ink.copy(alpha = .12f), cornerRadius = radius)
+                    val width = size.width * progress.coerceIn(0f, 1f)
+                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                    if (width > 0f) drawRoundRect(fill, Offset(left, 0f), size.copy(width = width), radius)
+                })
                 if (slot.h >= 3) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         courses.forEach { course ->
-                            Text(listOf(ClassTimes.start(course.optInt("first")), course.optString("name"), course.optString("room"))
-                                .filter(String::isNotBlank).joinToString("   "),
-                                color = if (ScheduleInfo.status(course, now) == "已结束") ink.copy(alpha = .65f) else ink,
-                                style = MaterialTheme.typography.bodyMedium)
+                            val current = course === first
+                            val tint = if (ScheduleInfo.status(course, now) == "已结束") ink.copy(alpha = .65f) else ink
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(ClassTimes.start(course.optInt("first")), color = if (current) fill else tint,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal)
+                                Text(listOf(course.optString("name"), course.optString("room"))
+                                    .filter(String::isNotBlank).joinToString(" · "),
+                                    color = tint, style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
+                            }
                         }
                     }
                 } else if (slot.w >= 3) {

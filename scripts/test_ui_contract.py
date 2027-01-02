@@ -119,7 +119,12 @@ def main():
             "ComposeMain", "keep the entry direction based on tab order for the full transition")
     require(compose_main, "translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)",
             "ComposeMain", "slide the page horizontally in the direction implied by the navigation bar")
-    require(compose_main, "tween(MotionSpec.TAB_ENTER_DURATION.toInt())", "ComposeMain",
+    require(compose_main, "drag?.roundToInt() ?: tab", "ComposeMain",
+            "tapping across tabs must not select intermediate destinations")
+    forbid(compose_main, "scaleX = 1f - .025f", "ComposeMain", "keep text stable during tab entry")
+    require(compose_today, "size.width * progress.coerceIn(0f, 1f)", "ComposeToday",
+            "draw course progress without remeasuring the card")
+    require(compose_main, "MotionSpec.TAB_ENTER_DURATION / prefs.speed", "ComposeMain",
             "use the shared tab transition timing")
     require(compose_main, "0 -> 1 // Today", "ComposeMain",
             "today page swipes right into the timetable")

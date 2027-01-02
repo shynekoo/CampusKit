@@ -26,6 +26,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -89,6 +90,8 @@ internal object ComposeMain {
         }
 }
 
+private val TabEaseOut = CubicBezierEasing(.23f, 1f, .32f, 1f)
+
 @Composable
 private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tab = remember(revision) { page.selectedTab() }
@@ -145,16 +148,13 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                             }
                             LaunchedEffect(tab) {
                                 if (progress.value < 1f) {
-                                    val timing: androidx.compose.animation.core.TweenSpec<Float> = if (prefs.speed == 1f) tween(MotionSpec.TAB_ENTER_DURATION.toInt())
-                                    else tween((MotionSpec.TAB_ENTER_DURATION / prefs.speed).roundToInt())
-                                    progress.animateTo(1f, timing)
+                                    val duration = (MotionSpec.TAB_ENTER_DURATION / prefs.speed).roundToInt()
+                                    progress.animateTo(1f, tween(duration, easing = TabEaseOut))
                                 }
                             }
                             Column(Modifier.fillMaxSize().graphicsLayer {
                                 alpha = 1f - .24f * (1f - progress.value) * prefs.intensity
-                                scaleX = 1f - .025f * (1f - progress.value) * prefs.intensity
-                                scaleY = scaleX
-                                translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value)
+                                translationX = tabOffset * tabOrder * entryDirection * (1f - progress.value) * prefs.intensity
                             }) {
                                 when (tab) {
                                     0 -> TodayScreen(page, revision, bottomClearance)
@@ -273,7 +273,7 @@ private fun MainNavigation(
             page.openTab(index)
         }
     }
-    LaunchedEffect(tab, drag == null) {
+    LaunchedEffect(tab, drag == null, animate) {
         if (drag != null) return@LaunchedEffect
         val start = release
         release = null
@@ -285,7 +285,8 @@ private fun MainNavigation(
                 initialVelocity = if (start == null) position.velocity else momentum)
         } else position.snapTo(tab.toFloat())
     }
-    val focus by remember { derivedStateOf { (drag ?: position.value).roundToInt().coerceIn(0, 2) } }
+    // Only preview intermediate tabs while the finger drives the indicator.
+    val focus = drag?.roundToInt() ?: tab
     val track = colors.primary
     val line = colors.outlineVariant
     val highlight = remember(track, drag != null) {
@@ -347,7 +348,7 @@ private fun MainNavigation(
             val highlighted = focus == index
             val tint by animateColorAsState(
                 if (highlighted) colors.primary else colors.onSurfaceVariant,
-                animationSpec = if (animate) tween(130) else snap(), label = "tab color")
+                animationSpec = if (animate && drag == null) tween((130 / prefs.speed).roundToInt()) else snap(), label = "tab color")
             Column(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(50))
                     .selectable(selected = tab == index, role = Role.Tab, onClick = { choose(index) })
@@ -355,13 +356,7 @@ private fun MainNavigation(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(Modifier.graphicsLayer {
-                    val strength = if (animate) prefs.intensity else 0f
-                    val proximity = 1f - abs((drag ?: position.value) - index).coerceIn(0f, 1f)
-                    scaleX = 1 + .08f * proximity * strength
-                    scaleY = scaleX
-                    translationY = -1.dp.toPx() * proximity * strength
-                }) { MainIcon(tabIcons[index], tint.toArgb()) }
+                MainIcon(tabIcons[index], tint.toArgb())
                 Text(title, color = tint, style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
