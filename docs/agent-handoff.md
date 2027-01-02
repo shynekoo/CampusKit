@@ -14,13 +14,13 @@
 | 发布分支 | `main` |
 | 线上最新包 | 2.9.0 正式 APK，20,027,038 B，`sha256 1ab61da6…f02759` |
 | 2.7.1 真机验收 | 维护者确认通过 |
-| 线上预览 | 国内下载站与 Gitee 为 2.9.1-beta.3（2026）；GitHub 无 `preview` 清单 |
+| 线上预览 | 国内下载站与 Gitee 为 2.9.1-beta.4（2030）；GitHub 无 `preview` 清单 |
 | 核心断言 | 实测见本文第三节；UI 契约 499 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2027-01-02 已重新发布，提供 2.9.0 正式版与 2.9.1-beta.3 预览清单。
+1. **WorkBuddy 下载站**：2027-01-02 已重新发布，提供 2.9.0 正式版与 2.9.1-beta.4 预览清单。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -81,6 +81,8 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 **`2.9.1-beta.2` 发布核对（2027-01-02）**：液态玻璃升级为 AGSL 着色器——`LiquidGlass.kt` 用 `RuntimeShader` 计算光斑并为卡片边缘做折射与高光（Android 13+，低版本退回纯色/半透明）；新增 `GlassPress.kt`，今日页卡片与设置项按下回弹、指尖光晕与触觉反馈。APK 20,027,038 B、`sha256 7bf2dc04…71a0f`，版本代码 2022，源码提交 `913e7f6`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
 
 **`2.9.1-beta.3` 发布核对（2027-01-02）**：`LiquidGlass.kt` 去掉 v3 的 AGSL 折射着色器，改回彩色光晕底色与半透明高光描边卡片（`glassPress` 按压动效与设置项触觉反馈保留）。APK 20,027,038 B、`sha256 c4b3ac54…2a22a44`，版本代码 2026，源码提交 `bb6a0e2`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
+
+**`2.9.1-beta.4` 发布核对（2027-01-02）**：`ComposeToday.kt` 默认首页改为固定坐标排布（今日课程 4×2，下方缴费、用水、扫码，以及 cap / room / parcel / eval / globe / school / check / score / cat / torch），只保留已注册入口；`DashboardGrid.kt` 拖动中卡片叠加 90% 不透明底色并把卡片阴影改为 0，避免半透明表面透出白块。APK 20,027,038 B、`sha256 cdad8de3…dc7d348aef`，版本代码 2030，源码提交 `83c895c`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
 
 **隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
 版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需

@@ -1,10 +1,10 @@
 {
-  "version": "2.9.1-beta.3",
-  "versionCode": 2026,
+  "version": "2.9.1-beta.4",
+  "versionCode": 2030,
   "notes": [
-    "液态玻璃改回柔和的彩色光晕与半透明高光卡片，显示更稳定；按下回弹、指尖光晕与轻震动保留。"
+    "首页默认布局重新排布：今日课程下方依次为缴费、用水、扫码，卡片位置固定不再随入口数量漂移；拖动编辑时卡片接近不透明，并去掉半透明卡片的阴影，避免透出白块。"
   ],
   "bytes": 20027038,
-  "sha256": "c4b3ac54328877244089943615312ac66d9ae9833bb617213498b00892a22a44",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.3.apk?sharecode=BZD63HRP4B"
+  "sha256": "cdad8de3a23b83871b23367799ca9d9f295ac7c82954b55d0503835dae348aef",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.4.apk?sharecode=BZD63HRP4B"
 }
