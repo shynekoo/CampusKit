@@ -14,13 +14,13 @@
 | 发布分支 | `main` |
 | 线上最新包 | 2.9.0 正式 APK，20,027,038 B，`sha256 1ab61da6…f02759` |
 | 2.7.1 真机验收 | 维护者确认通过 |
-| 线上预览 | 国内下载站与 Gitee 为 2.9.1-beta.1（2018）；GitHub 无 `preview` 清单 |
+| 线上预览 | 国内下载站与 Gitee 为 2.9.1-beta.2（2022）；GitHub 无 `preview` 清单 |
 | 核心断言 | 实测见本文第三节；UI 契约 499 锚点、诊断隐私 692 项、WebView 5 处 |
 | GitHub 登录 | `gh auth login` 已登录 `shynekoo`（ADMIN，repo scope）；按 AGENTS.md，push / tag / Release 仍需用户逐次确认 |
 
 ### 分发现状的三处已知限制
 
-1. **WorkBuddy 下载站**：2027-01-02 已重新发布，提供 2.9.0 正式版与 2.9.1-beta.1 预览清单。
+1. **WorkBuddy 下载站**：2027-01-02 已重新发布，提供 2.9.0 正式版与 2.9.1-beta.2 预览清单。
 2. **预览清单按渠道各一份**：`beta.json`（WorkBuddy）/ `beta-github.json` / `beta-gitee.json`，仅 `url` 不同。客户端比的是清单里的 `versionCode`，**只传包不传清单等于没发**。
 3. **预览通道默认关闭**：用户必须在「更多 → 更新渠道」选定来源并打开「接收预览版更新」，否则读不到预览清单。
 
@@ -77,6 +77,8 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 **`2.9.0` 正式版发布核对（2027-01-01）**：2.8.0 之后的首个正式版，包含内置「橘猫快跑」、跳一跳焕新与今日页四列布局等改动。APK 20,027,038 B、`sha256 1ab61da6…f02759`，版本代码 2015，源码提交 `f6a8fe8`，tag `v2.9.0`；`gate=passed`、v2/v3 验签通过。GitHub Release 上传 `campuskit-2.9.0.apk`、`build.json`、`update.json`，服务端资产摘要与本地一致（本机 `releases/latest/download/update.json` 直链网络不通，公网直链未实测）；另补传 v2.8.0 Release 缺失的 `update.json`，修复 GitHub 正式渠道此前 404。国内下载站 `update.json` 与 APK 直链实测 200，长度与 SHA-256 一致；`beta.json` 仍为 2.9.0-beta.4。Gitee 本轮延后，仍为 2.7.1。
 
 **`2.9.1-beta.1` 发布核对（2027-01-02）**：全面换用液态玻璃样式——新增 `LiquidGlass.kt`（页面底色光晕 `liquidBackdrop`、半透明高光描边卡片 `liquidGlass`），今日、课表、设置、成绩、教务与更新日志等页面套用；关闭毛玻璃时退回不透明。APK 20,027,038 B、`sha256 a34a594b…405a2c`，版本代码 2018，源码提交 `e371ac2`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
+
+**`2.9.1-beta.2` 发布核对（2027-01-02）**：液态玻璃升级为 AGSL 着色器——`LiquidGlass.kt` 用 `RuntimeShader` 计算光斑并为卡片边缘做折射与高光（Android 13+，低版本退回纯色/半透明）；新增 `GlassPress.kt`，今日页卡片与设置项按下回弹、指尖光晕与触觉反馈。APK 20,027,038 B、`sha256 7bf2dc04…71a0f`，版本代码 2022，源码提交 `913e7f6`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
 
 **隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
 版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需

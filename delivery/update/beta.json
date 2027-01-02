@@ -1,10 +1,11 @@
 {
-  "version": "2.9.1-beta.1",
-  "versionCode": 2018,
+  "version": "2.9.1-beta.2",
+  "versionCode": 2022,
   "notes": [
-    "全新液态玻璃界面：页面底层加入柔和彩色光晕，今日、课表、设置、成绩、教务与更新日志等页面的卡片改为半透明玻璃质感并带高光描边；关闭毛玻璃时自动退回不透明。"
+    "液态玻璃升级为实时折射着色器：卡片边缘折射背景光斑并随角度出现高光，Android 13 以下保留半透明样式。",
+    "今日页卡片与设置项按下时回弹缩放并出现指尖光晕，点按带轻微震动。"
   ],
   "bytes": 20027038,
-  "sha256": "a34a594b7b62afa512398e73c7f255d35ee894586b96039d8e9294b3ad405a2c",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.1.apk?sharecode=BZD63HRP4B"
+  "sha256": "7bf2dc04e5c60ce5f1fba65b68273b05c1d94742bf41a919dfa5bc3a98a71a0f",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.2.apk?sharecode=BZD63HRP4B"
 }

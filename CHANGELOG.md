@@ -8,7 +8,7 @@
 | :-- | :-- |
 | 当前正式版 | **2.9.0**（versionCode `2015`，2027-01-01）；GitHub、国内下载站已上线，Gitee 暂未同步 |
 | 上一版正式版 | 2.8.0（`1999`，2026-12-15） |
-| 最新预览版 | 国内下载站与 Gitee **2.9.1-beta.1**（`2018`，见 [beta.json](delivery/update/beta.json)）；GitHub 本轮未同步 |
+| 最新预览版 | 国内下载站与 Gitee **2.9.1-beta.2**（`2022`，见 [beta.json](delivery/update/beta.json)）；GitHub 本轮未同步 |
 | 后续构建 | 见 [版本配置](release-versions.json) |
 | 当前产物 | [GitHub Release](https://github.com/shynekoo/CampusKit/releases/tag/v2.9.0) · 20,027,038 B · `sha256 1ab61da6…f02759` |
 | 最新预览产物 | 下载地址、文件大小和 SHA-256 见对应渠道清单 |
