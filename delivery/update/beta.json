@@ -1,11 +1,10 @@
 {
-  "version": "2.9.1-beta.2",
-  "versionCode": 2022,
+  "version": "2.9.1-beta.3",
+  "versionCode": 2026,
   "notes": [
-    "液态玻璃升级为实时折射着色器：卡片边缘折射背景光斑并随角度出现高光，Android 13 以下保留半透明样式。",
-    "今日页卡片与设置项按下时回弹缩放并出现指尖光晕，点按带轻微震动。"
+    "液态玻璃改回柔和的彩色光晕与半透明高光卡片，显示更稳定；按下回弹、指尖光晕与轻震动保留。"
   ],
   "bytes": 20027038,
-  "sha256": "7bf2dc04e5c60ce5f1fba65b68273b05c1d94742bf41a919dfa5bc3a98a71a0f",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.2.apk?sharecode=BZD63HRP4B"
+  "sha256": "c4b3ac54328877244089943615312ac66d9ae9833bb617213498b00892a22a44",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.3.apk?sharecode=BZD63HRP4B"
 }
