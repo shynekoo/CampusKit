@@ -437,7 +437,7 @@ private fun WeekCourse(
             .semantics { contentDescription = label },
         border = androidx.compose.foundation.BorderStroke(
             1.dp, if (block.courses.size > 1) MaterialTheme.colorScheme.error
-            else Color(WeekBoard.inkAt(index)).copy(alpha = .12f),
+            else Color.White.copy(alpha = if (Theme.dark()) .22f else .85f),
         ),
         shape = RoundedCornerShape(Theme.radius().dp),
         color = Color(WeekBoard.fillAt(index)),

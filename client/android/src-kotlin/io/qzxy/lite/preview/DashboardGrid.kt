@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -116,12 +117,13 @@ internal fun DashboardGrid(
                         }
                         .size(dx * item.w - gap, dy * item.h - gap)
                         .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .liquidGlass(shape, if (item.id == "today") palette.primaryContainer else palette.surface)
                         .then(anchor.modifier)
                         .then(drag)
                         .combinedClickable(onLongClick = if (editing) null else edit, onClick = { if (editing) select(item.id) else anchor.open(item.id) { select(item.id) } }),
                     shape = shape,
-                    color = if (item.id == "today") palette.primaryContainer else palette.surface,
-                    shadowElevation = if (active) 12.dp else 1.dp,
+                    color = Color.Transparent, contentColor = palette.onSurface,
+                    shadowElevation = if (active) 12.dp else 0.dp,
                     border = BorderStroke(1.dp, if (editing) palette.primary.copy(alpha = .48f) else palette.outlineVariant.copy(alpha = .4f)),
                 ) { content(item) }
             }

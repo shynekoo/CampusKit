@@ -109,9 +109,7 @@ internal fun SettingsScreen(
     val collapsed by remember { derivedStateOf { scroll.value > 90 } }
     val motion = LocalCampusMotion.current
     val header by animateFloatAsState(if (collapsed) 1f else 0f, motion.spec(), label = "collapse")
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-        androidx.compose.ui.graphics.lerp(colors.background, colors.primary, .07f), colors.background,
-        colors.background)))) {
+    Box(Modifier.fillMaxSize().liquidBackdrop()) {
         Column(Modifier.fillMaxWidth().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.widthIn(max = 600.dp).fillMaxWidth()
                 .background(colors.surface.copy(alpha = header * if (motion.glass) .83f else 1f))
@@ -143,8 +141,8 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp)) {
         Text(title, Modifier.padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
-        Surface(Modifier.fillMaxWidth(), shape = CampusContour(22),
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline)) {
+        Surface(Modifier.fillMaxWidth().liquidGlass(CampusContour(22)), shape = CampusContour(22),
+            color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
             Column { content() }
         }
     }

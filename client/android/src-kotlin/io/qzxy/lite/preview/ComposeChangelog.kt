@@ -87,7 +87,7 @@ private fun ChangelogScreen(
     val text = MaterialTheme.typography
     val backColor = if (ColorUtils.calculateContrast(colors.primary.toArgb(), colors.background.toArgb()) >= 4.5)
         colors.primary else colors.onBackground
-    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+    Surface(modifier = Modifier.fillMaxSize().liquidBackdrop(), color = Color.Transparent, contentColor = colors.onBackground) {
         Column(Modifier.safeDrawingPadding().then(contentPadding).padding(top = UiTokens.SPACE_8.dp)) {
             TextButton(onClick = onBack, modifier = Modifier.heightIn(min = UiTokens.MIN_TOUCH.dp),
                 contentPadding = PaddingValues(horizontal = UiTokens.SPACE_4.dp)) {
@@ -133,8 +133,8 @@ private fun VersionCard(entry: AppChangelog.Entry, current: Boolean, initiallyEx
     val rim by animateColorAsState(
         if (expanded) colors.primary.copy(alpha = .32f) else colors.outline.copy(alpha = .14f),
         animationSpec = if (motion) tween(duration) else snap(), label = "release outline")
-    Surface(shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, rim),
-        color = colors.surface) {
+    Surface(modifier = Modifier.liquidGlass(RoundedCornerShape(24.dp)), shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, rim),
+        color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = UiTokens.MIN_TOUCH.dp)

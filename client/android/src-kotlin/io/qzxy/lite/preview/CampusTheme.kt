@@ -135,8 +135,8 @@ internal fun CampusTheme(revision: Int = 0, content: @Composable () -> Unit) {
 @Composable
 internal fun CampusCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = CampusContour(22),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().liquidGlass(CampusContour(22)), shape = CampusContour(22),
+        color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }

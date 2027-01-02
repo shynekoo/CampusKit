@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.ui.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -89,14 +90,12 @@ private fun K5Screen(page: K5Page, revision: Int) {
         is QzxyAlipayActivity, is UseCodeActivity -> "pay"
         else -> "water"
     }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize().liquidBackdrop(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)
-                .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = .085f),
-                    colors.background, colors.background, colors.background)))) {
+            Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)) {
                 val scroll = key(root) { rememberScrollState() }
                 val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
                 val compactTitle by remember(scroll, threshold) {
@@ -279,11 +278,11 @@ private fun NativeControl(view: View, modifier: Modifier) {
 private fun ServicePanel(content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f)),
+        Modifier.fillMaxWidth().liquidGlass(MaterialTheme.shapes.large), shape = MaterialTheme.shapes.large,
+        color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.background(Brush.linearGradient(listOf(
-            colors.primary.copy(alpha = .09f), colors.surface, colors.primary.copy(alpha = .025f),
+            colors.primary.copy(alpha = .09f), Color.Transparent, colors.primary.copy(alpha = .025f),
         ))).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }

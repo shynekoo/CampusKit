@@ -124,7 +124,7 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
     val tabOrder = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val bottomClearance = if (floatingBar) with(LocalDensity.current) { barHeight.toDp() } + 12.dp else 0.dp
     CompositionLocalProvider(LocalScrollTarget provides scroll, LocalMainEditing provides editing) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().liquidBackdrop(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -193,8 +193,8 @@ private fun MainScreen(page: TimetableActivity, revision: Int) {
                             } else Modifier
                         val dark = Theme.dark()
                         val tint = if (!blurBackdrop) Brush.verticalGradient(listOf(glassBase, glassBase)) else Brush.verticalGradient(listOf(
-                            glassBase.copy(alpha = if (dark) .82f else .78f),
-                            glassBase.copy(alpha = if (dark) .65f else .54f),
+                            glassBase.copy(alpha = if (dark) .66f else .58f),
+                            glassBase.copy(alpha = if (dark) .46f else .34f),
                         ))
                         val rim = Brush.verticalGradient(listOf(
                             Color.White.copy(alpha = if (dark) .28f else .90f),

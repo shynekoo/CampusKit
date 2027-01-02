@@ -141,8 +141,8 @@ internal fun TodayScreen(page: TimetableActivity, revision: Int, bottomClearance
                 if (slot.id == "today") {
                     val colors = MaterialTheme.colorScheme
                     Box(Modifier.fillMaxSize().onGloballyPositioned { courseBounds.value = it.boundsInWindow() }
-                        .background(Brush.linearGradient(listOf(colors.primaryContainer,
-                            lerp(colors.primaryContainer, colors.surface, .56f))))) {
+                        .background(Brush.linearGradient(listOf(colors.primaryContainer.copy(alpha = .55f),
+                            Color.Transparent)))) {
                         CourseSnapshot(slot, courses, now, message)
                     }
                 } else ShortcutSnapshot(slot, registry.getValue(slot.id), revision)

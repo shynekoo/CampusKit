@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -213,8 +214,8 @@ internal fun StatisticsScreen(page: StatisticsActivity, revision: Int) {
             }
         }
 
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+        Surface(Modifier.fillMaxWidth().liquidGlass(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
+            color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.padding(UiTokens.SPACE_16.dp),
                 verticalArrangement = Arrangement.spacedBy(UiTokens.SPACE_8.dp)) {
                 Text("更新于 ${stamp(data.updatedAt)}", style = MaterialTheme.typography.bodySmall,

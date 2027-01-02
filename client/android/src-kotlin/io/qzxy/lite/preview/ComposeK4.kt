@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.qzxy.lite.preview
 
+import androidx.compose.ui.graphics.Color
 import android.os.Bundle
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.AnimatedVisibility
@@ -61,7 +62,7 @@ internal fun K4Screen(
     extra: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize().liquidBackdrop(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
