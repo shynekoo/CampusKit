@@ -1,10 +1,10 @@
 {
-  "version": "2.9.1-beta.4",
-  "versionCode": 2030,
+  "version": "2.9.1-beta.5",
+  "versionCode": 2034,
   "notes": [
-    "首页默认布局重新排布：今日课程下方依次为缴费、用水、扫码，卡片位置固定不再随入口数量漂移；拖动编辑时卡片接近不透明，并去掉半透明卡片的阴影，避免透出白块。"
+    "今日课程卡分列显示时间和课程信息，突出当前或下一节课。倒计时直接更新，减轻卡片按压缩放。切换底部标签时保持文字大小稳定，跨页点击直接高亮目标页。"
   ],
   "bytes": 20027038,
-  "sha256": "cdad8de3a23b83871b23367799ca9d9f295ac7c82954b55d0503835dae348aef",
-  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.9.1-beta.4/campuskit-2.9.1-beta.4.apk"
+  "sha256": "d357618df173785ee61be1180a5bdf508e0da90579e7f57bef732af760acbc9b",
+  "url": "https://gitee.com/sun-heyue/CampusKit/releases/download/v2.9.1-beta.5/campuskit-2.9.1-beta.5.apk"
 }
