@@ -117,6 +117,7 @@ internal fun DashboardGrid(
                         }
                         .size(dx * item.w - gap, dy * item.h - gap)
                         .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .glassPress(!editing)
                         .liquidGlass(shape, if (item.id == "today") palette.primaryContainer else palette.surface)
                         .then(anchor.modifier)
                         .then(drag)

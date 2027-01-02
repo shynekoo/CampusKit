@@ -166,11 +166,13 @@ private fun LinkRow(icon: String, title: String, summary: String, action: () -> 
     val source = remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
     val motion = LocalCampusMotion.current
+    val view = LocalView.current
     val scale by animateFloatAsState(if (held) 1f - .025f * motion.intensity else 1f,
         motion.spec(Response.Press), label = "press")
     SettingsRow(icon, title, summary, Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
         .background(MaterialTheme.colorScheme.primary.copy(alpha = if (held) .055f else 0f))
         .then(anchor.modifier).clickable(source, indication = null, role = Role.Button, onClick = {
+            if (motion.haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
             anchor.open(when (title) {
                 "更新日志" -> "changelog"
                 "数据与隐私" -> "privacy"
@@ -322,7 +324,7 @@ private fun AppearanceScreen(page: AppearanceActivity, revision: Int) {
                 SwitchRow("theme", "液态玻璃", "在支持的设备上让悬浮底栏透出背景", prefs.glass) {
                     store.edit().putBoolean("glass", it).apply()
                 }
-                SwitchRow("info", "触觉反馈", "导航切换与首页编辑", prefs.haptics) {
+                SwitchRow("info", "触觉反馈", "点按、导航切换与首页编辑", prefs.haptics) {
                     store.edit().putBoolean("haptics", it).apply()
                 }
                 SwitchRow("today", "减弱动态效果", "减少位移、缩放与数字滚动", store.getBoolean("reduce", false)) {
