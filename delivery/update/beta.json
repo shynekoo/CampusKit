@@ -1,10 +1,10 @@
 {
-  "version": "2.9.0-beta.4",
-  "versionCode": 2014,
+  "version": "2.9.1-beta.1",
+  "versionCode": 2018,
   "notes": [
-    "橘猫快跑改为沉浸式全屏：隐藏状态栏与导航栏、去掉四周留边并铺满整块屏幕；默认显示在今日首页（今日课程卡片下方），旧布局升级后自动补进。"
+    "全新液态玻璃界面：页面底层加入柔和彩色光晕，今日、课表、设置、成绩、教务与更新日志等页面的卡片改为半透明玻璃质感并带高光描边；关闭毛玻璃时自动退回不透明。"
   ],
   "bytes": 20027038,
-  "sha256": "846d1d1a39331bfd847fbad9dcf01564f2dc59059140d29d89c4a0bc75ce1dbc",
-  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.0-beta.4.apk?sharecode=BZD63HRP4B"
+  "sha256": "a34a594b7b62afa512398e73c7f255d35ee894586b96039d8e9294b3ad405a2c",
+  "url": "https://wbapp-g8yy3klci8kmeufm6vdn0h.app.workbuddy.host/campuskit-2.9.1-beta.1.apk?sharecode=BZD63HRP4B"
 }
