@@ -82,7 +82,7 @@ Gitee 缺发布令牌记 DEFERRED；国内下载站仍为 beta.4（该目录绑�
 
 **`2.9.1-beta.3` 发布核对（2027-01-02）**：`LiquidGlass.kt` 去掉 v3 的 AGSL 折射着色器，改回彩色光晕底色与半透明高光描边卡片（`glassPress` 按压动效与设置项触觉反馈保留）。APK 20,027,038 B、`sha256 c4b3ac54…2a22a44`，版本代码 2026，源码提交 `bb6a0e2`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
 
-**`2.9.1-beta.4` 发布核对（2027-01-02）**：`ComposeToday.kt` 默认首页改为固定坐标排布（今日课程 4×2，下方缴费、用水、扫码，以及 cap / room / parcel / eval / globe / school / check / score / cat / torch），只保留已注册入口；`DashboardGrid.kt` 拖动中卡片叠加 90% 不透明底色并把卡片阴影改为 0，避免半透明表面透出白块。APK 20,027,038 B、`sha256 cdad8de3…dc7d348aef`，版本代码 2030，源码提交 `83c895c`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
+**`2.9.1-beta.4` 发布核对（2027-01-02）**：`ComposeToday.kt` 默认首页改为固定坐标排布（今日课程 4×2，下方缴费、用水、扫码，以及 cap / room / parcel / eval / globe / school / check / score / cat / torch），只保留已注册入口；`DashboardGrid.kt` 拖动中卡片叠加 90% 不透明底色并把卡片阴影改为 0，避免半透明表面透出白块。APK 20,027,038 B、`sha256 cdad8de3…dae348aef`，版本代码 2030，源码提交 `83c895c`；`gate=passed`、v2/v3 验签通过。Gitee 发布 PASS（含远端清单复核）；国内下载站 `beta.json` 与 APK 直链实测 200，下载回读 SHA-256 一致，`update.json` 仍为 2.9.0；GitHub 无 `preview` Release，本轮 DEFERRED。
 
 **隐藏汇总页（2026-12-03）**：汇总页不再单独出内部包，随正式 / 预览包一起编译；入口只在账号页底部
 版本号连点五次（`StatsGate`），不写进更新日志、发行说明或应用内文案。默认端点为现有统计函数，读取需
